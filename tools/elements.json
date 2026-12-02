@@ -1,0 +1,22 @@
+{
+  "Ganyu": "cryo", "Chongyun": "cryo", "Kamisato Ayaka": "cryo", "Diona": "cryo", "Kaeya": "cryo", "Eula": "cryo",
+  "Qiqi": "cryo", "Fatui Cryo Cicin Mage": "cryo", "Shenhe": "cryo", "Layla": "cryo", "Charlotte": "cryo",
+  "Wriothesley": "cryo", "Freminet": "cryo", "La Signora": "cryo",
+  "Barbara": "hydro", "Mona": "hydro", "Rhodeia of Loch": "hydro", "Xingqiu": "hydro", "Sangonomiya Kokomi": "hydro",
+  "Candace": "hydro", "Tartaglia": "hydro", "Kamisato Ayato": "hydro", "Mirror Maiden": "hydro", "Nilou": "hydro",
+  "Yelan": "hydro", "Hydro Hilichurl Rogue": "hydro", "Neuvillette": "hydro", "Furina": "hydro",
+  "Abyss Herald: Wicked Torrents": "hydro",
+  "Diluc": "pyro", "Xiangling": "pyro", "Abyss Lector: Fathomless Flames": "pyro", "Amber": "pyro", "Hu Tao": "pyro",
+  "Fatui Pyro Agent": "pyro", "Yoimiya": "pyro", "Yanfei": "pyro", "Thoma": "pyro", "Bennett": "pyro", "Dehya": "pyro",
+  "Eremite Scorching Loremaster": "pyro", "Klee": "pyro", "Lyney": "pyro", "Xinyan": "pyro",
+  "Keqing": "electro", "Kujou Sara": "electro", "Lisa": "electro", "Beidou": "electro", "Electro Hypostasis": "electro",
+  "Razor": "electro", "Raiden Shogun": "electro", "Yae Miko": "electro", "Millennial Pearl Seahorse": "electro",
+  "Fischl": "electro", "Cyno": "electro", "Fatui Electro Cicin Mage": "electro", "Dori": "electro", "Kuki Shinobu": "electro",
+  "Abyss Lector: Violet Lightning": "electro",
+  "Sucrose": "anemo", "Jean": "anemo", "Venti": "anemo", "Xiao": "anemo", "Kaedehara Kazuha": "anemo",
+  "Maguu Kenki": "anemo", "Wanderer": "anemo", "Xianyun": "anemo", "Dvalin": "anemo", "Sayu": "anemo", "Lynette": "anemo",
+  "Ningguang": "geo", "Noelle": "geo", "Zhongli": "geo", "Albedo": "geo", "Stonehide Lawachurl": "geo",
+  "Arataki Itto": "geo", "Gorou": "geo", "Yunjin": "geo", "Navia": "geo", "Azhdaha": "geo",
+  "Collei": "dendro", "Jadeplume Terrorshroom": "dendro", "Yaoyao": "dendro", "Baizhu": "dendro", "Tighnari": "dendro",
+  "Kirara": "dendro", "Nahida": "dendro", "Eremite Floral Ring-Dancer": "dendro", "Alhaitham": "dendro", "Kaveh": "dendro"
+}

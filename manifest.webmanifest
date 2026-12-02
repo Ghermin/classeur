@@ -1,0 +1,18 @@
+{
+  "name": "Classeur TCG · Genius Invokation",
+  "short_name": "Classeur TCG",
+  "description": "Le classeur de tes cartes physiques Genius Invokation TCG : coche celles que tu as, filtre par série, personnage et rareté.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f3f6f6",
+  "theme_color": "#f3f6f6",
+  "lang": "fr",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

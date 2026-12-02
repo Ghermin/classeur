@@ -1,5 +1,5 @@
 // Hors ligne : réseau d'abord (mises à jour immédiates), cache si pas de connexion.
-const CACHE = 'classeur-tcg-v2';
+const CACHE = 'classeur-tcg-v3';
 const IMG = 'classeur-tcg-img'; // images des cartes : elles ne changent pas, gardées d'une version à l'autre
 const ASSETS = [
   './', 'index.html', 'css/playground.css', 'css/style.css', 'manifest.webmanifest',

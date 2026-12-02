@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- CSP : seuls nos fichiers s'exécutent ; le script inline du bandeau est autorisé par son empreinte
+     (LF tel que servi par GitHub Pages, CRLF pour une copie Windows). Le modifier = recalculer ces empreintes. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-PqZ40zX/wvg5/ZbrTS9o6wHsLh+PsOvvpZiUkrabznc=' 'sha256-4X9sWmIx5uYgbTBDJmphPEgYG9v//ojE/n7r/USUtXQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f6f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1214" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Classeur TCG">
+<meta name="description" content="Le classeur de tes cartes physiques Genius Invokation TCG (Genshin Impact) : coche celles que tu as, filtre par série, personnage, élément et rareté. Tout reste sur l'appareil, sauvegarde en JSON.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Classeur TCG · Genius Invokation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/playground.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="pg-page">
+
+    <nav class="pg-strip" aria-label="Bored Dev Playground">
+      <div class="pg-strip__in">
+        <a class="pg-strip__home" href="https://ghermin.github.io/">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="pg-logo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#ff6b6b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#pg-logo)"/><path d="M14 27h14M36 27h14" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M16 27a5 5 0 0 0 10 0zM38 27a5 5 0 0 0 10 0z" fill="#fff"/><rect x="24" y="41" width="16" height="4.5" rx="2.25" fill="#fff"/></svg>
+          <b>bored dev playground</b><span class="pg-strip__crumb">/ classeur-tcg</span>
+        </a>
+        <a class="pg-strip__all" href="https://ghermin.github.io/">tous les projets <span aria-hidden="true">→</span></a>
+      </div>
+    </nav>
+    <script>
+      // Lien vers le Bored Dev Playground : seulement dans le navigateur, pas dans la PWA installée
+      if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) document.currentScript.previousElementSibling.hidden = true;
+    </script>
+
+<header class="top pg-wrap">
+  <div class="brand">
+    <img class="logo" src="icons/icon.svg" alt="" width="48" height="48">
+    <div>
+      <h1>Classeur TCG</h1>
+      <p class="sub">Genius Invokation · cartes physiques</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="btn" id="btn-save" type="button" aria-haspopup="dialog">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span>Sauvegarde</span>
+    </button>
+    <button class="btn" id="btn-add" type="button" aria-haspopup="dialog">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Carte</span>
+    </button>
+  </div>
+</header>
+
+<main class="pg-wrap">
+  <section class="progress" aria-live="polite">
+    <div class="progress-txt">
+      <b id="p-owned">0</b><span> / <span id="p-total">0</span> possédées</span>
+      <span class="progress-pct" id="p-pct">0 %</span>
+    </div>
+    <div class="bar"><i id="p-bar"></i></div>
+    <p class="progress-scope" id="p-scope">toute la collection</p>
+  </section>
+
+  <section class="filters" aria-label="Filtres">
+    <div class="filters-row">
+      <label class="search">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="f-q" type="search" placeholder="Nom, numéro…" autocomplete="off" spellcheck="false" aria-label="Rechercher">
+      </label>
+      <div class="seg" role="radiogroup" aria-label="Statut">
+        <button type="button" role="radio" data-status="all" aria-checked="true">Toutes</button>
+        <button type="button" role="radio" data-status="owned" aria-checked="false">Possédées</button>
+        <button type="button" role="radio" data-status="missing" aria-checked="false">Manquantes</button>
+      </div>
+      <button class="btn btn-filters" id="btn-filters" type="button" aria-expanded="false" aria-controls="filters-more">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filtres</span><b id="f-count" hidden></b>
+      </button>
+    </div>
+    <div class="filters-more" id="filters-more">
+      <label><span>Série</span><select id="f-set"></select></label>
+      <label><span>Type</span><select id="f-type"></select></label>
+      <label><span>Personnage</span><select id="f-char"></select></label>
+      <label><span>Élément</span><select id="f-elem"></select></label>
+      <label><span>Rareté</span><select id="f-grade"></select></label>
+      <label><span>Tri</span><select id="f-sort">
+        <option value="num">Numéro</option>
+        <option value="name">Nom</option>
+        <option value="grade">Rareté</option>
+      </select></label>
+      <button class="link" id="f-reset" type="button">Tout effacer</button>
+    </div>
+  </section>
+
+  <p class="empty" id="empty" hidden>Aucune carte ne correspond à ces filtres.</p>
+  <ul class="grid" id="grid" role="list"></ul>
+  <div class="more" id="more" aria-hidden="true"></div>
+</main>
+
+<footer class="foot pg-wrap">
+  <p>Fan-made, non officiel. Genshin Impact et Genius Invokation TCG appartiennent à HoYoverse ; les cartes physiques sont éditées par Shining Soul. Usage privé : les images des cartes restent la propriété de leurs auteurs.</p>
+  <a class="pg-sig" href="https://ghermin.github.io/">un projet du bored dev playground</a>
+</footer>
+
+<!-- ======================= Fiche d'une carte ======================= -->
+<dialog class="sheet" id="dlg-card" aria-labelledby="d-name">
+  <div class="sheet-in">
+    <button class="x" type="button" data-close aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="detail">
+      <div class="detail-card" id="d-stage"></div>
+      <div class="detail-info">
+        <p class="kicker" id="d-num"></p>
+        <h2 id="d-name"></h2>
+        <ul class="pg-chips" id="d-tags" role="list"></ul>
+        <p class="hint" id="d-hint">Bouge le doigt ou la souris sur la carte.</p>
+        <a class="btn real" id="d-real" href="#" target="_blank" rel="noopener noreferrer">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/></svg>Voir la vraie carte
+        </a>
+        <h3>Raretés</h3>
+        <ul class="grades" id="d-grades" role="list"></ul>
+        <div class="detail-actions">
+          <button class="btn" type="button" id="d-edit">Modifier la carte</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- ======================= Ajout / modification ======================= -->
+<dialog class="sheet" id="dlg-edit" aria-labelledby="e-title">
+  <form class="sheet-in form" id="e-form" method="dialog">
+    <button class="x" type="button" data-close aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="e-title">Ajouter une carte</h2>
+    <p class="muted small" id="e-help">Le numéro est imprimé en bas de la carte, par exemple GCG01B-A028.</p>
+    <div class="form-grid">
+      <label class="wide"><span>Numéro</span><input id="e-id" required autocomplete="off" spellcheck="false" placeholder="GCG01B-A028" pattern="[A-Za-z0-9\-]+"></label>
+      <label class="wide"><span>Nom</span><input id="e-name" required autocomplete="off" placeholder="Moonpiercer"></label>
+      <label><span>Série</span><input id="e-set" required autocomplete="off" list="e-sets" placeholder="GCG01B"></label>
+      <datalist id="e-sets"></datalist>
+      <label><span>Type</span><select id="e-type">
+        <option value="personnage">Personnage</option>
+        <option value="action">Action</option>
+        <option value="jeton">Jeton (配件)</option>
+      </select></label>
+      <label><span>Catégorie</span><select id="e-sub"></select></label>
+      <label><span>Élément</span><select id="e-elem"></select></label>
+      <label class="wide"><span>Personnage lié <small class="muted">(talents, armes signature…)</small></span><input id="e-char" autocomplete="off" list="e-chars" placeholder="Diluc"></label>
+      <datalist id="e-chars"></datalist>
+      <fieldset class="wide"><legend>Raretés qui existent pour cette carte</legend><div class="checks" id="e-grades"></div></fieldset>
+    </div>
+    <p class="err" id="e-err" hidden></p>
+    <div class="form-actions">
+      <button class="btn danger" type="button" id="e-del" hidden>Supprimer</button>
+      <span class="grow"></span>
+      <button class="btn" type="button" data-close>Annuler</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ======================= Sauvegarde ======================= -->
+<dialog class="sheet" id="dlg-save" aria-labelledby="s-title">
+  <div class="sheet-in">
+    <button class="x" type="button" data-close aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="s-title">Sauvegarde</h2>
+    <p>Ta collection est enregistrée <b>automatiquement sur cet appareil</b>, dans ce navigateur. Rien n'est envoyé ailleurs.</p>
+    <p class="muted small" id="s-persist"></p>
+    <p>Pour la garder à l'abri (nettoyage du navigateur, changement de téléphone) ou la passer d'un appareil à l'autre, exporte-la en fichier JSON puis importe ce fichier sur l'autre appareil.</p>
+    <div class="save-actions">
+      <button class="btn primary" type="button" id="s-export">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Exporter en JSON
+      </button>
+      <label class="btn" for="s-file">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 17v3h16v-3"/></svg>Importer un JSON
+      </label>
+      <input type="file" id="s-file" accept="application/json,.json" hidden>
+    </div>
+    <p class="muted small" id="s-last"></p>
+    <details class="danger-zone">
+      <summary>Tout effacer</summary>
+      <p class="small">Retire toutes les coches et les cartes que tu as ajoutées ou modifiées. Exporte d'abord si tu veux pouvoir revenir en arrière.</p>
+      <button class="btn danger" type="button" id="s-reset">Effacer ma collection sur cet appareil</button>
+    </details>
+  </div>
+</dialog>
+
+<!-- ======================= Import : fusion ou remplacement ======================= -->
+<dialog class="sheet small-sheet" id="dlg-import" aria-labelledby="i-title">
+  <div class="sheet-in">
+    <h2 id="i-title">Importer ce fichier</h2>
+    <p id="i-summary"></p>
+    <div class="form-actions">
+      <button class="btn" type="button" data-close>Annuler</button>
+      <span class="grow"></span>
+      <button class="btn" type="button" id="i-merge">Ajouter à ma collection</button>
+      <button class="btn primary" type="button" id="i-replace">Remplacer ma collection</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="js/catalog.js"></script>
+<script src="js/images.js"></script>
+<script src="js/glyphs.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -108,9 +108,10 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // Masques (tools/masques.py) : --fm, où se pose le holo (jamais sur le personnage) ; R3 / R4 : --ff, la dorure
 // (cadre et nom du bandeau, goutte des PV), --fs, les points brillants du personnage ; R4 : --fp, ce qui ressort de
 // la carte (parallaxe), et son fond (.b.webp, en couleurs : ce qui est derrière, reconstitué) posé sous la copie
-// qui glisse, pour qu'elle ne laisse pas voir un second contour. R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
+// qui glisse, pour qu'elle ne laisse pas voir un second contour ; --ft, les caractères du texte, reposés par-dessus
+// (la copie passe sous le texte). R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 'p'] };
+const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 'p', 't'] };
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js), passée en classe tx-… et en variable.
 function shineAttrs(id, g) {
@@ -144,7 +145,8 @@ function faceHtml(card, g, { big = false } = {}) {
     <div class="cf g${g} t-${card.type} has-photo${shine.cls}${big ? ' big' : ''}"${shine.style}>
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${big ? '' : ' loading="lazy"'}>
       ${g === '4' && IMAGES.has(`${card.id}#4`) ? `<img class="cf-plate" src="${maskUrl(card.id, g, 'b')}" alt="" draggable="false" decoding="async"${big ? '' : ' loading="lazy"'}>
-      <img class="cf-pop" src="${photo}" alt="" draggable="false">` : ''}
+      <img class="cf-pop" src="${photo}" alt="" draggable="false">
+      <img class="cf-txt" src="${photo}" alt="" draggable="false">` : ''}
       <i class="holo"></i><i class="spot"></i><i class="ink"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>
     </div>`;
   }

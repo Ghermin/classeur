@@ -36,7 +36,7 @@ const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' })
 let store = load();
 let cards = [];       // catalogue fusionné
 let byId = new Map();
-const ui = Object.assign({ q: '', status: 'all', set: '', type: '', char: '', elem: '', grade: '', sort: 'num' }, loadUi());
+const ui = Object.assign({ q: '', status: 'all', set: '', type: '', char: '', elem: '', region: '', grade: '', sort: 'num' }, loadUi());
 
 function load() {
   try {
@@ -105,18 +105,23 @@ function initials(name) {
 
 // Image d'une carte : celle de cette rareté (img/), sinon celle d'une autre rareté de la même carte.
 const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.webp` : null);
-// Masques des Lv3 / Lv4 (tools/masques.py) : --fm, où se pose le holo (le personnage reste mat) ;
-// --ff, où se pose la dorure (cadre et nom du bandeau, goutte des PV des personnages).
+// Masques (tools/masques.py) : --fm, où se pose le holo (jamais sur le personnage) ; R3 / R4 : --ff, la dorure
+// (cadre et nom du bandeau, goutte des PV), --fs, les points brillants du personnage ; R4 : --fp, ce qui ressort de
+// la carte (parallaxe), et son fond (.b.webp, en couleurs : ce qui est derrière, reconstitué) posé sous la copie
+// qui glisse, pour qu'elle ne laisse pas voir un second contour. R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-// R4 : texture propre à la carte (js/textures.js), passée en classe tx-… et en variable (angle ou centre).
+const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 'p'] };
+const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
+// Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js), passée en classe tx-… et en variable.
 function shineAttrs(id, g) {
   const vars = [];
   let cls = '';
-  if ((g === '3' || g === '4') && IMAGES.has(`${id}#${g}`)) vars.push(`--fm:url('${maskUrl(id, g, 'm')}')`, `--ff:url('${maskUrl(id, g, 'f')}')`);
-  if (g === '4') {
-    const [kind, arg] = TEXTURES[id] || ['lignes'];
+  if (MASKS[g] && IMAGES.has(`${id}#${g}`)) for (const k of MASKS[g]) vars.push(`--f${k}:url('${maskUrl(id, g, k)}')`);
+  if (g === '2') vars.push(`--fc:url('${FRAME_R2}')`);
+  if (g === '3' || g === '4') {
+    const [kind, arg] = textureOf(id);
     cls = ` tx-${kind}`;
-    if (arg) vars.push(`${kind === 'ondes' ? '--tc' : '--ta'}:${arg}`);
+    if (arg) vars.push(`${kind === 'ondes' ? '--tc' : kind === 'lignes' ? '--ta' : '--tz'}:${arg}`);
   }
   return { cls, style: vars.length ? ` style="${vars.join(';')}"` : '' };
 }
@@ -131,13 +136,16 @@ function imageUrl(id, g) {
 function faceHtml(card, g, { big = false } = {}) {
   const icon = card.type === 'personnage' ? (card.element || 'neutre') : card.sub === 'resonance' && card.element ? card.element : card.sub;
   const meta = card.type === 'personnage' ? (ELEMENTS[card.element] || 'Personnage') : SUBS[card.type][card.sub];
-  const photo = imageUrl(card.id, g);
+  // Grande carte (fiche, vue en grand) : l'image en double taille, agrandie par tools/agrandir.py.
+  const photo = imageUrl(card.id, g)?.replace(/\.webp$/, big ? '@2x.webp' : '.webp');
   if (photo) {
     const shine = shineAttrs(card.id, g);
     return `
     <div class="cf g${g} t-${card.type} has-photo${shine.cls}${big ? ' big' : ''}"${shine.style}>
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${big ? '' : ' loading="lazy"'}>
-      <i class="holo"></i><i class="ink"></i><i class="foil"></i><i class="glare"></i>
+      ${g === '4' && IMAGES.has(`${card.id}#4`) ? `<img class="cf-plate" src="${maskUrl(card.id, g, 'b')}" alt="" draggable="false" decoding="async"${big ? '' : ' loading="lazy"'}>
+      <img class="cf-pop" src="${photo}" alt="" draggable="false">` : ''}
+      <i class="holo"></i><i class="spot"></i><i class="ink"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>
     </div>`;
   }
   return `
@@ -179,6 +187,7 @@ function matches({ c, g }, f, skip = '') {
   }
   if (f.char && skip !== 'char' && c.character !== f.char) return false;
   if (f.elem && skip !== 'elem' && c.element !== f.elem) return false;
+  if (f.region && skip !== 'region' && !(PERSOS[c.character] || []).includes(f.region)) return false;
   if (f.grade && skip !== 'grade' && g !== f.grade) return false;
   if (f.status !== 'all' && skip !== 'status') {
     const has = count(c.id, g) > 0;
@@ -194,6 +203,24 @@ function fillSelect(sel, first, options, value) {
       : `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');
   sel.value = options.some((o) => o.v === value || (o.items || []).some((i) => i.v === value)) ? value : '';
   return sel.value;
+}
+
+// Filtres en icônes (élément, région) ou en avatars (personnage) : un bouton par valeur, un appui l'active ou
+// l'enlève. Seules les valeurs encore possibles avec les autres filtres sont proposées.
+const ICONS = new URL('img/icones/', location.href).href; // URL absolue : dans une variable CSS, une URL relative partirait de css/
+const icon = (name) => `<i class="ico" style="--ico:url('${ICONS}${name}.webp')" aria-hidden="true"></i>`;
+function fillPick(box, key, options, value) {
+  const v = options.some((o) => o.v === value) ? value : '';
+  box.innerHTML = options.map((o) => `<button type="button" class="pick-b" data-k="${key}" data-v="${esc(o.v)}" aria-pressed="${o.v === v}" title="${esc(o.t)}" aria-label="${esc(o.t)}">${
+    o.img ? `<img src="${esc(o.img)}" alt="" loading="lazy" decoding="async" width="40" height="40">` : icon(o.ico)}</button>`).join('');
+  return v;
+}
+
+// Image @2x absente (pas encore agrandie par tools/agrandir.py) : on reprend l'image normale.
+function fallback1x(root) {
+  for (const img of root.querySelectorAll('img[src*="@2x"]')) {
+    img.addEventListener('error', () => { img.src = img.src.replace('@2x', ''); }, { once: true });
+  }
 }
 
 function buildFilters() {
@@ -224,11 +251,16 @@ function buildFilters() {
   ui.type = fillSelect($('#f-type'), 'Tous les types', typeOpts, ui.type);
 
   const chars = [...new Set(pool('char').map((v) => v.c.character).filter(Boolean))].sort(collator.compare);
-  ui.char = fillSelect($('#f-char'), 'Tous les personnages', chars.map((c) => ({ v: c, t: c })), ui.char);
+  ui.char = fillPick($('#f-char'), 'char', chars.map((c) => ({ v: c, t: c, img: avatarUrl(c) })), ui.char);
+  $('#f-char-name').textContent = ui.char ? `· ${ui.char}` : '';
 
   const elems = new Set(pool('elem').map((v) => v.c.element).filter(Boolean));
-  ui.elem = fillSelect($('#f-elem'), 'Tous les éléments',
-    Object.keys(ELEMENTS).filter((e) => elems.has(e)).map((e) => ({ v: e, t: ELEMENTS[e] })), ui.elem);
+  ui.elem = fillPick($('#f-elem'), 'elem',
+    Object.keys(ELEMENTS).filter((e) => elems.has(e)).map((e) => ({ v: e, t: ELEMENTS[e], ico: e })), ui.elem);
+
+  const regions = new Set(pool('region').flatMap((v) => PERSOS[v.c.character] || []));
+  ui.region = fillPick($('#f-region'), 'region',
+    Object.keys(REGIONS).filter((r) => regions.has(r)).map((r) => ({ v: r, t: REGIONS[r], ico: r })), ui.region);
 
   const grades = new Set(pool('grade').map((v) => v.g));
   ui.grade = fillSelect($('#f-grade'), 'Toutes les raretés',
@@ -238,7 +270,7 @@ function buildFilters() {
   $('#f-q').value = ui.q;
   for (const b of document.querySelectorAll('.seg [data-status]')) b.setAttribute('aria-checked', String(b.dataset.status === ui.status));
 
-  const n = ['set', 'type', 'char', 'elem', 'grade'].filter((k) => ui[k]).length;
+  const n = ['set', 'type', 'char', 'elem', 'region', 'grade'].filter((k) => ui[k]).length;
   $('#f-count').hidden = !n;
   $('#f-count').textContent = n;
 }
@@ -266,7 +298,7 @@ function render() {
   $('#p-total').textContent = scope.length;
   $('#p-pct').textContent = `${String(pct).replace('.', ',')} %`;
   $('#p-bar').style.width = `${pct}%`;
-  const filtered = ui.q || ui.set || ui.type || ui.char || ui.elem || ui.grade;
+  const filtered = ui.q || ui.set || ui.type || ui.char || ui.elem || ui.region || ui.grade;
   $('#p-scope').textContent = filtered ? 'avec ces filtres' : 'toute la collection, chaque rareté compte';
 
   $('#empty').hidden = list.length > 0;
@@ -333,30 +365,33 @@ function untilt(el) {
   for (const p of ['--mx', '--my', '--rx', '--ry', '--hyp', '--bgx', '--bgy']) el.style.removeProperty(p);
   el.classList.remove('active');
 }
+// La position du pointeur se lit sur le cadre qui porte la carte, jamais sur la carte inclinée : ses bords bougent avec
+// l'inclinaison, et au bord la carte échapperait au pointeur puis reviendrait dessous (effet saccadé).
+function tiltAt(el, e) {
+  const r = el.parentElement.getBoundingClientRect();
+  const c = (v) => Math.max(0, Math.min(1, v));
+  tilt(el, c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height));
+  el.classList.add('active');
+}
 function bindTilt(el) {
-  const move = (e) => {
-    const r = el.getBoundingClientRect();
-    tilt(el, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)));
-    el.classList.add('active');
-  };
-  el.addEventListener('pointermove', move);
-  el.addEventListener('pointerdown', move);
-  el.addEventListener('pointerleave', () => untilt(el));
+  const box = el.parentElement;
+  const move = (e) => tiltAt(el, e);
+  box.onpointermove = move;
+  box.onpointerdown = move;
+  box.onpointerleave = () => untilt(el);
 }
 
 // Survol des cartes de la grille (souris seulement : au doigt, l'effet est dans la fiche).
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 $('#grid').addEventListener('pointermove', (e) => {
   if (!finePointer.matches || e.pointerType !== 'mouse') return;
-  const cf = e.target.closest('.tile.owned .cf');
-  if (!cf) return;
-  const r = cf.getBoundingClientRect();
-  tilt(cf, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-  cf.classList.add('active');
+  const cf = e.target.closest('.tile.owned .tile-open')?.querySelector('.cf');
+  if (cf) tiltAt(cf, e);
 });
 $('#grid').addEventListener('pointerout', (e) => {
-  const cf = e.target.closest('.cf');
-  if (cf && !cf.contains(e.relatedTarget)) untilt(cf);
+  const box = e.target.closest('.tile-open');
+  const cf = box?.querySelector('.cf');
+  if (cf && !box.contains(e.relatedTarget)) untilt(cf);
 });
 
 // Gyroscope dans la fiche (Android ; iOS demande une autorisation, on s'en passe).
@@ -382,13 +417,15 @@ function openCard(id, g) {
   current = { id, g };
   $('#d-num').textContent = `${c.id} · ${TYPES[c.type]}`;
   $('#d-name').textContent = c.name;
+  // Étiquettes : série, type, élément et région (avec leur icône), personnage (avec son avatar).
   const tags = [];
   const set = CATALOG.sets.find((s) => s.id === c.set);
-  tags.push(set ? set.name : c.set);
-  if (c.type !== 'personnage') tags.push(SUBS[c.type][c.sub]);
-  if (c.element) tags.push(ELEMENTS[c.element]);
-  if (c.character && c.character !== c.name) tags.push(c.character);
-  $('#d-tags').innerHTML = tags.map((t) => `<li class="pg-chip">${esc(t)}</li>`).join('');
+  tags.push(esc(set ? set.name : c.set));
+  if (c.type !== 'personnage') tags.push(esc(SUBS[c.type][c.sub]));
+  if (c.element) tags.push(`${icon(c.element)}${esc(ELEMENTS[c.element])}`);
+  for (const r of PERSOS[c.character] || []) tags.push(`${icon(r)}${esc(REGIONS[r])}`);
+  if (c.character && c.character !== c.name) tags.push(`<img class="av" src="${esc(avatarUrl(c.character))}" alt="">${esc(c.character)}`);
+  $('#d-tags').innerHTML = tags.map((t) => `<li class="pg-chip">${t}</li>`).join('');
   drawDetailCard();
   drawGrades();
   const dlg = $('#dlg-card');
@@ -399,14 +436,43 @@ function drawDetailCard() {
   const c = byId.get(current.id);
   const n = count(c.id, current.g);
   $('#d-stage').innerHTML = faceHtml(c, current.g, { big: true });
+  fallback1x($('#d-stage'));
   const cf = $('#d-stage .cf');
   cf.classList.toggle('missing', !n);
   bindTilt(cf);
+  onTap(cf, openZoom);
   gyroEl = cf;
   $('#d-hint').textContent = n
-    ? 'Bouge le doigt ou la souris sur la carte.'
+    ? 'Bouge le doigt ou la souris sur la carte, touche-la pour la voir en grand.'
     : 'Pas encore dans ta collection : coche-la pour la voir briller.';
 }
+
+// Un appui bref sans glisser (le glisser incline la carte).
+function onTap(el, fn) {
+  let down = null;
+  el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+  el.addEventListener('pointerup', (e) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && e.timeStamp - down.t < 450) fn();
+    down = null;
+  });
+}
+
+// La carte en grand, par-dessus la fiche ; un appui dessus la referme.
+function openZoom() {
+  const c = byId.get(current.id);
+  $('#z-stage').innerHTML = faceHtml(c, current.g, { big: true });
+  fallback1x($('#z-stage'));
+  const cf = $('#z-stage .cf');
+  cf.classList.toggle('missing', !count(c.id, current.g));
+  bindTilt(cf);
+  onTap(cf, () => closeDialog($('#dlg-zoom')));
+  gyroEl = cf;
+  $('#dlg-zoom').showModal();
+}
+$('#dlg-zoom').addEventListener('close', () => {
+  $('#z-stage').innerHTML = '';
+  gyroEl = $('#dlg-card').open ? $('#d-stage .cf') : null;
+});
 
 // Les raretés de la carte, sur une ligne : la carte en petit, R1 à R4, et la coche « je l'ai ».
 function drawGrades() {
@@ -474,7 +540,7 @@ $('#f-q').addEventListener('input', (e) => {
   clearTimeout(qTimer);
   qTimer = setTimeout(() => { ui.q = e.target.value.trim(); saveUi(); render(); }, 120);
 });
-for (const [sel, k] of [['#f-set', 'set'], ['#f-type', 'type'], ['#f-char', 'char'], ['#f-elem', 'elem'], ['#f-grade', 'grade'], ['#f-sort', 'sort']]) {
+for (const [sel, k] of [['#f-set', 'set'], ['#f-type', 'type'], ['#f-grade', 'grade'], ['#f-sort', 'sort']]) {
   $(sel).addEventListener('change', (e) => { ui[k] = e.target.value; saveUi(); render(); });
 }
 $('.seg').addEventListener('click', (e) => {
@@ -490,8 +556,14 @@ $('.seg').addEventListener('keydown', (e) => {
   const nb = bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
   ui.status = nb.dataset.status; saveUi(); render(); nb.focus();
 });
+$('#filters-more').addEventListener('click', (e) => {
+  const b = e.target.closest('.pick-b');
+  if (!b) return;
+  ui[b.dataset.k] = ui[b.dataset.k] === b.dataset.v ? '' : b.dataset.v;
+  saveUi(); render();
+});
 $('#f-reset').addEventListener('click', () => {
-  Object.assign(ui, { q: '', set: '', type: '', char: '', elem: '', grade: '' });
+  Object.assign(ui, { q: '', set: '', type: '', char: '', elem: '', region: '', grade: '' });
   saveUi(); render();
 });
 $('#btn-filters').addEventListener('click', () => {
@@ -572,8 +644,8 @@ $('#i-replace').addEventListener('click', () => {
 function finishImport(msg) {
   pending = null;
   save(); rebuild(); render(); drawSaveInfo();
-  $('#dlg-import').close();
-  $('#dlg-save').close();
+  closeDialog($('#dlg-import'));
+  closeDialog($('#dlg-save'));
   toast(msg);
 }
 
@@ -582,7 +654,7 @@ $('#s-reset').addEventListener('click', () => {
   if (!confirm('Effacer toute ta collection sur cet appareil ? C\'est définitif si tu n\'as pas exporté.')) return;
   store = clean({});
   save(); rebuild(); render(); drawSaveInfo();
-  $('#dlg-save').close();
+  closeDialog($('#dlg-save'));
   toast('Collection effacée.');
 });
 $('#btn-save').addEventListener('click', async () => {
@@ -600,10 +672,29 @@ $('#btn-save').addEventListener('click', async () => {
 
 // ------------------------------------------------------------------ fenêtres
 
+// Fermeture animée (fondu, ou glissement vers le bas sur mobile) : .closing, puis close() à la fin de l'animation.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function closeDialog(dlg) {
+  if (!dlg.open || dlg.classList.contains('closing')) return;
+  if (reduceMotion.matches) { dlg.close(); return; }
+  dlg.classList.add('closing');
+  let timer;
+  const done = (e) => {
+    if (e && e.target !== dlg) return;
+    clearTimeout(timer);
+    dlg.removeEventListener('animationend', done);
+    dlg.classList.remove('closing');
+    dlg.close();
+  };
+  dlg.addEventListener('animationend', done);
+  timer = setTimeout(done, 400);
+}
+
 for (const dlg of document.querySelectorAll('dialog')) {
   dlg.addEventListener('click', (e) => {
-    if (e.target === dlg || e.target.closest('[data-close]')) dlg.close();
+    if (e.target === dlg || e.target.closest('[data-close]')) closeDialog(dlg);
   });
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(dlg); });
 }
 
 let toastTimer;

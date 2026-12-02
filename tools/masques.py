@@ -1,22 +1,31 @@
-"""Masques de brillance des cartes Lv3 / Lv4 : où le holo et la dorure se posent sur la vraie carte.
+"""Masques de brillance des cartes : où chaque effet se pose sur la vraie carte.
 
     python tools/masques.py              # tous les masques, à partir des images de img/
     python tools/masques.py --refaire    # les refait tous, même ceux qui sont à jour
     python tools/masques.py --detourer   # refait aussi les détourages des personnages (tools/.cache/personnages/)
-    python tools/masques.py --apercu A B # écrit un aperçu (image | holo | dorure) des cartes A, B… dans tools/.cache/
+    python tools/masques.py --apercu A B # écrit un aperçu (image puis chaque masque) des cartes A, B… dans tools/.cache/
                                          # (A = numéro et rareté, ex. GCG01B-C003(4))
 
-Calé sur des photos de vraies cartes :
-- Holo (.m.webp) : le pelliculage arc-en-ciel couvre le fond et les zones sombres ou colorées ; le personnage reste
-  mat (Lv3 et Lv4). Le personnage est détouré par un modèle de segmentation anime (isnetis.onnx, projet
-  skytnt/anime-seg sur Hugging Face, ~170 Mo, lu par onnxruntime), à mettre dans tools/.cache/modele/ ; les
-  détourages sont gardés dans tools/.cache/personnages/. Sur le fond, les blancs et couleurs claires restent mats
-  (Lv3 ; en Lv4 seuls les blancs). Le texte du bas l'est en partie.
-- Dorure (.f.webp) : la dorure à chaud se pose sur le cadre et le nom du bandeau du haut et, sur les personnages,
-  sur la goutte des PV et son chiffre. On la trouve dans l'image elle-même (pixels dorés de ces deux zones), donc
-  exactement sur le dessin ; les cartes action n'ont pas de PV (le coût en haut à gauche reste mat).
-Sortie : img/<série>/<numéro>(<rareté>).m.webp et .f.webp, en demi-taille, blanc avec la brillance dans le canal
-alpha (lu par mask-image). Demande Pillow, numpy et onnxruntime.
+Calé sur des photos de vraies cartes. Le personnage est détouré par un modèle de segmentation anime (isnetis.onnx,
+projet skytnt/anime-seg sur Hugging Face, ~170 Mo, lu par onnxruntime), à mettre dans tools/.cache/modele/ ; il
+tourne sur plusieurs processus, chaque carte passe aussi en miroir (moyenne des deux, plus fiable), et les détourages
+sont gardés dans tools/.cache/personnages/ (refaits seulement si l'image change). Le personnage continue sous le
+cadre du texte : le détourage le suit aussi là, et aucun effet de texture ne s'y pose.
+- .m.webp (R1 à R4) : où se pose le holo, toujours hors du personnage. R3 / R4 : le fond est métallisé, seuls ses
+  blancs francs restent un peu mats ; le texte du bas l'est en partie.
+- .f.webp (R3 / R4) : la dorure à chaud du cadre et du nom du bandeau et, sur les personnages, de la goutte des PV
+  (pixels dorés de ces zones ; les cartes action n'ont pas de PV, le coût reste mat).
+- .s.webp (R3 / R4) : les points brillants du personnage, sur les reflets de ses parties claires et métallisées
+  (armure, plis clairs des vêtements), pas la peau ni les zones sombres.
+- .p.webp (R4) : ce qui ressort de la carte (personnage au-dessus du texte, bandeau du nom, goutte des PV), en
+  pleine taille : l'appli le décale très légèrement quand on incline la carte (parallaxe).
+- .b.webp (R4) : le fond sous ce qui ressort, en couleurs : à la place du personnage, du bandeau et de la goutte,
+  les couleurs d'alentour (remplissage par pyramide). Posé entre l'image et la copie qui glisse : quand elle se
+  décale, c'est ce fond qui apparaît, pas un second contour. Ni le décor autour ni les caractères du texte n'y sont
+  (l'image d'origine reste visible là, nette).
+- img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
+  moyenne des contours de toutes les R2).
+Masques blancs avec l'effet dans le canal alpha (lu par mask-image). Demande Pillow, numpy et onnxruntime.
 """
 import json
 import re
@@ -29,7 +38,7 @@ from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 IMG = ROOT / 'img'
-GRADES = ('(3)', '(4)')
+GRADES = ('(1)', '(2)', '(3)', '(4)')
 
 
 def smooth(e0, e1, x):
@@ -52,10 +61,38 @@ def alpha_png(m):
 TPL_SIZE = (172, 240)
 MODEL = ROOT / 'tools' / '.cache' / 'modele' / 'isnetis.onnx'
 PERSONS = ROOT / 'tools' / '.cache' / 'personnages'
+FRAME = IMG / 'cadre-2.webp'
 
 
 def person_file(path):
     return PERSONS / f'{path.stem}.png'
+
+
+_sess = None
+
+
+def _seg_init(threads):
+    global _sess
+    import onnxruntime as ort
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = threads
+    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    _sess = ort.InferenceSession(str(MODEL), so, providers=['CPUExecutionProvider'])
+
+
+def _seg_one(p):
+    s = 1024
+    im = Image.open(p).convert('RGB')
+    w0, h0 = im.size
+    h, w = (s, int(s * w0 / h0)) if h0 > w0 else (int(s * h0 / w0), s)
+    ph, pw = (s - h) // 2, (s - w) // 2
+    inp = np.zeros((s, s, 3), np.float32)
+    inp[ph:ph + h, pw:pw + w] = np.asarray(im.resize((w, h), Image.BICUBIC), np.float32) / 255
+    run = lambda x: _sess.run(None, {'img': np.ascontiguousarray(x.transpose(2, 0, 1)[None])})[0][0, 0]
+    m = (run(inp) + run(inp[:, ::-1])[:, ::-1]) / 2  # l'image et son miroir : moins de trous et de bavures
+    m = m[ph:ph + h, pw:pw + w]
+    Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((w0, h0), Image.BICUBIC).save(person_file(p))
+    return p
 
 
 def segment(paths):
@@ -64,21 +101,19 @@ def segment(paths):
         return
     if not MODEL.exists():
         sys.exit(f'Modèle de détourage absent : télécharger isnetis.onnx (huggingface.co/skytnt/anime-seg) dans {MODEL}')
-    import onnxruntime as ort
-    sess = ort.InferenceSession(str(MODEL), providers=['CPUExecutionProvider'])
+    import os
     PERSONS.mkdir(parents=True, exist_ok=True)
-    s = 1024
-    for i, p in enumerate(paths, 1):
-        im = Image.open(p).convert('RGB')
-        w0, h0 = im.size
-        h, w = (s, int(s * w0 / h0)) if h0 > w0 else (int(s * h0 / w0), s)
-        ph, pw = (s - h) // 2, (s - w) // 2
-        inp = np.zeros((s, s, 3), np.float32)
-        inp[ph:ph + h, pw:pw + w] = np.asarray(im.resize((w, h), Image.BILINEAR), np.float32) / 255
-        m = sess.run(None, {'img': inp.transpose(2, 0, 1)[None]})[0][0, 0][ph:ph + h, pw:pw + w]
-        Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((w0, h0), Image.BILINEAR).save(person_file(p))
-        print(f'\rdétourage {i}/{len(paths)}', end='', flush=True)
+    cpus = os.cpu_count() or 4
+    workers = max(1, min(4, cpus // 4, len(paths)))
+    with ProcessPoolExecutor(workers, initializer=_seg_init, initargs=(max(1, cpus // workers),)) as ex:
+        for i, _ in enumerate(ex.map(_seg_one, paths), 1):
+            print(f'\rdétourage {i}/{len(paths)}', end='', flush=True)
     print()
+
+
+def needs_segment(p):
+    f = person_file(p)
+    return not f.exists() or f.stat().st_mtime < p.stat().st_mtime
 
 
 def person(path, size):
@@ -92,6 +127,8 @@ def templates(files, chars):
     Le fond de l'illustration, lui, change : il reste hors du gabarit même s'il est jaune ou doré."""
     groups = {}
     for p in files:
+        if grade_of(p) not in '34':
+            continue
         groups.setdefault((card_id(p) in chars, p.stem[-3:]), []).append(p)
     out = {}
     for k, ps in groups.items():
@@ -115,8 +152,64 @@ def templates(files, chars):
     return out
 
 
+def frame(files):
+    """Trait doré du cadre des R2 et étoiles des coins : le même sur toutes les R2 (seule sa couleur change, selon
+    l'élément). Moyenne des contours de toutes les R2, ramenées à la même taille : le trait ressort net, le reste
+    (illustrations, textes) se dilue. On ne garde que le trait (à 29,5 px du bord sur 688) et les coins."""
+    W, H = 688, 960
+    acc = np.zeros((H, W), np.float32)
+    ps = [p for p in files if grade_of(p) == '2']
+    for p in ps:
+        im = Image.open(p).convert('RGB').resize((W, H), Image.BICUBIC)
+        a = np.asarray(im, np.float32) / 255
+        acc += np.abs(a - np.asarray(im.filter(ImageFilter.GaussianBlur(3)), np.float32) / 255).sum(-1)
+    acc /= max(1, len(ps))
+    yy, xx = np.arange(H)[:, None], np.arange(W)[None, :]
+    dx = np.minimum(xx, W - 1 - xx).astype(np.float32)
+    dy = np.minimum(yy, H - 1 - yy).astype(np.float32)
+    line = 29.5
+    band = ((np.abs(dx - line) < 6) & (dy >= line - 6)) | ((np.abs(dy - line) < 6) & (dx >= line - 6))
+    region = (band | ((dx < 48) & (dy < 48))).astype(np.float32)
+    m = np.clip((acc / np.percentile(acc[region > 0], 99.3) - .45) / .3, 0, 1) * region
+    img = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(.6))
+    alpha_png(np.asarray(img, np.float32) / 255).save(FRAME, 'WEBP', quality=80, method=6)
+
+
+KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's'), '4': ('m', 'f', 's', 'p', 'b')}
+TEXT_TOP = .655  # haut du cadre du texte (fraction de la hauteur)
+
+
+def grade_of(path):
+    return path.stem[-2]
+
+
+def dilate(img, px):
+    """Grossit une forme (image L) de px pixels de chaque côté."""
+    return img.filter(ImageFilter.MaxFilter(2 * px + 1))
+
+
+def fill(rgb, known):
+    """Remplit les pixels inconnus (known = 0) avec les couleurs d'alentour : pyramide (push-pull), chaque niveau
+    moyenne les pixels connus, puis on redescend en comblant les trous avec le niveau plus grossier, adouci."""
+    if min(known.shape) <= 2:
+        w = known.sum()
+        return np.broadcast_to((rgb * known[..., None]).sum((0, 1)) / max(w, 1e-6), rgb.shape).copy()
+    h, w = known.shape
+    H, W = h + h % 2, w + w % 2
+    pr = np.pad(rgb * known[..., None], ((0, H - h), (0, W - w), (0, 0)))
+    pk = np.pad(known, ((0, H - h), (0, W - w)))
+    sk = pk.reshape(H // 2, 2, W // 2, 2).sum((1, 3))
+    sr = pr.reshape(H // 2, 2, W // 2, 2, 3).sum((1, 3))
+    small = fill(sr / np.maximum(sk, 1e-6)[..., None], np.minimum(sk, 1))
+    up = np.asarray(Image.fromarray(np.clip(small * 255, 0, 255).astype(np.uint8)).resize((w, h), Image.BILINEAR), np.float32) / 255
+    k = known[..., None]
+    return rgb * k + up * (1 - k)
+
+
 def masks(path, has_hp, tpl=None):
-    grade4 = path.stem.endswith('(4)')
+    """Masques d'une carte, {sorte: image}, et l'image réduite (pour l'aperçu)."""
+    grade = grade_of(path)
+    grade4 = grade == '4'
     im = Image.open(path).convert('RGBA')
     w, h = im.size
     small = im.resize((w // 2, h // 2), Image.LANCZOS)
@@ -131,18 +224,31 @@ def masks(path, has_hp, tpl=None):
     hh, ww = lum.shape
     y = np.arange(hh)[:, None] / hh
     x = np.arange(ww)[None, :] / ww
+    per = person(path, (ww, hh))
+    text = 1 - .6 * smooth(.66, .72, y) * (1 - smooth(.95, .98, y))  # texte du bas : en grande partie mat
+    blur = lambda img, rr: img.filter(ImageFilter.GaussianBlur(rr))
 
-    # Holo : clair et peu saturé = mat ; sombre ou coloré = métallisé. Lv4 : seuls les blancs restent mats.
-    if grade4:
-        matte = smooth(.68, .9, lum) * (1 - smooth(.18, .45, sat))
-        floor = .3
-    else:
-        matte = smooth(.55, .85, lum) * (1 - smooth(.35, .7, sat))
-        floor = .18
-    holo = np.maximum(np.clip(1 - matte, 0, 1), floor)
-    holo *= 1 - person(path, (ww, hh))  # le personnage reste mat, comme sur les vraies cartes
-    holo *= 1 - .6 * smooth(.66, .72, y) * (1 - smooth(.95, .98, y))  # texte du bas : en grande partie mat
-    holo *= alpha
+    if grade in '12':
+        # R1 / R2 : le reflet ou le grain couvre toute la carte, sauf le personnage.
+        return {'m': blur(alpha_png((1 - per) * (text if grade == '2' else 1) * alpha), .8)}, small
+
+    # R3 / R4 : le fond est métallisé (seuls les blancs francs restent un peu mats), le personnage est mat.
+    matte = smooth(.82, .97, lum) * (1 - smooth(.12, .35, sat))
+    holo = np.maximum(1 - matte, .55) * (1 - per) * text * alpha
+
+    # Points brillants du personnage : les reflets du dessin sur ses parties claires et métallisées (zones nettement
+    # plus claires que leur entourage, assez larges : pas le bord clair des traits), pas la peau ni les blancs purs
+    # (plus clairs), ni les zones très colorées. En pleine taille, au-dessus du cadre du texte seulement.
+    fa = np.asarray(im.convert('RGB'), np.float32) / 255
+    flum = fa @ np.array([.2126, .7152, .0722], np.float32)
+    fsat = (fa.max(-1) - fa.min(-1)) / np.maximum(fa.max(-1), 1e-6)
+    L = Image.fromarray((flum * 255).astype(np.uint8))
+    loc = flum - np.asarray(L.filter(ImageFilter.GaussianBlur(6)), np.float32) / 255
+    hl = smooth(.05, .12, loc) * smooth(.5, .62, flum) * (1 - smooth(.83, .9, flum)) * (1 - smooth(.3, .45, fsat))
+    yf = np.arange(h)[:, None] / h
+    hl *= smooth(.6, .85, person(path, (w, h))) * (1 - smooth(TEXT_TOP - .02, TEXT_TOP, yf))
+    hl = Image.fromarray((np.clip(hl, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
+    spots = np.asarray(hl.resize((ww, hh), Image.BILINEAR), np.float32) / 255 * alpha
 
     # Dorure : pixels dorés (jaune-orangé, assez saturés et clairs) du bandeau du nom et de la goutte des PV.
     # (Lv4 : le bandeau est translucide, l'illustration se voit au travers ; il faut un or plus franc.)
@@ -158,27 +264,51 @@ def masks(path, has_hp, tpl=None):
     foil = gold * zone * alpha
     # La dorure est de l'or, pas du holo : pas d'arc-en-ciel par-dessus.
     holo *= 1 - np.clip(foil * 1.6, 0, 1)
+    spots *= 1 - np.clip(foil * 1.6, 0, 1)
+    out = {'m': blur(alpha_png(holo), .8), 'f': blur(alpha_png(foil), .5), 's': blur(alpha_png(spots), .5)}
 
-    blur = lambda img, rr: img.filter(ImageFilter.GaussianBlur(rr))
-    return blur(alpha_png(holo), .8), blur(alpha_png(foil), .5), small
+    if grade4:
+        # R4 : ce qui ressort de la carte, en pleine taille pour un bord net. Le personnage continue sous le cadre
+        # du texte et s'y efface peu à peu (pas de coupure nette) ; les caractères n'en font pas partie (décalés,
+        # ils se dédoubleraient) : traits fins qui tranchent sur leur entourage, un peu grossis.
+        yf = np.arange(h)[:, None] / h
+        sharp = np.abs(flum - np.asarray(L.filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255)
+        glyph = Image.fromarray((smooth(.04, .08, sharp) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
+        glyph = np.asarray(glyph.filter(ImageFilter.GaussianBlur(1)), np.float32) / 255 * smooth(TEXT_TOP - .03, TEXT_TOP, yf)
+        pop = person(path, (w, h)) * (1 - smooth(TEXT_TOP - .04, .95, yf)) * (1 - glyph)
+        zf = np.asarray(Image.fromarray((zone * 255).astype(np.uint8)).resize((w, h), Image.BILINEAR), np.float32) / 255
+        pop = np.maximum(pop, smooth(.35, .6, zf)) * np.asarray(im, np.float32)[..., 3] / 255
+        # Grossi d'un pixel : le trait du contour glisse en entier avec le personnage (sinon sa moitié resterait).
+        out['p'] = blur(alpha_png(np.asarray(dilate(Image.fromarray((pop * 255).astype(np.uint8)), 1), np.float32) / 255), .5)
+        # Fond sous ce qui ressort : à la place du personnage, du bandeau et de la goutte, les couleurs d'alentour
+        # (prises hors d'eux, et hors des caractères qui saliraient le remplissage). Au repos la copie le couvre ; il
+        # ne dépasse pas d'eux (le décor autour reste celui de l'image, net) et s'efface sous le texte avec eux.
+        per_f = person(path, (w, h))
+        L8 = lambda m: Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8))
+        f32 = lambda img: np.asarray(img, np.float32) / 255
+        known = (f32(dilate(L8(np.maximum(per_f > .1, zf > .1)), max(3, round(w * .01)))) < .5) & (glyph < .05)
+        plate = fill(fa, known.astype(np.float32))
+        # Seulement où la copie est presque opaque : au repos, la carte reste exactement l'image.
+        a_out = smooth(.6, .95, f32(out['p'].getchannel('A'))) * (1 - glyph)
+        out['b'] = Image.fromarray(np.dstack([np.clip(plate * 255 + .5, 0, 255), np.clip(a_out, 0, 1) * 255]).astype(np.uint8), 'RGBA')
+    return out, small
 
 
 def make(job):
     path, has_hp, tpl, force = job
     if not force and up_to_date(path):
         return 'gardé'
-    outs = outputs(path)
-    for img, out in zip(masks(path, has_hp, tpl)[:2], outs):
-        img.save(out, 'WEBP', quality=70, method=6)
+    for kind, img in masks(path, has_hp, tpl)[0].items():
+        img.save(outputs(path)[kind], 'WEBP', quality=80 if kind == 'b' else 70, method=6)
     return 'fait'
 
 
 def outputs(path):
-    return path.with_name(path.stem + '.m.webp'), path.with_name(path.stem + '.f.webp')
+    return {k: path.with_name(f'{path.stem}.{k}.webp') for k in KINDS[grade_of(path)]}
 
 
 def up_to_date(path):
-    return all(o.exists() and o.stat().st_mtime >= path.stat().st_mtime for o in outputs(path)) and person_file(path).exists()
+    return not needs_segment(path) and all(o.exists() and o.stat().st_mtime >= max(path.stat().st_mtime, person_file(path).stat().st_mtime) for o in outputs(path).values())
 
 
 def card_id(path):
@@ -186,7 +316,7 @@ def card_id(path):
 
 
 def sources():
-    return [p for p in IMG.rglob('*.webp') if not p.stem.endswith(('.m', '.f')) and p.stem.endswith(GRADES)]
+    return [p for p in IMG.rglob('*.webp') if p.stem.endswith(GRADES)]
 
 
 def apercu(names):
@@ -200,12 +330,18 @@ def apercu(names):
         if n.startswith('GCG-'):
             p = IMG / 'GCG' / f'{n}.webp'
         hp = card_id(p) in chars
-        if not person_file(p).exists():
+        if needs_segment(p):
             segment([p])
-        holo, foil, small = masks(p, hp, tpls[(hp, p.stem[-3:])])
-        bg = Image.new('RGB', small.size, 'black')
-        tiles += [small.convert('RGB'), Image.composite(Image.new('RGB', small.size, 'white'), bg, holo.split()[3]),
-                  Image.composite(Image.new('RGB', small.size, 'gold'), small.convert('RGB').point(lambda v: v // 3), foil.split()[3])]
+        ms, small = masks(p, hp, tpls.get((hp, p.stem[-3:])))
+        base = small.convert('RGB')
+        dim = base.point(lambda v: v // 3)
+        colors = {'m': 'white', 'f': 'gold', 's': 'magenta', 'p': 'cyan'}
+        if 'b' in ms:
+            tiles.append(Image.alpha_composite(small.convert('RGBA'), ms.pop('b').resize(base.size, Image.LANCZOS)).convert('RGB'))
+        tiles.append(base)
+        for k, m in ms.items():
+            m = m.split()[3].resize(base.size, Image.BILINEAR)
+            tiles.append(Image.composite(Image.new('RGB', base.size, colors[k]), dim, m))
     W = sum(t.width for t in tiles)
     sheet = Image.new('RGB', (W, max(t.height for t in tiles)), 'white')
     x = 0
@@ -222,12 +358,14 @@ def main():
     chars = characters()
     force = '--refaire' in sys.argv
     files = sources()
-    segment([p for p in files if not person_file(p).exists() or '--detourer' in sys.argv])
+    segment([p for p in files if needs_segment(p) or '--detourer' in sys.argv])
+    if force or not FRAME.exists():
+        frame(files)
     tpls = templates(files, chars)
-    jobs = [(p, card_id(p) in chars, tpls[(card_id(p) in chars, p.stem[-3:])], force) for p in files]
+    jobs = [(p, card_id(p) in chars, tpls.get((card_id(p) in chars, p.stem[-3:])), force) for p in files]
     with ProcessPoolExecutor() as ex:
         res = list(ex.map(make, jobs, chunksize=8))
-    size = sum(p.stat().st_size for p in IMG.rglob('*.[mf].webp'))
+    size = sum(p.stat().st_size for p in IMG.rglob('*.[mfspb].webp'))
     print(f"{res.count('fait')} cartes faites, {res.count('gardé')} gardées, masques : {size / 1e6:.1f} Mo")
 
 

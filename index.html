@@ -82,14 +82,15 @@
     <div class="filters-more" id="filters-more">
       <label><span>Série</span><select id="f-set"></select></label>
       <label><span>Type</span><select id="f-type"></select></label>
-      <label><span>Personnage</span><select id="f-char"></select></label>
-      <label><span>Élément</span><select id="f-elem"></select></label>
       <label><span>Rareté</span><select id="f-grade"></select></label>
       <label><span>Tri</span><select id="f-sort">
         <option value="num">Numéro</option>
         <option value="name">Nom</option>
         <option value="grade">Rareté</option>
       </select></label>
+      <div class="pick" role="group" aria-labelledby="f-elem-t"><span id="f-elem-t">Élément</span><div class="pick-row" id="f-elem"></div></div>
+      <div class="pick" role="group" aria-labelledby="f-region-t"><span id="f-region-t">Région</span><div class="pick-row" id="f-region"></div></div>
+      <div class="pick pick-wide" role="group" aria-labelledby="f-char-t"><span id="f-char-t">Personnage <b id="f-char-name"></b></span><div class="pick-row avatars" id="f-char"></div></div>
       <button class="link" id="f-reset" type="button">Tout effacer</button>
     </div>
   </section>
@@ -120,6 +121,12 @@
       </div>
     </div>
   </div>
+</dialog>
+
+<!-- ======================= Carte en grand ======================= -->
+<dialog class="zoom" id="dlg-zoom" aria-label="Carte en grand">
+  <button class="x" type="button" data-close aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="zoom-card" id="z-stage"></div>
 </dialog>
 
 <!-- ======================= Sauvegarde ======================= -->
@@ -167,6 +174,7 @@
 <script src="js/catalog.js"></script>
 <script src="js/images.js"></script>
 <script src="js/textures.js"></script>
+<script src="js/personnages.js"></script>
 <script src="js/glyphs.js"></script>
 <script src="js/app.js"></script>
 </body>

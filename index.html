@@ -51,9 +51,6 @@
     <button class="btn" id="btn-save" type="button" aria-haspopup="dialog">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span>Sauvegarde</span>
     </button>
-    <button class="btn" id="btn-add" type="button" aria-haspopup="dialog">
-      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Carte</span>
-    </button>
   </div>
 </header>
 
@@ -118,49 +115,11 @@
         <h2 id="d-name"></h2>
         <ul class="pg-chips" id="d-tags" role="list"></ul>
         <p class="hint" id="d-hint">Bouge le doigt ou la souris sur la carte.</p>
-        <a class="btn real" id="d-real" href="#" target="_blank" rel="noopener noreferrer">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/></svg>Voir la vraie carte
-        </a>
         <h3>Raretés</h3>
-        <ul class="grades" id="d-grades" role="list"></ul>
-        <div class="detail-actions">
-          <button class="btn" type="button" id="d-edit">Modifier la carte</button>
-        </div>
+        <ul class="rvs" id="d-grades" role="list"></ul>
       </div>
     </div>
   </div>
-</dialog>
-
-<!-- ======================= Ajout / modification ======================= -->
-<dialog class="sheet" id="dlg-edit" aria-labelledby="e-title">
-  <form class="sheet-in form" id="e-form" method="dialog">
-    <button class="x" type="button" data-close aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <h2 id="e-title">Ajouter une carte</h2>
-    <p class="muted small" id="e-help">Le numéro est imprimé en bas de la carte, par exemple GCG01B-A028.</p>
-    <div class="form-grid">
-      <label class="wide"><span>Numéro</span><input id="e-id" required autocomplete="off" spellcheck="false" placeholder="GCG01B-A028" pattern="[A-Za-z0-9\-]+"></label>
-      <label class="wide"><span>Nom</span><input id="e-name" required autocomplete="off" placeholder="Moonpiercer"></label>
-      <label><span>Série</span><input id="e-set" required autocomplete="off" list="e-sets" placeholder="GCG01B"></label>
-      <datalist id="e-sets"></datalist>
-      <label><span>Type</span><select id="e-type">
-        <option value="personnage">Personnage</option>
-        <option value="action">Action</option>
-        <option value="jeton">Jeton (配件)</option>
-      </select></label>
-      <label><span>Catégorie</span><select id="e-sub"></select></label>
-      <label><span>Élément</span><select id="e-elem"></select></label>
-      <label class="wide"><span>Personnage lié <small class="muted">(talents, armes signature…)</small></span><input id="e-char" autocomplete="off" list="e-chars" placeholder="Diluc"></label>
-      <datalist id="e-chars"></datalist>
-      <fieldset class="wide"><legend>Raretés qui existent pour cette carte</legend><div class="checks" id="e-grades"></div></fieldset>
-    </div>
-    <p class="err" id="e-err" hidden></p>
-    <div class="form-actions">
-      <button class="btn danger" type="button" id="e-del" hidden>Supprimer</button>
-      <span class="grow"></span>
-      <button class="btn" type="button" data-close>Annuler</button>
-      <button class="btn primary" type="submit">Enregistrer</button>
-    </div>
-  </form>
 </dialog>
 
 <!-- ======================= Sauvegarde ======================= -->
@@ -183,7 +142,7 @@
     <p class="muted small" id="s-last"></p>
     <details class="danger-zone">
       <summary>Tout effacer</summary>
-      <p class="small">Retire toutes les coches et les cartes que tu as ajoutées ou modifiées. Exporte d'abord si tu veux pouvoir revenir en arrière.</p>
+      <p class="small">Retire toutes les coches. Exporte d'abord si tu veux pouvoir revenir en arrière.</p>
       <button class="btn danger" type="button" id="s-reset">Effacer ma collection sur cet appareil</button>
     </details>
   </div>
@@ -207,6 +166,7 @@
 
 <script src="js/catalog.js"></script>
 <script src="js/images.js"></script>
+<script src="js/textures.js"></script>
 <script src="js/glyphs.js"></script>
 <script src="js/app.js"></script>
 </body>

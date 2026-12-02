@@ -89,6 +89,8 @@ for (const [name, gid] of Object.entries(TABS)) {
       if (!m) continue;
       const [, id, letter, g] = m;
       const setId = id.split('-')[0];
+      // Les decks de démarrage (GCGxxS, Lv0, sans finition) ne sont pas dans le classeur.
+      if (info.deck || /^GCG\d+S$/.test(setId)) continue;
       let c = cards.get(id);
       if (!c) {
         const cn = (r[j + 1] || '').trim();
@@ -106,9 +108,6 @@ for (const [name, gid] of Object.entries(TABS)) {
           cn: /^GCG/.test(cn) ? '' : cn,
         };
         cards.set(id, c);
-        if (info.deck && !sets.some((s) => s.id === setId)) {
-          sets.push({ id: setId, kind: 'deck', wave, name: `Deck ${Number(setId.slice(3, 5))}`, detail: info.deck.split(':')[1].trim() });
-        }
       }
       if (g != null && !c.grades.includes(g)) c.grades.push(g);
     }
@@ -116,14 +115,14 @@ for (const [name, gid] of Object.entries(TABS)) {
 }
 sets.push({ id: 'GCG-PR', kind: 'promo', wave: null, name: 'Promo', detail: '' });
 
-// Les cartes des decks et les promos ne disent pas leur catégorie : on la reprend de la même carte dans un booster.
+// Les promos ne disent pas leur catégorie : on la reprend de la même carte dans un booster.
 const known = new Map();
 for (const c of cards.values()) if (!c.guessed) known.set(c.name, [c.type, c.sub]);
 for (const c of cards.values()) {
   if (c.guessed && known.has(c.name)) [c.type, c.sub] = known.get(c.name);
   delete c.guessed;
   c.grades.sort();
-  if (!c.grades.length) c.grades = c.set.endsWith('S') ? ['0'] : ['3'];
+  if (!c.grades.length) c.grades = ['3'];
   c.element = '';
   if (c.type === 'personnage') c.element = ELEMENTS[c.name] || '';
   if (c.sub === 'resonance') c.element = (RESONANCE.find(([w]) => c.name.includes(w)) || [])[1] || '';
@@ -141,8 +140,8 @@ const out = `// Généré par tools/catalogue.mjs : ne pas modifier à la main, 
 // Source : liste communautaire des cartes physiques, https://docs.google.com/spreadsheets/d/${SHEET}/
 // (noms anglais non officiels : les cartes n'existent qu'en chinois simplifié).
 // Cartes PHYSIQUES Genius Invokation TCG (七圣召唤 对战卡牌, Shining Soul), pas le mode de jeu dans Genshin.
-// Numéro : <série>-<C|A|T><n> (C personnage, A action, T accessoire), suivi de la rareté (Lv0 à Lv4).
-// Série B = booster, S = deck de démarrage (Lv0), GCG-PR = promo.
+// Numéro : <série>-<C|A|T><n> (C personnage, A action, T accessoire), suivi de la rareté (Lv1 à Lv4).
+// Série B = booster, GCG-PR = promo. Les decks de démarrage (série S, Lv0) ne sont pas repris.
 'use strict';
 
 const CATALOG = (() => {

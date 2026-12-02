@@ -43,6 +43,8 @@ def main():
         if not m or not f.is_file():
             continue
         card, grade = m.group(1).upper(), m.group(2).upper()
+        if re.match(r'^GCG\d+S-', card) or grade == '0':
+            continue  # decks de démarrage (Lv0) : pas dans le classeur
         dst = OUT / card.split('-')[0] / f'{card}({grade}).webp'
         jobs.append((f, dst))
         keys.append(f'{card}#{grade}')

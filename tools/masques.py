@@ -2,18 +2,21 @@
 
     python tools/masques.py              # tous les masques, à partir des images de img/
     python tools/masques.py --refaire    # les refait tous, même ceux qui sont à jour
+    python tools/masques.py --detourer   # refait aussi les détourages des personnages (tools/.cache/personnages/)
     python tools/masques.py --apercu A B # écrit un aperçu (image | holo | dorure) des cartes A, B… dans tools/.cache/
                                          # (A = numéro et rareté, ex. GCG01B-C003(4))
 
 Calé sur des photos de vraies cartes :
-- Holo (.m.webp) : le pelliculage arc-en-ciel couvre le fond et les zones sombres ou colorées ; la peau, les blancs
-  et les couleurs claires restent mats (Lv3). Sur les Lv4 il prend aussi les vêtements clairs : seuls la peau et
-  les blancs restent mats. Le texte du bas l'est en partie.
+- Holo (.m.webp) : le pelliculage arc-en-ciel couvre le fond et les zones sombres ou colorées ; le personnage reste
+  mat (Lv3 et Lv4). Le personnage est détouré par un modèle de segmentation anime (isnetis.onnx, projet
+  skytnt/anime-seg sur Hugging Face, ~170 Mo, lu par onnxruntime), à mettre dans tools/.cache/modele/ ; les
+  détourages sont gardés dans tools/.cache/personnages/. Sur le fond, les blancs et couleurs claires restent mats
+  (Lv3 ; en Lv4 seuls les blancs). Le texte du bas l'est en partie.
 - Dorure (.f.webp) : la dorure à chaud se pose sur le cadre et le nom du bandeau du haut et, sur les personnages,
   sur la goutte des PV et son chiffre. On la trouve dans l'image elle-même (pixels dorés de ces deux zones), donc
   exactement sur le dessin ; les cartes action n'ont pas de PV (le coût en haut à gauche reste mat).
 Sortie : img/<série>/<numéro>(<rareté>).m.webp et .f.webp, en demi-taille, blanc avec la brillance dans le canal
-alpha (lu par mask-image). Demande Pillow et numpy.
+alpha (lu par mask-image). Demande Pillow, numpy et onnxruntime.
 """
 import json
 import re
@@ -47,6 +50,40 @@ def alpha_png(m):
 
 
 TPL_SIZE = (172, 240)
+MODEL = ROOT / 'tools' / '.cache' / 'modele' / 'isnetis.onnx'
+PERSONS = ROOT / 'tools' / '.cache' / 'personnages'
+
+
+def person_file(path):
+    return PERSONS / f'{path.stem}.png'
+
+
+def segment(paths):
+    """Détoure le personnage de chaque carte (modèle anime-seg), gardé en PNG dans tools/.cache/personnages/."""
+    if not paths:
+        return
+    if not MODEL.exists():
+        sys.exit(f'Modèle de détourage absent : télécharger isnetis.onnx (huggingface.co/skytnt/anime-seg) dans {MODEL}')
+    import onnxruntime as ort
+    sess = ort.InferenceSession(str(MODEL), providers=['CPUExecutionProvider'])
+    PERSONS.mkdir(parents=True, exist_ok=True)
+    s = 1024
+    for i, p in enumerate(paths, 1):
+        im = Image.open(p).convert('RGB')
+        w0, h0 = im.size
+        h, w = (s, int(s * w0 / h0)) if h0 > w0 else (int(s * h0 / w0), s)
+        ph, pw = (s - h) // 2, (s - w) // 2
+        inp = np.zeros((s, s, 3), np.float32)
+        inp[ph:ph + h, pw:pw + w] = np.asarray(im.resize((w, h), Image.BILINEAR), np.float32) / 255
+        m = sess.run(None, {'img': inp.transpose(2, 0, 1)[None]})[0][0, 0][ph:ph + h, pw:pw + w]
+        Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((w0, h0), Image.BILINEAR).save(person_file(p))
+        print(f'\rdétourage {i}/{len(paths)}', end='', flush=True)
+    print()
+
+
+def person(path, size):
+    m = np.asarray(Image.open(person_file(path)).resize(size, Image.BILINEAR), np.float32) / 255
+    return smooth(.25, .6, m)
 
 
 def templates(files, chars):
@@ -95,7 +132,7 @@ def masks(path, has_hp, tpl=None):
     y = np.arange(hh)[:, None] / hh
     x = np.arange(ww)[None, :] / ww
 
-    # Holo : clair et peu saturé = mat ; sombre ou coloré = métallisé. Lv4 : seuls la peau et les blancs restent mats.
+    # Holo : clair et peu saturé = mat ; sombre ou coloré = métallisé. Lv4 : seuls les blancs restent mats.
     if grade4:
         matte = smooth(.68, .9, lum) * (1 - smooth(.18, .45, sat))
         floor = .3
@@ -103,6 +140,7 @@ def masks(path, has_hp, tpl=None):
         matte = smooth(.55, .85, lum) * (1 - smooth(.35, .7, sat))
         floor = .18
     holo = np.maximum(np.clip(1 - matte, 0, 1), floor)
+    holo *= 1 - person(path, (ww, hh))  # le personnage reste mat, comme sur les vraies cartes
     holo *= 1 - .6 * smooth(.66, .72, y) * (1 - smooth(.95, .98, y))  # texte du bas : en grande partie mat
     holo *= alpha
 
@@ -127,12 +165,20 @@ def masks(path, has_hp, tpl=None):
 
 def make(job):
     path, has_hp, tpl, force = job
-    outs = (path.with_name(path.stem + '.m.webp'), path.with_name(path.stem + '.f.webp'))
-    if not force and all(o.exists() and o.stat().st_mtime >= path.stat().st_mtime for o in outs):
+    if not force and up_to_date(path):
         return 'gardé'
+    outs = outputs(path)
     for img, out in zip(masks(path, has_hp, tpl)[:2], outs):
         img.save(out, 'WEBP', quality=70, method=6)
     return 'fait'
+
+
+def outputs(path):
+    return path.with_name(path.stem + '.m.webp'), path.with_name(path.stem + '.f.webp')
+
+
+def up_to_date(path):
+    return all(o.exists() and o.stat().st_mtime >= path.stat().st_mtime for o in outputs(path)) and person_file(path).exists()
 
 
 def card_id(path):
@@ -154,6 +200,8 @@ def apercu(names):
         if n.startswith('GCG-'):
             p = IMG / 'GCG' / f'{n}.webp'
         hp = card_id(p) in chars
+        if not person_file(p).exists():
+            segment([p])
         holo, foil, small = masks(p, hp, tpls[(hp, p.stem[-3:])])
         bg = Image.new('RGB', small.size, 'black')
         tiles += [small.convert('RGB'), Image.composite(Image.new('RGB', small.size, 'white'), bg, holo.split()[3]),
@@ -174,6 +222,7 @@ def main():
     chars = characters()
     force = '--refaire' in sys.argv
     files = sources()
+    segment([p for p in files if not person_file(p).exists() or '--detourer' in sys.argv])
     tpls = templates(files, chars)
     jobs = [(p, card_id(p) in chars, tpls[(card_id(p) in chars, p.stem[-3:])], force) for p in files]
     with ProcessPoolExecutor() as ex:

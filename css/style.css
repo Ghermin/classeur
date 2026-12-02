@@ -316,8 +316,8 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    Lv2 grain scintillant très fin et serré sur toute la carte, argenté (细闪) ; le filet du cadre est irisé
    Lv3 holo arc-en-ciel franc à grain (逆向纹 : des milliers de points prismatiques) sur le fond et les zones sombres,
        personnage mat, encre blanche scintillante (白墨透闪), dorure à chaud du bandeau du nom et de la goutte des PV
-   Lv4 comme Lv3, avec une texture quadrillée (petits carrés qui accrochent chacun leur couleur), un holo qui prend
-       aussi les vêtements clairs, et une dorure plus marquée sur le nom, son cadre et le chiffre des PV
+   Lv4 comme Lv3, avec une texture propre à chaque carte (js/textures.js) et une dorure plus marquée sur le nom,
+       son cadre et le chiffre des PV ; le personnage reste mat, la texture ne passe que sur le fond
    Holo et dorure suivent le dessin de chaque carte : masques calculés par tools/masques.py (--fm, --ff).
    Comme une vraie carte : presque rien à plat, l'effet s'allume quand on l'incline (--hyp = inclinaison, 0 à 1). */
 .cf.has-photo { --hyp: .12; }
@@ -343,17 +343,17 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background-position: var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy), var(--bgx) var(--bgy);
 }
 
-/* Lv2 : grain scintillant. Deux grains noir et blanc d'un pixel, multipliés : seuls les points où ils se
-   recouvrent brillent, et comme ils glissent à des vitesses différentes quand on incline, les points
-   s'allument et s'éteignent (scintillement). Teinte argentée, à peine irisée. */
+/* Lv2 : grain scintillant. Des points fins et clairsemés, adoucis (pas de pixels durs), multipliés par
+   une nappe de lumière plus large qui glisse plus vite quand on incline : les points s'allument par
+   endroits et s'éteignent ailleurs (scintillement). Teinte argentée, à peine irisée. */
 .cf.has-photo.g2 .holo {
-  opacity: calc(.14 + var(--hyp) * .56); mix-blend-mode: color-dodge;
+  opacity: calc(.04 + var(--hyp) * .7); mix-blend-mode: color-dodge;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='1' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='22 0 0 0 -12.4 22 0 0 0 -12.4 22 0 0 0 -12.4 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='53' height='53'%3E%3Cfilter id='n' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='1' seed='13' stitchTiles='stitch'/%3E%3CfeColorMatrix values='22 0 0 0 -11.9 22 0 0 0 -11.9 22 0 0 0 -11.9 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='53' height='53' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='97' height='97'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='1' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='26 0 0 0 -16.6 26 0 0 0 -16.6 26 0 0 0 -16.6 0 0 0 0 1'/%3E%3CfeGaussianBlur stdDeviation='.4'/%3E%3C/filter%3E%3Crect width='97' height='97' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045' numOctaves='2' seed='13' stitchTiles='stitch'/%3E%3CfeColorMatrix values='5 0 0 0 -2.2 5 0 0 0 -2.2 5 0 0 0 -2.2 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"),
     linear-gradient(115deg, #b9c2d0 0%, #ffffff 18%, #ffe1ee 32%, #dff6ff 46%, #fffbe2 60%, #eadcff 74%, #ffffff 86%, #b9c2d0 100%);
-  background-size: 64px 64px, 53px 53px, 300% 300%;
-  background-position: calc(var(--bgx) * -1.6) calc(var(--bgy) * -1.6), calc(var(--bgx) * 1.3) calc(var(--bgy) * .9), var(--bgx) var(--bgy);
+  background-size: 97px 97px, 180px 180px, 300% 300%;
+  background-position: 0 0, calc(var(--bgx) * -6) calc(var(--bgy) * -6), var(--bgx) var(--bgy);
   background-blend-mode: multiply;
 }
 /* Lv2 : le filet du cadre, autour de l'illustration, est un fil holographique */
@@ -418,8 +418,8 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='1' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 20 -16.5'/%3E%3C/filter%3E%3Crect width='110' height='110' filter='url(%23n)'/%3E%3C/svg%3E") calc(var(--bgx) * -.8) calc(var(--bgy) * -.8) / 110px 110px;
 }
 
-/* Le holo suit le dessin : masque calculé pour chaque carte (tools/masques.py). Fond et zones sombres
-   métallisés, personnage et blancs mats, texte du bas en partie mat. Sans masque : toute la carte. */
+/* Le holo suit le dessin : masque calculé pour chaque carte (tools/masques.py). Fond métallisé, personnage
+   détouré et mat, texte du bas en partie mat. Sans masque : toute la carte. */
 .cf.has-photo.g3 .holo, .cf.has-photo.g4 .holo, .cf.has-photo.g3 .ink, .cf.has-photo.g4 .ink {
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;

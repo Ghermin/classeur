@@ -5,8 +5,10 @@
 
 Les images d'origine ne font que 344 px de large. L'illustration est agrandie ×4 par Real-ESRGAN (modèle
 realesrgan-x4plus-anime, fait pour les dessins anime) puis ramenée à ×2 : traits nets, sans flou. Ce modèle
-déforme les petits caractères chinois : le cadre du texte (repéré carte par carte) et les petites étiquettes du
-coin en haut à droite gardent un agrandissement classique (Lanczos), raccordé en fondu.
+déforme les petits caractères chinois (comme les autres modèles essayés : realesrgan-x4plus, realesr-animevideov3) :
+le cadre du texte (repéré carte par carte) et les petites étiquettes du coin en haut à droite gardent un
+agrandissement classique (Lanczos) un peu renforcé (masque flou), raccordé en fondu : traits plus nets, caractères
+exacts.
 
 Outil : realesrgan-ncnn-vulkan (release v0.2.5.0 de github.com/xinntao/Real-ESRGAN, ~45 Mo, carte graphique
 Vulkan), dézippé dans tools/.cache/esrgan/ (hors du repo). Ses sorties (×4, en PNG) sont gardées dans
@@ -86,7 +88,8 @@ def finish(p):
     classic = im.resize(size, Image.LANCZOS)
     ai = Image.open(upscaled(p)).convert('RGB').resize(size, Image.LANCZOS)
     m = protect(size, text_top(p))[..., None]
-    mix = np.asarray(ai, np.float32) * (1 - m) + np.asarray(classic.convert('RGB'), np.float32) * m
+    sharp = classic.convert('RGB').filter(ImageFilter.UnsharpMask(1.2, 120, 2))
+    mix = np.asarray(ai, np.float32) * (1 - m) + np.asarray(sharp, np.float32) * m
     res = Image.fromarray(np.clip(mix + .5, 0, 255).astype(np.uint8)).convert('RGBA')
     res.putalpha(classic.getchannel('A'))
     tmp = target(p).with_suffix('.tmp')

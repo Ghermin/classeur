@@ -2,6 +2,7 @@
 
     python tools/masques.py              # tous les masques, à partir des images de img/
     python tools/masques.py --refaire    # les refait tous, même ceux qui sont à jour
+    python tools/masques.py --r4         # refait ceux des R4
     python tools/masques.py --detourer   # refait aussi les détourages des personnages (tools/.cache/personnages/)
     python tools/masques.py --apercu A B # écrit un aperçu (image puis chaque masque) des cartes A, B… dans tools/.cache/
                                          # (A = numéro et rareté, ex. GCG01B-C003(4))
@@ -17,14 +18,19 @@ cadre du texte : le détourage le suit aussi là, et aucun effet de texture ne s
   (pixels dorés de ces zones ; les cartes action n'ont pas de PV, le coût reste mat).
 - .s.webp (R3 / R4) : les points brillants du personnage, sur les reflets de ses parties claires et métallisées
   (armure, plis clairs des vêtements), pas la peau ni les zones sombres.
-- .p.webp (R4) : ce qui ressort de la carte (personnage au-dessus du texte, bandeau du nom, goutte des PV), en
-  pleine taille : l'appli le décale très légèrement quand on incline la carte (parallaxe).
+- .p.webp (R4) : ce qui ressort de la carte (le personnage, y compris sous le texte, sans les caractères ni leur
+  liseré ; bandeau du nom et goutte des PV, formes nettes et séparées, relevées sur toutes les R4), en pleine taille :
+  l'appli le décale très légèrement quand on incline la carte (parallaxe).
 - .b.webp (R4) : le fond sous ce qui ressort, en couleurs : à la place du personnage, du bandeau et de la goutte,
   les couleurs d'alentour (remplissage par pyramide). Posé entre l'image et la copie qui glisse : quand elle se
   décale, c'est ce fond qui apparaît, pas un second contour. Ni le décor autour ni les caractères du texte n'y sont
   (l'image d'origine reste visible là, nette).
+- .t.webp (R4) : les caractères du texte et leur liseré, pour poser le texte par-dessus la copie qui glisse.
 - img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
   moyenne des contours de toutes les R2).
+Le texte des R4 est repéré par un détecteur de texte (PP-OCRv4 det, ch_PP-OCRv4_det_infer.onnx du dépôt SWHL/RapidOCR
+sur Hugging Face, ~4,7 Mo), à mettre dans tools/.cache/texte/ : la copie qui glisse continue sous le texte, sauf les
+caractères et leur liseré, qui restent posés dessus.
 Masques blancs avec l'effet dans le canal alpha (lu par mask-image). Demande Pillow, numpy et onnxruntime.
 """
 import json
@@ -62,6 +68,26 @@ TPL_SIZE = (172, 240)
 MODEL = ROOT / 'tools' / '.cache' / 'modele' / 'isnetis.onnx'
 PERSONS = ROOT / 'tools' / '.cache' / 'personnages'
 FRAME = IMG / 'cadre-2.webp'
+
+
+TEXT_MODEL = ROOT / 'tools' / '.cache' / 'texte' / 'ch_PP-OCRv4_det_infer.onnx'
+_txt = None
+
+
+def text_lines(im):
+    """Probabilité « ligne de texte » de chaque pixel (détecteur PP-OCRv4, carte agrandie ~×3 : le texte est petit)."""
+    global _txt
+    if _txt is None:
+        if not TEXT_MODEL.exists():
+            sys.exit(f'Détecteur de texte absent : télécharger ch_PP-OCRv4_det_infer.onnx (huggingface.co/SWHL/RapidOCR, PP-OCRv4) dans {TEXT_MODEL}')
+        import onnxruntime as ort
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = 2
+        _txt = ort.InferenceSession(str(TEXT_MODEL), so, providers=['CPUExecutionProvider'])
+    x = np.asarray(im.convert('RGB').resize((1024, 1440), Image.BICUBIC), np.float32)[..., ::-1] / 255
+    x = (x - np.array([.485, .456, .406], np.float32)) / np.array([.229, .224, .225], np.float32)
+    prob = _txt.run(None, {'x': np.ascontiguousarray(x.transpose(2, 0, 1)[None])})[0][0, 0]
+    return np.asarray(Image.fromarray((prob * 255).astype(np.uint8)).resize(im.size, Image.BILINEAR), np.float32) / 255
 
 
 def person_file(path):
@@ -152,6 +178,35 @@ def templates(files, chars):
     return out
 
 
+def badges(files, chars):
+    """R4 : forme nette de la goutte des PV et du bandeau du nom, en pleine taille. Ce sont les pixels du haut de la
+    carte qui ne changent pas d'une R4 personnage à l'autre (contour doré, fond de la goutte), dont on bouche
+    l'intérieur (chiffre, nom). Les deux formes restent séparées ; les icônes de droite n'en font pas partie."""
+    ps = [p for p in files if grade_of(p) == '4' and card_id(p) in chars]
+    if not ps:
+        return None
+    from PIL import ImageDraw
+    W, H = Image.open(ps[0]).size
+    top = int(H * .2)
+    stack = np.stack([np.asarray(Image.open(p).convert('RGB').resize((W, H), Image.BILINEAR), np.float32)[:top] / 255 for p in ps])
+    a = ((stack.std(0).mean(-1) < .08) * 255).astype(np.uint8)
+
+    def clear(a):
+        a[:, int(W * .82):] = 0
+        a[:5] = 0
+        a[:, :5] = 0
+        a[-3:] = 0
+        return a
+    a = clear(np.array(Image.fromarray(clear(a)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))))
+    pad = Image.fromarray(np.pad(a, 1)).copy()
+    ImageDraw.floodfill(pad, (0, 0), 128)  # le dehors ; tout le reste (y compris les trous) est la forme
+    shape = ((np.array(pad)[1:-1, 1:-1] != 128) * 255).astype(np.uint8)
+    shape = Image.fromarray(shape).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    full = Image.new('L', (W, H))
+    full.paste(shape, (0, 0))
+    return full
+
+
 def frame(files):
     """Trait doré du cadre des R2 et étoiles des coins : le même sur toutes les R2 (seule sa couleur change, selon
     l'élément). Moyenne des contours de toutes les R2, ramenées à la même taille : le trait ressort net, le reste
@@ -175,7 +230,7 @@ def frame(files):
     alpha_png(np.asarray(img, np.float32) / 255).save(FRAME, 'WEBP', quality=80, method=6)
 
 
-KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's'), '4': ('m', 'f', 's', 'p', 'b')}
+KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's'), '4': ('m', 'f', 's', 'p', 'b', 't')}
 TEXT_TOP = .655  # haut du cadre du texte (fraction de la hauteur)
 
 
@@ -206,7 +261,7 @@ def fill(rgb, known):
     return rgb * k + up * (1 - k)
 
 
-def masks(path, has_hp, tpl=None):
+def masks(path, has_hp, tpl=None, badge=None):
     """Masques d'une carte, {sorte: image}, et l'image réduite (pour l'aperçu)."""
     grade = grade_of(path)
     grade4 = grade == '4'
@@ -259,7 +314,9 @@ def masks(path, has_hp, tpl=None):
     if has_hp:
         drop = ((x - .096) / .088) ** 2 + ((y - .072) / .066) ** 2
         zone = np.maximum(zone, 1 - smooth(.8, 1, drop))
-    if tpl is not None:
+    if grade4 and has_hp and badge is not None:
+        zone = np.asarray(badge.resize((ww, hh), Image.BILINEAR), np.float32) / 255
+    elif tpl is not None:
         zone = zone * np.asarray(tpl.resize((ww, hh), Image.BILINEAR), np.float32) / 255
     foil = gold * zone * alpha
     # La dorure est de l'or, pas du holo : pas d'arc-en-ciel par-dessus.
@@ -268,15 +325,26 @@ def masks(path, has_hp, tpl=None):
     out = {'m': blur(alpha_png(holo), .8), 'f': blur(alpha_png(foil), .5), 's': blur(alpha_png(spots), .5)}
 
     if grade4:
-        # R4 : ce qui ressort de la carte, en pleine taille pour un bord net. Le personnage continue sous le cadre
-        # du texte et s'y efface peu à peu (pas de coupure nette) ; les caractères n'en font pas partie (décalés,
-        # ils se dédoubleraient) : traits fins qui tranchent sur leur entourage, un peu grossis.
+        # R4 : ce qui ressort de la carte, en pleine taille pour un bord net : le personnage, qui continue sous le
+        # cadre du texte, et la goutte des PV et le bandeau du nom (formes nettes, séparées). Les caractères du texte
+        # n'en font pas partie : ils restent posés dessus (décalés, ils se dédoubleraient). Lignes de texte repérées
+        # par le détecteur (dans le cadre du texte seulement : ailleurs ce serait des motifs de l'illustration),
+        # élargies à la hauteur des caractères ; dedans, les traits et leur liseré blanc.
         yf = np.arange(h)[:, None] / h
-        sharp = np.abs(flum - np.asarray(L.filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255)
-        glyph = Image.fromarray((smooth(.04, .08, sharp) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
-        glyph = np.asarray(glyph.filter(ImageFilter.GaussianBlur(1)), np.float32) / 255 * smooth(TEXT_TOP - .03, TEXT_TOP, yf)
-        pop = person(path, (w, h)) * (1 - smooth(TEXT_TOP - .04, .95, yf)) * (1 - glyph)
-        zf = np.asarray(Image.fromarray((zone * 255).astype(np.uint8)).resize((w, h), Image.BILINEAR), np.float32) / 255
+        lines = (text_lines(im) > .3) & (yf >= TEXT_TOP - .03)
+        lines = np.asarray(dilate(Image.fromarray((lines * 255).astype(np.uint8)), max(2, round(h * .008))), np.float32) / 255 > .5
+        # Les caractères : leur liseré blanc et ce qu'il entoure (les traits), dans les lignes de texte ; pas les
+        # détails fins de l'illustration, qui glissent avec le personnage. Élargis d'un peu plus que le plus grand
+        # décalage : la copie qui glisse (texte compris) reste cachée dessous, sans double trait.
+        halo = Image.fromarray(((flum > .78) & (fsat < .3) & lines).astype(np.uint8) * 255)
+        glyph = halo.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
+        glyph = np.asarray(dilate(glyph, max(3, round(w * .01))).filter(ImageFilter.GaussianBlur(.8)), np.float32) / 255
+        out['t'] = alpha_png(glyph * np.asarray(im, np.float32)[..., 3] / 255)
+        pop = person(path, (w, h)) * (1 - smooth(.9, .97, yf))
+        if has_hp and badge is not None:
+            zf = np.asarray(dilate(badge.resize((w, h), Image.BILINEAR), 1).filter(ImageFilter.GaussianBlur(.6)), np.float32) / 255
+        else:
+            zf = np.asarray(Image.fromarray((zone * 255).astype(np.uint8)).resize((w, h), Image.BILINEAR), np.float32) / 255
         pop = np.maximum(pop, smooth(.35, .6, zf)) * np.asarray(im, np.float32)[..., 3] / 255
         # Grossi d'un pixel : le trait du contour glisse en entier avec le personnage (sinon sa moitié resterait).
         out['p'] = blur(alpha_png(np.asarray(dilate(Image.fromarray((pop * 255).astype(np.uint8)), 1), np.float32) / 255), .5)
@@ -289,16 +357,16 @@ def masks(path, has_hp, tpl=None):
         known = (f32(dilate(L8(np.maximum(per_f > .1, zf > .1)), max(3, round(w * .01)))) < .5) & (glyph < .05)
         plate = fill(fa, known.astype(np.float32))
         # Seulement où la copie est presque opaque : au repos, la carte reste exactement l'image.
-        a_out = smooth(.6, .95, f32(out['p'].getchannel('A'))) * (1 - glyph)
+        a_out = smooth(.6, .95, f32(out['p'].getchannel('A')))
         out['b'] = Image.fromarray(np.dstack([np.clip(plate * 255 + .5, 0, 255), np.clip(a_out, 0, 1) * 255]).astype(np.uint8), 'RGBA')
     return out, small
 
 
 def make(job):
-    path, has_hp, tpl, force = job
+    path, has_hp, tpl, badge, force = job
     if not force and up_to_date(path):
         return 'gardé'
-    for kind, img in masks(path, has_hp, tpl)[0].items():
+    for kind, img in masks(path, has_hp, tpl, badge)[0].items():
         img.save(outputs(path)[kind], 'WEBP', quality=80 if kind == 'b' else 70, method=6)
     return 'fait'
 
@@ -332,10 +400,10 @@ def apercu(names):
         hp = card_id(p) in chars
         if needs_segment(p):
             segment([p])
-        ms, small = masks(p, hp, tpls.get((hp, p.stem[-3:])))
+        ms, small = masks(p, hp, tpls.get((hp, p.stem[-3:])), badges(sources(), chars))
         base = small.convert('RGB')
         dim = base.point(lambda v: v // 3)
-        colors = {'m': 'white', 'f': 'gold', 's': 'magenta', 'p': 'cyan'}
+        colors = {'m': 'white', 'f': 'gold', 's': 'magenta', 'p': 'cyan', 't': 'lime'}
         if 'b' in ms:
             tiles.append(Image.alpha_composite(small.convert('RGBA'), ms.pop('b').resize(base.size, Image.LANCZOS)).convert('RGB'))
         tiles.append(base)
@@ -362,10 +430,12 @@ def main():
     if force or not FRAME.exists():
         frame(files)
     tpls = templates(files, chars)
-    jobs = [(p, card_id(p) in chars, tpls.get((card_id(p) in chars, p.stem[-3:])), force) for p in files]
+    badge = badges(files, chars)
+    jobs = [(p, card_id(p) in chars, tpls.get((card_id(p) in chars, p.stem[-3:])), badge if grade_of(p) == '4' else None,
+             force or (grade_of(p) == '4' and '--r4' in sys.argv)) for p in files]
     with ProcessPoolExecutor() as ex:
         res = list(ex.map(make, jobs, chunksize=8))
-    size = sum(p.stat().st_size for p in IMG.rglob('*.[mfspb].webp'))
+    size = sum(p.stat().st_size for p in IMG.rglob('*.[mfspbt].webp'))
     print(f"{res.count('fait')} cartes faites, {res.count('gardé')} gardées, masques : {size / 1e6:.1f} Mo")
 
 

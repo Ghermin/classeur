@@ -477,7 +477,8 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 /* R4 : le personnage (au-dessus du texte), le bandeau du nom et la goutte des PV ressortent de la carte : une
    copie détourée (--fp) glisse d'un rien vers le côté qui se rapproche quand on incline (parallaxe très légère,
    max ~0,8 %), sans ombre ni trait de contour. Le personnage continue sous le texte en s'effaçant. La dorure suit.
-   Dessous, immobile, le fond reconstitué (.b.webp) : en glissant, la copie découvre du décor, pas l'original. */
+   Dessous, immobile, le fond reconstitué (.b.webp) : en glissant, la copie découvre du décor, pas l'original.
+   Dessus, immobile aussi, le texte (--ft, les caractères et leur liseré) : le personnage passe dessous. */
 .cf-plate { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .cf-pop {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none;
@@ -485,10 +486,16 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask: var(--fp, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fp, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
+.cf-txt {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none;
+  user-select: none; -webkit-user-drag: none;
+  -webkit-mask: var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  mask: var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+}
 .cf.has-photo.g4 :is(.cf-pop, .foil) {
   translate: calc((var(--bgx) - 50%) * .04) calc((var(--bgy) - 50%) * .04);
 }
-:is(.tile:not(.owned), .missing) :is(.cf-pop, .cf-plate) { display: none; }
+:is(.tile:not(.owned), .missing) :is(.cf-pop, .cf-plate, .cf-txt) { display: none; }
 
 /* Fiche : grande carte ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
 .cf.big { border-radius: 4.5% / 3.2%; touch-action: none; cursor: grab; }
@@ -566,6 +573,18 @@ dialog.sheet.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 .hint { font-size: 13.5px; color: var(--pg-muted); margin-top: 10px !important; }
 @media (max-width: 640px) {
   .detail { grid-template-columns: 1fr; gap: 10px; }
+  /* Raretés collées en bas de la fiche : on change de rareté sans redescendre */
+  .d-rv {
+    position: sticky; bottom: 0; z-index: 3; margin: 6px -22px 0; padding: 8px 22px max(12px, env(safe-area-inset-bottom));
+    background: var(--pg-surface); border-top: 1px solid var(--pg-line); box-shadow: 0 -10px 18px -14px rgba(0, 0, 0, .35);
+  }
+  #dlg-card { padding-bottom: 0; } /* la marge du bas passe dans le bloc collé : rien ne défile sous lui */
+  #dlg-card .sheet-in { padding-bottom: 0; }
+  .d-rv h3 { margin: 0 0 6px; }
+  .d-rv .rvs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .d-rv .rv { gap: 5px; }
+  .d-rv .rv-pick { width: min(100%, 54px); }
+  .d-rv .rv-check { min-height: 30px; padding: 0 8px 0 4px; font-size: 12px; }
   .detail-card { width: min(80vw, 360px, calc((92vh - 260px) * 63 / 88)); width: min(80vw, 360px, calc((94dvh - 260px) * 63 / 88)); margin: 4px auto 0; }
 }
 

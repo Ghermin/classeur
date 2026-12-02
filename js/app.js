@@ -1,19 +1,14 @@
 // Classeur TCG : la collection de cartes physiques Genius Invokation.
+// Le catalogue (js/catalog.js) est la seule source des cartes : on ne fait que cocher celles qu'on a.
 // Tout reste sur l'appareil (localStorage) ; export / import en JSON pour sauvegarder ou changer d'appareil.
 'use strict';
 
 const KEY = 'classeur-tcg:v1';
 const KEY_UI = 'classeur-tcg:ui';
 
-const GRADES = {
-  '0': { label: 'Lv0', name: 'Standard', info: 'cartes des decks de démarrage, sans finition' },
-  '1': { label: 'Lv1', name: 'Holo', info: 'pelliculage holographique' },
-  '2': { label: 'Lv2', name: 'Pailleté', info: 'pelliculage à paillettes fines' },
-  '3': { label: 'Lv3', name: 'Dorure', info: 'dorure à chaud, argent, encre blanche' },
-  '4': { label: 'Lv4', name: 'Dorure intégrale', info: 'Lv3 + nom et PV dorés' },
-  'SP': { label: 'SP', name: 'Illustration alternative', info: 'illustration alternative (异画), texture prismatique' },
-};
-const GRADE_ORDER = ['0', '1', '2', '3', '4', 'SP'];
+// Raretés : R1 à R4 sur la carte (et SP, illustration alternative, pour les promos qui en auraient).
+const GRADES = { '1': { label: 'R1' }, '2': { label: 'R2' }, '3': { label: 'R3' }, '4': { label: 'R4' }, 'SP': { label: 'SP' } };
+const GRADE_ORDER = ['1', '2', '3', '4', 'SP'];
 
 const TYPES = { personnage: 'Personnage', action: 'Action', jeton: 'Accessoire' };
 const SUBS = {
@@ -37,7 +32,7 @@ const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' })
 
 // ------------------------------------------------------------------ état
 
-/** owned : { "GCG01B-C003#2": 1 } ; cards : cartes ajoutées ou modifiées ; hidden : cartes du catalogue retirées. */
+/** owned : { "GCG01B-C003#2": 1 } : les cartes cochées, par rareté. */
 let store = load();
 let cards = [];       // catalogue fusionné
 let byId = new Map();
@@ -52,16 +47,11 @@ function load() {
 }
 function loadUi() { try { return JSON.parse(localStorage.getItem(KEY_UI)) || {}; } catch { return {}; } }
 function clean(s) {
-  const out = { owned: {}, cards: {}, hidden: [], updated: s.updated || null, exported: s.exported || null };
+  const out = { owned: {}, updated: s.updated || null, exported: s.exported || null };
+  // Anciennes sauvegardes : une quantité par carte ; on ne garde que « je l'ai ».
   for (const [k, v] of Object.entries(s.owned || {})) {
-    const n = Math.max(0, Math.min(999, Math.floor(Number(v) || 0)));
-    if (n > 0 && /^[\w-]+#(?:[0-4]|SP)$/.test(k)) out.owned[k] = n;
+    if (Number(v) > 0 && /^[\w-]+#(?:[1-4]|SP)$/.test(k)) out.owned[k] = 1;
   }
-  for (const [id, c] of Object.entries(s.cards || {})) {
-    const card = cleanCard({ ...c, id });
-    if (card) out.cards[card.id] = card;
-  }
-  out.hidden = [...new Set((s.hidden || []).filter((x) => typeof x === 'string'))];
   return out;
 }
 function cleanCard(c) {
@@ -92,19 +82,16 @@ function rebuild() {
   const map = new Map();
   for (const c of CATALOG.cards) {
     const card = cleanCard({ ...c, set: c.set || c.id.split('-')[0] });
-    if (card) map.set(card.id, { ...card, builtin: true });
+    if (card) map.set(card.id, card);
   }
-  for (const c of Object.values(store.cards)) map.set(c.id, { ...c, builtin: map.has(c.id) && map.get(c.id).builtin, edited: true });
-  for (const id of store.hidden) map.delete(id);
   byId = map;
   cards = [...map.values()];
 }
 
 const key = (id, g) => `${id}#${g}`;
 const count = (id, g) => store.owned[key(id, g)] || 0;
-function setCount(id, g, n) {
-  n = Math.max(0, Math.min(999, n));
-  if (n) store.owned[key(id, g)] = n; else delete store.owned[key(id, g)];
+function setOwned(id, g, yes) {
+  if (yes) store.owned[key(id, g)] = 1; else delete store.owned[key(id, g)];
   save();
 }
 
@@ -118,10 +105,21 @@ function initials(name) {
 
 // Image d'une carte : celle de cette rareté (img/), sinon celle d'une autre rareté de la même carte.
 const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.webp` : null);
-// Masque de brillance des Lv3 / Lv4 (tools/masques.py) : le holo suit le dessin, le personnage reste mat.
-const maskStyle = (id, g) => ((g === '3' || g === '4') && IMAGES.has(`${id}#${g}`)
-  ? ` style="--fm:url('${new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.m.webp`, location.href).href}')"`
-  : '');
+// Masques des Lv3 / Lv4 (tools/masques.py) : --fm, où se pose le holo (le personnage reste mat) ;
+// --ff, où se pose la dorure (cadre et nom du bandeau, goutte des PV des personnages).
+const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
+// R4 : texture propre à la carte (js/textures.js), passée en classe tx-… et en variable (angle ou centre).
+function shineAttrs(id, g) {
+  const vars = [];
+  let cls = '';
+  if ((g === '3' || g === '4') && IMAGES.has(`${id}#${g}`)) vars.push(`--fm:url('${maskUrl(id, g, 'm')}')`, `--ff:url('${maskUrl(id, g, 'f')}')`);
+  if (g === '4') {
+    const [kind, arg] = TEXTURES[id] || ['lignes'];
+    cls = ` tx-${kind}`;
+    if (arg) vars.push(`${kind === 'ondes' ? '--tc' : '--ta'}:${arg}`);
+  }
+  return { cls, style: vars.length ? ` style="${vars.join(';')}"` : '' };
+}
 function imageUrl(id, g) {
   const own = bundled(id, g);
   if (own) return own;
@@ -135,8 +133,9 @@ function faceHtml(card, g, { big = false } = {}) {
   const meta = card.type === 'personnage' ? (ELEMENTS[card.element] || 'Personnage') : SUBS[card.type][card.sub];
   const photo = imageUrl(card.id, g);
   if (photo) {
+    const shine = shineAttrs(card.id, g);
     return `
-    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}"${maskStyle(card.id, g)}>
+    <div class="cf g${g} t-${card.type} has-photo${shine.cls}${big ? ' big' : ''}"${shine.style}>
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${big ? '' : ' loading="lazy"'}>
       <i class="holo"></i><i class="ink"></i><i class="foil"></i><i class="glare"></i>
     </div>`;
@@ -202,15 +201,11 @@ function buildFilters() {
   // Chaque liste ne propose que les valeurs encore possibles avec les autres filtres.
   const pool = (skip) => all.filter((v) => matches(v, ui, skip));
 
-  // Séries regroupées par vague : booster N + ses 8 decks de démarrage ; puis promos et séries ajoutées à la main.
+  // Un booster par vague ; puis promos et séries ajoutées à la main.
   const sets = new Set(pool('set').map((v) => v.c.set));
   const setOpts = [];
-  const waves = [...new Set(CATALOG.sets.map((s) => s.wave).filter(Boolean))];
-  for (const w of waves) {
-    const items = CATALOG.sets.filter((s) => s.wave === w && sets.has(s.id))
-      .map((s) => ({ v: s.id, t: s.kind === 'deck' ? `${s.name} · ${s.detail}` : `${s.name} (${s.id})` }));
-    if (items.length) setOpts.push({ group: `Vague ${w}`, items: [{ v: `wave:${w}`, t: `Toute la vague ${w}` }, ...items] });
-  }
+  const boosters = CATALOG.sets.filter((s) => s.wave && sets.has(s.id)).map((s) => ({ v: s.id, t: `${s.name} (${s.id})` }));
+  if (boosters.length) setOpts.push({ group: 'Boosters', items: boosters });
   const others = [...sets].filter((id) => !waveOf(id)).sort(collator.compare)
     .map((id) => ({ v: id, t: SET_BY_ID.get(id)?.name || id }));
   if (others.length) setOpts.push({ group: 'Autres', items: others });
@@ -237,7 +232,7 @@ function buildFilters() {
 
   const grades = new Set(pool('grade').map((v) => v.g));
   ui.grade = fillSelect($('#f-grade'), 'Toutes les raretés',
-    GRADE_ORDER.filter((g) => grades.has(g)).map((g) => ({ v: g, t: `${GRADES[g].label} · ${GRADES[g].name}` })), ui.grade);
+    GRADE_ORDER.filter((g) => grades.has(g)).map((g) => ({ v: g, t: GRADES[g].label })), ui.grade);
 
   $('#f-sort').value = ui.sort;
   $('#f-q').value = ui.q;
@@ -275,7 +270,7 @@ function render() {
   $('#p-scope').textContent = filtered ? 'avec ces filtres' : 'toute la collection, chaque rareté compte';
 
   $('#empty').hidden = list.length > 0;
-  // Plus de 3 000 cartes : on les affiche par paquets, le suivant arrive quand on approche du bas.
+  // Près de 1 500 cartes : on les affiche par paquets, le suivant arrive quand on approche du bas.
   shown = list;
   drawn = 0;
   $('#grid').innerHTML = '';
@@ -289,11 +284,10 @@ function tileHtml({ c, g }) {
   const n = count(c.id, g);
   return `
       <li class="tile${n ? ' owned' : ''}" data-id="${esc(c.id)}" data-g="${g}">
-        <button class="tile-open" type="button" aria-label="${esc(c.name)}, ${GRADES[g].label} ${GRADES[g].name}${n ? ', possédée' : ''}">${faceHtml(c, g)}</button>
+        <button class="tile-open" type="button" aria-label="${esc(c.name)}, ${GRADES[g].label}${n ? ', possédée' : ''}">${faceHtml(c, g)}</button>
         <button class="tile-check" type="button" role="checkbox" aria-checked="${n > 0}" aria-label="Je l'ai : ${esc(c.name)} ${GRADES[g].label}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
         </button>
-        ${n > 1 ? `<span class="tile-n">×${n}</span>` : ''}
       </li>`;
 }
 function drawMore() {
@@ -311,11 +305,6 @@ function refreshTile(li) {
   const n = count(id, g);
   li.classList.toggle('owned', n > 0);
   li.querySelector('.tile-check').setAttribute('aria-checked', String(n > 0));
-  let badge = li.querySelector('.tile-n');
-  if (n > 1) {
-    if (!badge) { badge = document.createElement('span'); badge.className = 'tile-n'; li.append(badge); }
-    badge.textContent = `×${n}`;
-  } else badge?.remove();
 }
 
 // Mise à jour sans tout redessiner quand on coche (la carte reste en place, même si le filtre « manquantes » est actif).
@@ -399,7 +388,6 @@ function openCard(id, g) {
   if (c.type !== 'personnage') tags.push(SUBS[c.type][c.sub]);
   if (c.element) tags.push(ELEMENTS[c.element]);
   if (c.character && c.character !== c.name) tags.push(c.character);
-  if (c.edited) tags.push(c.builtin ? 'modifiée par toi' : 'ajoutée par toi');
   $('#d-tags').innerHTML = tags.map((t) => `<li class="pg-chip">${esc(t)}</li>`).join('');
   drawDetailCard();
   drawGrades();
@@ -416,49 +404,39 @@ function drawDetailCard() {
   bindTilt(cf);
   gyroEl = cf;
   $('#d-hint').textContent = n
-    ? (current.g === '0' ? 'Lv0 : pas de finition brillante.' : 'Bouge le doigt ou la souris sur la carte.')
+    ? 'Bouge le doigt ou la souris sur la carte.'
     : 'Pas encore dans ta collection : coche-la pour la voir briller.';
-  // Les images officielles ne sont pas copiées ici : lien vers la fiche de la carte sur Turplector.
-  $('#d-real').href = `https://turpentina.github.io/turplector/card.html?serial=${encodeURIComponent(`${c.id}(${current.g})`)}`;
 }
 
+// Les raretés de la carte, sur une ligne : la carte en petit, R1 à R4, et la coche « je l'ai ».
 function drawGrades() {
   const c = byId.get(current.id);
   $('#d-grades').innerHTML = c.grades.map((g) => {
-    const n = count(c.id, g);
+    const has = count(c.id, g) > 0;
+    const src = imageUrl(c.id, g);
     return `
-      <li class="grade${g === current.g ? ' sel' : ''}${n ? ' has' : ''}" data-g="${g}">
-        <button class="grade-pick" type="button" aria-pressed="${g === current.g}">
-          <span class="gem g${g}" aria-hidden="true"></span>
-          <span><b>${GRADES[g].label} · ${GRADES[g].name}</b><small>${GRADES[g].info}</small></span>
+      <li class="rv${g === current.g ? ' sel' : ''}${has ? ' has' : ''}" data-g="${g}">
+        <button class="rv-pick" type="button" aria-pressed="${g === current.g}" aria-label="Voir en ${GRADES[g].label}">
+          ${src ? `<img src="${src}" alt="" draggable="false" decoding="async">` : `<span class="gem g${g}"></span>`}
         </button>
-        <div class="qty">
-          <button type="button" data-d="-1" aria-label="Une de moins" ${n ? '' : 'disabled'}>−</button>
-          <output aria-label="Exemplaires">${n}</output>
-          <button type="button" data-d="1" aria-label="Une de plus">+</button>
-        </div>
+        <button class="rv-check" type="button" role="checkbox" aria-checked="${has}" aria-label="Je l'ai en ${GRADES[g].label}">
+          <i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>${GRADES[g].label}
+        </button>
       </li>`;
   }).join('');
 }
 
 $('#d-grades').addEventListener('click', (e) => {
-  const li = e.target.closest('.grade');
+  const li = e.target.closest('.rv');
   if (!li) return;
   const g = li.dataset.g;
-  const step = e.target.closest('[data-d]');
-  if (step) {
-    setCount(current.id, g, count(current.id, g) + Number(step.dataset.d));
-    if (g !== current.g) current.g = g;
-    drawGrades();
-    drawDetailCard();
+  if (e.target.closest('.rv-check')) {
+    setOwned(current.id, g, !count(current.id, g));
     syncGridTile(current.id);
-    return;
-  }
-  if (e.target.closest('.grade-pick')) {
-    current.g = g;
-    drawGrades();
-    drawDetailCard();
-  }
+  } else if (!e.target.closest('.rv-pick')) return;
+  current.g = g;
+  drawGrades();
+  drawDetailCard();
 });
 
 function syncGridTile(id) {
@@ -466,8 +444,6 @@ function syncGridTile(id) {
   refreshProgress();
   dirty = true;
 }
-
-$('#d-edit').addEventListener('click', () => openEdit(current.id));
 
 // Quand on ferme une fiche après avoir changé des quantités, on redessine (filtre « manquantes »…).
 let dirty = false;
@@ -480,7 +456,7 @@ $('#grid').addEventListener('click', (e) => {
   if (!li) return;
   const { id, g } = li.dataset;
   if (e.target.closest('.tile-check')) {
-    setCount(id, g, count(id, g) > 0 ? 0 : 1);
+    setOwned(id, g, !count(id, g));
     refreshTile(li);
     refreshProgress();
     if (count(id, g)) {
@@ -524,119 +500,6 @@ $('#btn-filters').addEventListener('click', () => {
   $('#btn-filters').setAttribute('aria-expanded', String(open));
 });
 
-// ------------------------------------------------------------------ ajout / modification
-
-let editing = null;
-
-function fillSubs(type, value) {
-  $('#e-sub').innerHTML = Object.entries(SUBS[type]).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
-  $('#e-sub').value = SUBS[type][value] ? value : Object.keys(SUBS[type])[0];
-  $('#e-sub').disabled = type !== 'action';
-}
-
-function openEdit(id) {
-  const c = id ? byId.get(id) : null;
-  editing = c ? c.id : null;
-  $('#e-title').textContent = c ? 'Modifier la carte' : 'Ajouter une carte';
-  $('#e-id').value = c ? c.id : '';
-  $('#e-name').value = c ? c.name : '';
-  $('#e-set').value = c ? c.set : (ui.set || CATALOG.sets[0]?.id || '');
-  $('#e-type').value = c ? c.type : 'action';
-  fillSubs($('#e-type').value, c?.sub);
-  $('#e-elem').innerHTML = '<option value="">Aucun</option>' + Object.entries(ELEMENTS).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-  $('#e-elem').value = c ? c.element : '';
-  $('#e-char').value = c && c.type !== 'personnage' ? c.character : '';
-  $('#e-char').closest('label').hidden = $('#e-type').value === 'personnage';
-  const gs = c ? c.grades : defaultGrades($('#e-type').value);
-  $('#e-grades').innerHTML = GRADE_ORDER.map((g) => `
-    <label class="check"><input type="checkbox" value="${g}" ${gs.includes(g) ? 'checked' : ''}><span>${GRADES[g].label} <small>${GRADES[g].name}</small></span></label>`).join('');
-  $('#e-sets').innerHTML = [...new Set([...CATALOG.sets.map((s) => s.id), ...cards.map((x) => x.set)])].map((s) => `<option value="${esc(s)}">`).join('');
-  $('#e-chars').innerHTML = [...new Set(cards.filter((x) => x.type === 'personnage').map((x) => x.name))].sort(collator.compare).map((s) => `<option value="${esc(s)}">`).join('');
-  $('#e-del').hidden = !c;
-  $('#e-del').textContent = c?.builtin ? (c.edited ? 'Revenir à l\'original' : 'Retirer du catalogue') : 'Supprimer';
-  $('#e-err').hidden = true;
-  if ($('#dlg-card').open) $('#dlg-card').close();
-  $('#dlg-edit').showModal();
-  (c ? $('#e-name') : $('#e-id')).focus();
-}
-function defaultGrades(type) {
-  // Decks de démarrage (GCGxxS) : Lv0 ; promos (GCG-PR) : Lv3 ; boosters : selon le type.
-  const set = $('#e-set').value.toUpperCase();
-  if (/^GCG\d+S$/.test(set)) return ['0'];
-  if (set === 'GCG') return ['3'];
-  return type === 'personnage' ? ['1', '2', '3', '4'] : type === 'jeton' ? ['1'] : ['1', '2'];
-}
-
-$('#e-type').addEventListener('change', (e) => {
-  const t = e.target.value;
-  fillSubs(t);
-  $('#e-char').closest('label').hidden = t === 'personnage';
-  const d = defaultGrades(t);
-  for (const cb of document.querySelectorAll('#e-grades input')) cb.checked = d.includes(cb.value);
-});
-$('#e-id').addEventListener('input', (e) => {
-  const m = e.target.value.toUpperCase().match(/^([A-Z0-9]+)-([CAT])/);
-  if (!m) return;
-  if (!editing) $('#e-set').value = m[1];
-  const t = { C: 'personnage', A: 'action', T: 'jeton' }[m[2]];
-  if ($('#e-type').value !== t) { $('#e-type').value = t; $('#e-type').dispatchEvent(new Event('change')); }
-});
-
-$('#e-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const type = $('#e-type').value;
-  const name = $('#e-name').value.trim();
-  const card = cleanCard({
-    id: $('#e-id').value,
-    name,
-    type,
-    sub: $('#e-sub').value,
-    set: $('#e-set').value,
-    element: $('#e-elem').value,
-    character: type === 'personnage' ? name : $('#e-char').value,
-    grades: [...document.querySelectorAll('#e-grades input:checked')].map((x) => x.value),
-  });
-  const err = (m) => { $('#e-err').textContent = m; $('#e-err').hidden = false; };
-  if (!card) return err('Numéro invalide : lettres, chiffres et tirets seulement (ex. GCG01B-A028).');
-  if (!document.querySelector('#e-grades input:checked')) return err('Coche au moins une rareté.');
-  if (card.id !== editing && byId.has(card.id)) return err(`La carte ${card.id} existe déjà.`);
-  if (editing && editing !== card.id) {
-    // Numéro changé : on déplace les coches et on retire l'ancienne carte.
-    for (const g of GRADE_ORDER) {
-      const n = count(editing, g);
-      if (n) { store.owned[key(card.id, g)] = n; delete store.owned[key(editing, g)]; }
-    }
-    if (byId.get(editing)?.builtin) store.hidden.push(editing);
-    delete store.cards[editing];
-  }
-  store.hidden = store.hidden.filter((x) => x !== card.id);
-  store.cards[card.id] = card;
-  save(); rebuild(); render();
-  $('#dlg-edit').close();
-  toast(editing ? 'Carte modifiée.' : `${card.name} ajoutée.`);
-  openCard(card.id, card.grades.includes(current?.g) ? current.g : card.grades[Math.min(1, card.grades.length - 1)]);
-});
-
-$('#e-del').addEventListener('click', () => {
-  const c = byId.get(editing);
-  if (!c) return;
-  if (c.builtin && c.edited) {
-    if (!confirm(`Annuler tes modifications de ${c.name} ?`)) return;
-    delete store.cards[c.id];
-  } else {
-    const owned = GRADE_ORDER.reduce((s, g) => s + count(c.id, g), 0);
-    if (!confirm(`Retirer ${c.name} (${c.id})${owned ? ` et tes ${owned} exemplaire(s) cochés` : ''} ?`)) return;
-    delete store.cards[c.id];
-    for (const g of GRADE_ORDER) delete store.owned[key(c.id, g)];
-    if (c.builtin) store.hidden.push(c.id);
-  }
-  save(); rebuild(); render();
-  $('#dlg-edit').close();
-  toast('C\'est fait.');
-});
-
-$('#btn-add').addEventListener('click', () => openEdit(null));
-
 // ------------------------------------------------------------------ sauvegarde
 
 function exportData() {
@@ -645,8 +508,6 @@ function exportData() {
     format: 1,
     exported: new Date().toISOString(),
     owned: store.owned,
-    cards: store.cards,
-    hidden: store.hidden,
   };
 }
 
@@ -673,11 +534,9 @@ function markExported() {
 }
 
 function drawSaveInfo() {
-  const total = Object.values(store.owned).reduce((a, b) => a + b, 0);
-  const custom = Object.keys(store.cards).length;
+  const total = Object.keys(store.owned).length;
   const fmt = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-  $('#s-last').textContent = `${total} exemplaire${total > 1 ? 's' : ''} coché${total > 1 ? 's' : ''}` +
-    (custom ? `, ${custom} carte${custom > 1 ? 's' : ''} ajoutée${custom > 1 ? 's' : ''} ou modifiée${custom > 1 ? 's' : ''}` : '') +
+  $('#s-last').textContent = `${total} carte${total > 1 ? 's' : ''} cochée${total > 1 ? 's' : ''}` +
     (store.exported ? `. Dernier export : ${fmt(store.exported)}.` : '. Jamais exportée.');
 }
 
@@ -689,14 +548,12 @@ $('#s-file').addEventListener('change', async (e) => {
   try {
     if (f.size > 20e6) throw new Error('trop gros');
     const data = JSON.parse(await f.text());
-    if (!data || typeof data !== 'object' || (!data.owned && !data.cards)) throw new Error('format');
+    if (!data || typeof data !== 'object' || !data.owned) throw new Error('format');
     pending = clean(data);
-    const n = Object.values(pending.owned).reduce((a, b) => a + b, 0);
-    const c = Object.keys(pending.cards).length;
-    $('#i-summary').textContent = `Ce fichier contient ${n} exemplaire${n > 1 ? 's' : ''} coché${n > 1 ? 's' : ''}` +
-      (c ? `, ${c} carte${c > 1 ? 's' : ''} ajoutée${c > 1 ? 's' : ''} ou modifiée${c > 1 ? 's' : ''}` : '') +
+    const n = Object.keys(pending.owned).length;
+    $('#i-summary').textContent = `Ce fichier contient ${n} carte${n > 1 ? 's' : ''} cochée${n > 1 ? 's' : ''}` +
       (data.exported ? `, exporté le ${new Date(data.exported).toLocaleDateString('fr-FR')}.` : '.') +
-      ' L\'ajouter à ta collection garde la plus grande quantité pour chaque carte ; remplacer efface ce qui est sur cet appareil.';
+      ' L\'ajouter à ta collection garde toutes les coches ; remplacer efface ce qui est sur cet appareil.';
     $('#dlg-import').showModal();
   } catch {
     toast('Ce fichier n\'est pas une sauvegarde du Classeur TCG.');
@@ -704,9 +561,7 @@ $('#s-file').addEventListener('change', async (e) => {
 });
 $('#i-merge').addEventListener('click', () => {
   if (!pending) return;
-  for (const [k, v] of Object.entries(pending.owned)) store.owned[k] = Math.max(store.owned[k] || 0, v);
-  Object.assign(store.cards, pending.cards);
-  store.hidden = [...new Set([...store.hidden, ...pending.hidden])].filter((id) => !store.cards[id]);
+  Object.assign(store.owned, pending.owned);
   finishImport('Fichier ajouté à ta collection.');
 });
 $('#i-replace').addEventListener('click', () => {

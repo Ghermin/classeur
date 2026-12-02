@@ -162,10 +162,6 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .tile.pop .cf { animation: shine .7s ease; }
 @keyframes pop { 40% { transform: scale(1.25); } }
 @keyframes shine { 0% { filter: brightness(1.6); } }
-.tile-n {
-  position: absolute; left: 6px; bottom: 6px; z-index: 3; padding: 1px 7px; border-radius: 99px;
-  background: rgba(0, 0, 0, .65); color: #fff; font: 600 12px/18px var(--pg-mono);
-}
 
 /* Variables de lumière déclarées pour pouvoir être animées : la carte suit le doigt et revient en douceur. */
 @property --mx { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
@@ -315,16 +311,16 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .gSP.active .holo { opacity: 1; }
 
 /* ---------------------------------------------------------------- brillance sur les vraies cartes (images, photos)
-   Calée sur des photos de vraies cartes (annonces eBay, visuels officiels des boosters) :
+   Calée sur des photos de vraies cartes (annonces eBay en lumière directe) et la fiche des finitions de Shining Soul :
    Lv1 cadre beige, pelliculage holo « verre irisé » (玻璃幻彩镭射) : arc-en-ciel très discret
-   Lv2 micro-paillettes argentées denses sur toute la carte, cadre compris (细闪)
-   Lv3 pleine illustration, holo arc-en-ciel métallisé à fines stries rayonnantes ; nom et pièce de PV dorés
-   Lv4 comme Lv3 avec une texture tissée (逆向纹), et dorure plus marquée sur le nom et les PV
+   Lv2 grain scintillant très fin et serré sur toute la carte, argenté (细闪) ; le filet du cadre est irisé
+   Lv3 holo arc-en-ciel franc à grain (逆向纹 : des milliers de points prismatiques) sur le fond et les zones sombres,
+       personnage mat, encre blanche scintillante (白墨透闪), dorure à chaud du bandeau du nom et de la goutte des PV
+   Lv4 comme Lv3, avec une texture quadrillée (petits carrés qui accrochent chacun leur couleur), un holo qui prend
+       aussi les vêtements clairs, et une dorure plus marquée sur le nom, son cadre et le chiffre des PV
+   Holo et dorure suivent le dessin de chaque carte : masques calculés par tools/masques.py (--fm, --ff).
    Comme une vraie carte : presque rien à plat, l'effet s'allume quand on l'incline (--hyp = inclinaison, 0 à 1). */
 .cf.has-photo { --hyp: .12; }
-/* Saturation de l'arc-en-ciel des Lv3 / Lv4 : franc sur les cartes action, plutôt argenté derrière les personnages. */
-.cf.has-photo { --hs: 78%; }
-.cf.has-photo.t-personnage { --hs: 30%; }
 .cf.has-photo .holo, .cf.has-photo .foil, .cf.has-photo .ink {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
   transition: none; filter: none;
@@ -347,48 +343,75 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background-position: var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy), var(--bgx) var(--bgy);
 }
 
-/* Lv2 : micro-paillettes argentées ; deux couches qui glissent à des vitesses différentes = scintillement */
+/* Lv2 : grain scintillant. Deux grains noir et blanc d'un pixel, multipliés : seuls les points où ils se
+   recouvrent brillent, et comme ils glissent à des vitesses différentes quand on incline, les points
+   s'allument et s'éteignent (scintillement). Teinte argentée, à peine irisée. */
 .cf.has-photo.g2 .holo {
-  opacity: calc(.1 + var(--hyp) * .7); mix-blend-mode: color-dodge;
+  opacity: calc(.14 + var(--hyp) * .56); mix-blend-mode: color-dodge;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='1' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 26 -22.6'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='1' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 26 -23'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23n)'/%3E%3C/svg%3E"),
-    linear-gradient(115deg, rgba(255, 255, 255, 0) 20%, rgba(220, 230, 255, .35) 45%, rgba(255, 235, 245, .35) 55%, rgba(255, 255, 255, 0) 80%);
-  background-size: 120px 120px, 90px 90px, 300% 300%;
-  background-position: calc(var(--bgx) * -.7) calc(var(--bgy) * -.7), calc(var(--bgx) * .6) calc(var(--bgy) * .5), var(--bgx) var(--bgy);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='1' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='22 0 0 0 -12.4 22 0 0 0 -12.4 22 0 0 0 -12.4 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='53' height='53'%3E%3Cfilter id='n' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='1' seed='13' stitchTiles='stitch'/%3E%3CfeColorMatrix values='22 0 0 0 -11.9 22 0 0 0 -11.9 22 0 0 0 -11.9 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='53' height='53' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(115deg, #b9c2d0 0%, #ffffff 18%, #ffe1ee 32%, #dff6ff 46%, #fffbe2 60%, #eadcff 74%, #ffffff 86%, #b9c2d0 100%);
+  background-size: 64px 64px, 53px 53px, 300% 300%;
+  background-position: calc(var(--bgx) * -1.6) calc(var(--bgy) * -1.6), calc(var(--bgx) * 1.3) calc(var(--bgy) * .9), var(--bgx) var(--bgy);
+  background-blend-mode: multiply;
+}
+/* Lv2 : le filet du cadre, autour de l'illustration, est un fil holographique */
+.cf.has-photo.g2 .foil {
+  inset: 4.1cqi; padding: .75cqi; border-radius: 2.4cqi;
+  opacity: calc(.3 + var(--hyp) * .7); mix-blend-mode: color-dodge;
+  background: repeating-linear-gradient(115deg, hsl(0 90% 60%) 0%, hsl(50 95% 58%) 4%, hsl(130 80% 52%) 8%, hsl(195 90% 58%) 12%, hsl(265 85% 64%) 16%, hsl(330 85% 60%) 20%, hsl(360 90% 60%) 24%) var(--bgx) var(--bgy) / 300% 300%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 
-/* Lv3 : holo arc-en-ciel métallisé, fines stries qui rayonnent depuis le centre de l'illustration */
+/* Lv3 : arc-en-ciel franc semé de points prismatiques. Le grain (points noirs et blancs) multiplie l'arc-en-ciel :
+   chaque point accroche sa couleur, comme le pelliculage à grain des vraies cartes. */
 .cf.has-photo.g3 .holo {
-  opacity: calc(.05 + var(--hyp) * .48); mix-blend-mode: color-dodge;
+  opacity: calc(.05 + var(--hyp) * .42); mix-blend-mode: color-dodge;
   background-image:
-    repeating-conic-gradient(from 0deg at 50% 45%, rgba(0, 0, 0, .35) 0deg .5deg, rgba(0, 0, 0, 0) .5deg 1.6deg),
-    repeating-linear-gradient(115deg, hsl(0 var(--hs) 55%) 0%, hsl(45 var(--hs) 52%) 5%, hsl(120 var(--hs) 46%) 10%, hsl(190 var(--hs) 52%) 15%, hsl(260 var(--hs) 58%) 20%, hsl(320 var(--hs) 54%) 25%, hsl(360 var(--hs) 55%) 30%);
-  background-size: auto, 260% 260%;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cfilter id='n' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='1' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix values='18 0 0 0 -8.6 18 0 0 0 -8.6 18 0 0 0 -8.6 0 0 0 0 1'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='1' intercept='0'/%3E%3CfeFuncG type='linear' slope='1' intercept='0'/%3E%3CfeFuncB type='linear' slope='1' intercept='0'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='72' height='72' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(115deg, hsl(0 85% 50%) 0%, hsl(45 88% 48%) 5%, hsl(120 75% 42%) 10%, hsl(190 85% 48%) 15%, hsl(260 80% 55%) 20%, hsl(320 80% 50%) 25%, hsl(360 85% 50%) 30%);
+  background-size: 72px 72px, 260% 260%;
   background-position: 0 0, var(--bgx) var(--bgy);
+  background-blend-mode: multiply;
 }
-/* Lv4 : le holo de la Lv3 avec, en plus, une texture tissée qui accroche la lumière */
+/* Lv4 : l'arc-en-ciel passe à travers une texture propre à chaque carte (js/textures.js, classe tx-…) :
+   les traits clairs de la texture accrochent la lumière, les sombres restent éteints. */
+.cf.has-photo.g4 {
+  --tx: repeating-linear-gradient(var(--ta, 45deg), #fff 0 .3cqi, #1c1c1c .3cqi .85cqi);
+  --txs: auto;
+}
+.cf.has-photo.g4.tx-grille { --tx: repeating-conic-gradient(#fff 0 25%, #1c1c1c 0 50%); --txs: 1.5cqi 1.5cqi; }
+.cf.has-photo.g4.tx-ondes { --tx: repeating-radial-gradient(circle at var(--tc, 50% 40%), #fff 0 .3cqi, #1c1c1c .3cqi .85cqi); }
+.cf.has-photo.g4.tx-losanges {
+  --tx: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect width='48' height='48' fill='%231c1c1c'/%3E%3Cpath d='M24 1L47 24 24 47 1 24zM24 6L42 24 24 42 6 24zM24 11L37 24 24 37 11 24zM24 16L32 24 24 32 16 24zM24 21L27 24 24 27 21 24z' fill='none' stroke='%23fff' stroke-width='1.3'/%3E%3C/svg%3E");
+  --txs: 14cqi 14cqi;
+}
+.cf.has-photo.g4.tx-paillettes {
+  --tx: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cfilter id='n' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='1' seed='31' stitchTiles='stitch'/%3E%3CfeColorMatrix values='20 0 0 0 -10.4 20 0 0 0 -10.4 20 0 0 0 -10.4 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='60' height='60' filter='url(%23n)'/%3E%3C/svg%3E");
+  --txs: 60px 60px;
+}
 .cf.has-photo.g4 .holo {
-  opacity: calc(.06 + var(--hyp) * .52); mix-blend-mode: color-dodge;
+  opacity: calc(.06 + var(--hyp) * .48); mix-blend-mode: color-dodge;
   background-image:
-    repeating-linear-gradient(45deg, rgba(0, 0, 0, .3) 0 1px, rgba(0, 0, 0, 0) 1px 4px),
-    repeating-linear-gradient(-45deg, rgba(0, 0, 0, .22) 0 1px, rgba(0, 0, 0, 0) 1px 5px),
-    repeating-linear-gradient(115deg, hsl(0 var(--hs) 55%) 0%, hsl(45 var(--hs) 52%) 5%, hsl(120 var(--hs) 46%) 10%, hsl(190 var(--hs) 52%) 15%, hsl(260 var(--hs) 58%) 20%, hsl(320 var(--hs) 54%) 25%, hsl(360 var(--hs) 55%) 30%);
-  background-size: auto, auto, 260% 260%;
-  background-position: 0 0, 0 0, var(--bgx) var(--bgy);
+    var(--tx),
+    repeating-linear-gradient(115deg, hsl(0 88% 52%) 0%, hsl(45 90% 50%) 5%, hsl(120 78% 44%) 10%, hsl(190 88% 50%) 15%, hsl(260 84% 57%) 20%, hsl(320 84% 52%) 25%, hsl(360 88% 52%) 30%);
+  background-size: var(--txs), 240% 240%;
+  background-position: 0 0, var(--bgx) var(--bgy);
+  background-blend-mode: multiply;
 }
-/* Dorure : reflet or limité au bandeau du nom et à la pièce de PV (les pictos de droite restent argentés) */
+/* Dorure à chaud : uniquement là où la carte est dorée (cadre et nom du bandeau, goutte et chiffre des PV),
+   d'après le masque --ff de chaque carte. Toujours un peu brillante, un reflet passe quand on l'incline. */
 .cf.has-photo.g3 .foil, .cf.has-photo.g4 .foil {
-  opacity: calc(.12 + var(--hyp) * .6); mix-blend-mode: color-dodge;
-  background: linear-gradient(115deg, transparent 25%, rgba(255, 214, 120, .9) 40%, #fff7dc 48%, rgba(220, 228, 240, .9) 54%, rgba(235, 170, 60, .9) 62%, transparent 78%) var(--bgx) var(--bgy) / 320% 320%;
-  -webkit-mask:
-    linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent) 50% 3.6% / 50% 7% no-repeat,
-    radial-gradient(closest-side, #000 80%, transparent) 1.2% .6% / 20% 14% no-repeat;
-  mask:
-    linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent) 50% 3.6% / 50% 7% no-repeat,
-    radial-gradient(closest-side, #000 80%, transparent) 1.2% .6% / 20% 14% no-repeat;
+  opacity: calc(.55 + var(--hyp) * .45); mix-blend-mode: soft-light;
+  background:
+    linear-gradient(115deg, #6b4a10 0%, #b98a2c 26%, #f6dc9c 42%, #f0cc72 48%, #a8781e 62%, #e0b85c 78%, #6b4a10 100%) var(--bgx) var(--bgy) / 300% 300%;
+  -webkit-mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-.cf.has-photo.g4 .foil { opacity: calc(.2 + var(--hyp) * .8); }
+.cf.has-photo.g4 .foil { opacity: calc(.7 + var(--hyp) * .3); }
 /* Encre blanche : points blancs qui scintillent sur l'illustration (pas sur le texte du bas) */
 .cf.has-photo.g3 .ink, .cf.has-photo.g4 .ink {
   opacity: calc(var(--hyp) * .55); mix-blend-mode: screen;
@@ -401,9 +424,6 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
 }
-
-/* Lv0 (decks) : pas de pelliculage, juste le reflet */
-.cf.has-photo.g0 .holo { display: none; }
 
 /* Fiche : grande carte ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
 .cf.big { border-radius: 4.5% / 3.2%; touch-action: none; cursor: grab; }
@@ -460,50 +480,40 @@ dialog[open] { animation: up .22s ease; }
   .detail-card { width: min(62vw, 250px); margin: 4px auto 0; }
 }
 
-.grades { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.grade {
-  display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-radius: 14px;
-  border: 1px solid var(--pg-line); background: var(--pg-bg); transition: border-color .15s;
+/* Raretés de la carte : une ligne de cartes en petit, R1 à R4, et la coche */
+.rvs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 96px)); gap: 10px; }
+.rv { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.rv-pick {
+  display: block; width: 100%; aspect-ratio: 63 / 88; padding: 0; border: 0; border-radius: 6px; overflow: hidden;
+  background: var(--pg-surface-2); outline: 2px solid transparent; outline-offset: 2px; transition: outline-color .15s;
 }
-.grade.sel { border-color: var(--pg-accent); box-shadow: 0 0 0 1px var(--pg-accent); }
-.grade-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px; border: 0; background: none; text-align: left; border-radius: 10px; }
-.grade-pick b { display: block; font-size: 15px; }
-.grade-pick small { display: block; font-size: 12.5px; color: var(--pg-muted); line-height: 1.3; }
-.gem { width: 26px; height: 36px; flex: none; border-radius: 4px; background: var(--pg-surface-2); border: 1px solid var(--pg-line); opacity: .5; }
-.grade.has .gem { opacity: 1; }
+.rv-pick img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
+.rv-pick .gem { display: block; width: 100%; height: 100%; border: 0; border-radius: 0; }
+.rv:not(.has) .rv-pick img, .rv:not(.has) .rv-pick .gem { filter: grayscale(1) contrast(.85); opacity: .45; }
+.rv.sel .rv-pick { outline-color: var(--pg-accent); }
+.rv-check {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 6px; border-radius: 99px;
+  border: 1px solid var(--pg-line); background: var(--pg-surface); font: 600 13px var(--pg-mono); color: var(--pg-text);
+}
+.rv-check i {
+  width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--pg-line); display: grid; place-items: center;
+  transition: background .15s, border-color .15s;
+}
+.rv-check svg { width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.rv-check:hover i { border-color: var(--pg-accent); }
+.rv.has .rv-check { border-color: color-mix(in srgb, var(--pg-accent) 55%, var(--pg-line)); }
+.rv.has .rv-check i { background: var(--pg-grad); border-color: transparent; }
+.rv.has .rv-check svg { opacity: 1; }
+.gem { width: 26px; height: 36px; flex: none; border-radius: 4px; background: var(--pg-surface-2); border: 1px solid var(--pg-line); }
 .gem.g1 { background: linear-gradient(115deg, #ff7a7a, #ffd36e, #7be38c, #6ecbff, #b38bff); }
 .gem.g2 { background: radial-gradient(circle at 30% 30%, #fff 1px, transparent 2px) 0 0 / 6px 6px, linear-gradient(115deg, #b2a3ff, #6ecbff, #9ff0c6); }
 .gem.g3 { background: linear-gradient(135deg, #8a5a12, #f6d27a 40%, #fff3c4 50%, #c8901e 70%); }
 .gem.g4 { background: linear-gradient(135deg, #8a5a12, #f6d27a 35%, #fff3c4 50%, #c8901e 65%); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .6); }
 .gem.gSP { background: conic-gradient(#ff7a7a, #ffd36e, #7be38c, #6ecbff, #b38bff, #ff7a7a); }
-.qty { display: flex; align-items: center; gap: 2px; flex: none; }
-.qty button {
-  width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--pg-line); background: var(--pg-surface);
-  font-size: 20px; font-weight: 600; line-height: 1;
-}
-.qty button:disabled { opacity: .35; cursor: default; }
-.qty output { min-width: 30px; text-align: center; font: 600 16px var(--pg-mono); }
-.grade.has .qty output { color: var(--pg-accent); }
-.detail-actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
-.detail-actions label { cursor: pointer; }
-.btn.real { margin: 4px 0 2px; }
-.check.inline { display: inline-flex; margin-bottom: 6px; }
 
-/* Formulaire */
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
-.form-grid .wide { grid-column: 1 / -1; }
-.form-grid label small { text-transform: none; letter-spacing: 0; }
-fieldset { border: 0; padding: 0; margin: 0; }
-.checks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.check { flex-direction: row !important; align-items: center; gap: 6px !important; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--pg-line); cursor: pointer; }
-.check:has(input:checked) { border-color: var(--pg-accent); background: color-mix(in srgb, var(--pg-accent) 10%, transparent); }
-.check input { width: 18px; height: 18px; accent-color: var(--pg-accent); margin: 0; }
-.check span { font-size: 14px; font-weight: 600; }
-.check small { font-weight: 400; color: var(--pg-muted); }
-.err { color: var(--danger); font-weight: 600; margin-top: 12px !important; }
+/* Boutons des fenêtres */
 .form-actions { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
 .grow { flex: 1; }
-@media (max-width: 420px) { .form-grid { grid-template-columns: 1fr; } }
 
 /* Sauvegarde */
 .save-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 10px; }
@@ -536,4 +546,3 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .import-progress .btn { min-height: 36px; font-size: 14px; }
 .sheet code { font: 500 13px var(--pg-mono); padding: 1px 5px; border-radius: 6px; background: var(--pg-surface-2); }
 .more { height: 1px; }
-.check.inline { display: inline-flex; margin-bottom: 8px; }

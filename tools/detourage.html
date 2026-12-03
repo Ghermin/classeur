@@ -37,6 +37,20 @@
   #valid { padding: 8px 18px; font-weight: 600; background: #2f6b3a; border-color: #3f8a4c; }
   #valid:hover { border-color: #8fe39f; }
   b.add { color: #5fe07a; } b.del { color: #ff6b6b; }
+  b.sc { color: #ff7a9a; } b.br { color: #6fe6ff; }
+  .steps { display: inline-flex; gap: 0; }
+  .steps button { border-radius: 0; }
+  .steps button:first-child { border-radius: 6px 0 0 6px; }
+  .steps button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+  body:not(.fin) .only-fin, body.fin .only-perso { display: none !important; }
+  /* Étape « Finitions » : sur la carte du milieu, l'aperçu du contour du personnage (et de son lineart) et du reflet
+     de ses parties brillantes, qui suivent l'inclinaison comme sur la page. */
+  .fx { position: absolute; inset: 0; pointer-events: none; mask-size: 100% 100%; mask-mode: luminance; -webkit-mask-size: 100% 100%; }
+  #fe { background: radial-gradient(farthest-corner circle at var(--mx, 50%) var(--my, 40%), rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .4) 20%, transparent 46%),
+    linear-gradient(115deg, #6e5216 0%, #dcb458 12%, #fff3cc 20%, #dcb458 32%, #6e5216 45%, #c8ccd8 58%, #f4f6ff 66%, #9aa0b0 78%, #6e5216 100%) var(--bgx, 50%) var(--bgy, 50%) / 300% 300%;
+    filter: drop-shadow(-.5px -.5px .3px rgba(0, 0, 0, .5)); }
+  #fs { mix-blend-mode: color-dodge; background: linear-gradient(115deg, #000 30%, #6a6a6a 41%, #fff 47%, #fff 49%, #6a6a6a 55%, #000 66%) var(--bgx, 50%) var(--bgy, 50%) / 300% 300%,
+    radial-gradient(farthest-corner circle at var(--mx, 50%) var(--my, 40%), #777 0%, #222 35%, #000 60%); background-blend-mode: screen; }
   .box { max-height: calc(100vh - 220px); }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
 </style>
@@ -47,6 +61,10 @@
   <button id="prev" title="Carte précédente (Page précédente)">◀</button>
   <select id="pick"></select>
   <button id="next" title="Carte suivante (Page suivante)">▶</button>
+  <span class="steps">
+    <button id="step1" class="on" title="Le calque du personnage : le tracer, le calculer, le valider">1. Personnage</button>
+    <button id="step2" title="Une fois le personnage validé : ce qui n'a pas de contour brillant, et les parties brillantes">2. Finitions</button>
+  </span>
   <span id="status">…</span>
 </header>
 <main>
@@ -70,16 +88,32 @@
         <img id="lb" alt="">
         <canvas id="lp" width="860" height="1198"></canvas>
         <img id="lt" alt="">
+        <div class="fx only-fin" id="fe"></div>
+        <div class="fx only-fin" id="fs"></div>
       </div>
     </div>
     <div class="under">
-      <button id="valid" title="Envoyer mon tracé sur la vraie carte (calques et images de img/ refaits, IMG de sw.js changé)">Valider sur la vraie carte</button>
+      <button id="valid" class="only-perso" title="Envoyer mon tracé sur la vraie carte (calques et images de img/ refaits, IMG de sw.js changé)">Valider sur la vraie carte</button>
+      <button id="validFin" class="only-fin" title="Refaire les masques de la vraie carte avec ces finitions (sans refaire ses calques ; IMG de sw.js changé)">Valider les finitions</button>
     </div>
   </section>
   <section class="col">
-    <h2>Mon tracé <label><input type="checkbox" id="useMine"> sur la carte</label>
+    <h2 class="only-perso">Mon tracé <label><input type="checkbox" id="useMine"> sur la carte</label>
       <label><input type="checkbox" id="showRef" disabled> affiné</label></h2>
-    <div class="tools">
+    <h2 class="only-fin">Finitions du personnage validé <label><input type="checkbox" id="showEdge" checked> contour calculé</label></h2>
+    <div class="tools only-fin">
+      <button id="finSc" class="on" title="Peindre ce qui n'a pas de contour brillant (flammes, eau, décor au premier plan) : ni contour du personnage, ni lineart dedans">Sans contour</button>
+      <button id="finBr" title="Peindre les parties brillantes (métal, reflets) : elles ont leur propre reflet métallisé">Brillant</button>
+      <span>·</span>
+      <button id="brush2" class="on" title="Pinceau (B ; clic droit : effacer)">Pinceau</button>
+      <button id="eraser2" title="Gomme (E)">Gomme</button>
+      <button id="zones2" title="Zones (Z) : clic gauche ajoute le morceau, clic droit l'enlève">Zones</button>
+      <input type="range" id="size2" min="4" max="160" value="40" title="Taille ([ et ])">
+      <button id="undo2" title="Annuler (Ctrl+Z)">↶</button>
+      <button id="apercu" title="Recalculer l'aperçu du contour et du reflet (fait tout seul après chaque coup)">Aperçu</button>
+      <span><b class="sc">rose</b> : sans contour · <b class="br">bleu</b> : brillant · trait clair : contour calculé</span>
+    </div>
+    <div class="tools only-perso">
       <button id="brush" class="on" title="Pinceau (B)">Pinceau</button>
       <button id="eraser" title="Gomme (E, ou clic droit) : efface le tracé et les zones « l'IA décide »">Gomme</button>
       <button id="zones" title="Zones (Z) : l'image découpée en morceaux ; clic gauche : ajouter le morceau au personnage, clic droit : l'en retirer (on peut glisser sur plusieurs)">Zones</button>
@@ -99,7 +133,8 @@ const $ = (id) => document.getElementById(id);
 const ui = { pick: $('pick'), status: $('status'), useCur: $('useCur'), useMine: $('useMine'), showRef: $('showRef'),
   persoOnly: $('persoOnly'), bgOnly: $('bgOnly'), size: $('size'), gain: $('gain'), card: $('card'), stage: $('stage'),
   lb: $('lb'), lp: $('lp'), lt: $('lt'), cur: $('cur'), draw: $('draw'), cursor: $('cursor'), calc: $('calc'), mixInfo: $('mixInfo'),
-  showDiff: $('showDiff'), valid: $('valid'), snap: $('snap') };
+  showDiff: $('showDiff'), valid: $('valid'), snap: $('snap'), size2: $('size2'), showEdge: $('showEdge'), fe: $('fe'), fs: $('fs'),
+  validFin: $('validFin') };
 const canvas = (w = W, h = H) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 
 let cards = [], id = null, mode = 'brush', state = null;
@@ -107,6 +142,11 @@ let cards = [], id = null, mode = 'brush', state = null;
 // mask : mon tracé (canvas, blanc opaque = personnage), ref : le tracé affiné (canvas), fresh : l'essai correspond au tracé
 // ia : les zones « l'IA décide » (canvas, opaque = ViTMatte y tranche seul, même loin du bord du tracé)
 const mask = canvas(), ia = canvas(), undoStack = [];
+// Étape 2, « Finitions » (sur le calque du personnage validé) : sc, ce qui n'a pas de contour brillant ; br, les
+// parties brillantes (canvas, opaque = peint). fin : celle qu'on peint.
+const sc = canvas(), br = canvas();
+let etape = 1, fin = 'sc';
+const sizeEl = () => (etape === 2 ? ui.size2 : ui.size);
 // zones (tools/zones.py) : numéro du morceau sous chaque pixel, leurs contours, et le masque de chaque morceau
 let zoneLab = null, zoneEdges = null, zoneCache = new Map(), hoverZone = 0, zoneDrag = null;
 
@@ -172,7 +212,43 @@ function drawLeft() {
   }
 }
 
+// Étape 2 : le personnage validé, les finitions peintes (rose : sans contour, bleu : brillant) et le contour calculé.
+function drawFinitions() {
+  preview(ui.draw, state.curMask);
+  const x = ui.draw.getContext('2d');
+  for (const [c, col] of [[sc, 'rgba(255, 90, 140, .5)'], [br, 'rgba(80, 220, 255, .5)']]) {
+    const o = canvas(), y = o.getContext('2d');
+    y.drawImage(c, 0, 0);
+    y.globalCompositeOperation = 'source-in';
+    y.fillStyle = col;
+    y.fillRect(0, 0, W, H);
+    y.globalCompositeOperation = 'destination-in'; // seulement sur le personnage
+    y.drawImage(state.curMask, 0, 0);
+    x.drawImage(o, 0, 0);
+  }
+  if (ui.showEdge.checked && state.edge) {
+    const o = canvas(), y = o.getContext('2d');
+    y.fillStyle = '#fff6d0';
+    y.fillRect(0, 0, W, H);
+    y.globalCompositeOperation = 'destination-in';
+    y.drawImage(state.edge, 0, 0);
+    x.drawImage(o, 0, 0);
+  }
+  if (mode === 'zones' && zoneEdges) {
+    x.drawImage(zoneEdges, 0, 0);
+    if (hoverZone) {
+      const h = canvas(), y = h.getContext('2d');
+      y.drawImage(zoneMask(hoverZone), 0, 0);
+      y.globalCompositeOperation = 'source-in';
+      y.fillStyle = zoneDrag?.kind === 'del' ? 'rgba(255, 70, 70, .55)' : 'rgba(255, 255, 255, .4)';
+      y.fillRect(0, 0, W, H);
+      x.drawImage(h, 0, 0);
+    }
+  }
+}
+
 function drawRight() {
+  if (etape === 2) return drawFinitions();
   const showRef = ui.showRef.checked && state.ref && state.fresh;
   preview(ui.draw, showRef ? state.ref : mask);
   if (showRef) return;
@@ -229,6 +305,13 @@ function zoneMask(t) {
 }
 const zoneAt = (x, y) => zoneLab ? zoneLab[Math.min(H - 1, Math.max(0, y | 0)) * W + Math.min(W - 1, Math.max(0, x | 0))] : 0;
 function applyZone(t, add) { // ajouter le morceau au tracé, ou l'en retirer (et des zones « l'IA décide »)
+  if (etape === 2) { // étape 2 : à la finition qu'on peint
+    const c = fin === 'sc' ? scx : brx;
+    c.globalCompositeOperation = add ? 'source-over' : 'destination-out';
+    c.drawImage(zoneMask(t), 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    return;
+  }
   for (const c of add ? [mx] : [mx, ix]) {
     c.globalCompositeOperation = add ? 'source-over' : 'destination-out';
     c.drawImage(zoneMask(t), 0, 0);
@@ -272,7 +355,13 @@ function compose() {
   ui.lb.style.visibility = ui.persoOnly.checked ? 'hidden' : '';
   ui.lp.style.visibility = ui.bgOnly.checked ? 'hidden' : '';
   ui.lt.style.visibility = ui.persoOnly.checked || ui.bgOnly.checked ? 'hidden' : '';
-  ui.mixInfo.textContent = mine ? (essai ? 'tracé calculé' : 'tracé en direct (fond pas encore refait)') : '';
+  ui.mixInfo.textContent = etape === 2 ? 'personnage validé, avec l\'aperçu des finitions' : mine ? (essai ? 'tracé calculé' : 'tracé en direct (fond pas encore refait)') : '';
+  if (etape === 2) { // la carte telle qu'elle est validée, plus l'aperçu des finitions
+    ui.lb.src = state.b.src; ui.lt.src = state.t.src;
+    x.clearRect(0, 0, W, H);
+    x.drawImage(state.p, 0, 0, W, H);
+    ui.lb.style.visibility = ui.lp.style.visibility = ui.lt.style.visibility = '';
+  }
 }
 let raf = 0;
 const refresh = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawLeft(); drawRight(); compose(); }); };
@@ -293,6 +382,11 @@ async function openCard(newId) {
   if (mine) maskFrom(mine, { into: mask }); else maskFrom(p, { alpha: true, into: mask });
   const zones = mine && await tryLoad(`/mains/${encodeURIComponent(id)}.ia.png${b}`);
   if (zones) maskFrom(zones, { into: ia }); else ix.clearRect(0, 0, W, H);
+  for (const [c, k] of [[sc, 'sans-contour'], [br, 'brillant']]) {
+    const img = await tryLoad(`/mains/${encodeURIComponent(id)}.${k}.png${b}`);
+    if (img) maskFrom(img, { into: c }); else c.getContext('2d').clearRect(0, 0, W, H);
+  }
+  await loadFx();
   undoStack.length = 0;
   if (mine) await loadEssai(true);
   ui.useMine.checked = !!mine;
@@ -302,6 +396,32 @@ async function openCard(newId) {
   await loadZones();
   refresh();
   status(mine ? 'tracé enregistré' : 'pas encore de tracé');
+}
+
+// Étape 2 : l'aperçu des finitions (tools/detourage.py, apercu) : le contour (e) et les parties brillantes (s).
+async function loadFx() {
+  const s = stem(), b = bust();
+  const [e, sh] = await Promise.all(['e', 's'].map((k) => tryLoad(`/essai/${s}.${k}.png${b}`)));
+  state.edge = e ? softFrom(e) : null;
+  for (const [el, img] of [[ui.fe, e], [ui.fs, sh]]) {
+    const u = img ? `url("${img.src}")` : 'linear-gradient(#000, #000)';
+    el.style.maskImage = el.style.webkitMaskImage = u;
+  }
+}
+let fxBusy = Promise.resolve();
+async function apercu() {
+  const want = id;
+  status('aperçu des finitions…');
+  fxBusy = fxBusy.then(async () => {
+    const r = await fetch(`/api/apercu/${encodeURIComponent(want)}`, { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) return status(`aperçu impossible : ${j.erreur || r.status}`, true);
+    if (want !== id) return;
+    await loadFx();
+    refresh();
+    status(`aperçu à jour (${j.s} s) — « Valider les finitions » pour la vraie carte`);
+  });
+  return fxBusy;
 }
 
 async function loadEssai(onlyIfThere = false) {
@@ -335,6 +455,7 @@ function scheduleSave() {
   saveTimer = setTimeout(save, 600);
 }
 async function save() {
+  if (etape === 2) return saveFinitions();
   for (const [c, k] of [[mask, 'main'], [ia, 'ia']]) {
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
     const r = await fetch(`/api/${k}/${encodeURIComponent(id)}`, { method: 'POST', body: blob });
@@ -345,7 +466,20 @@ async function save() {
   status('tracé enregistré — « Calculer » pour l\'affiner et refaire le fond');
 }
 
-const mx = mask.getContext('2d'), ix = ia.getContext('2d');
+async function saveFinitions() {
+  for (const [c, k] of [[sc, 'sans-contour'], [br, 'brillant']]) {
+    const o = canvas(), y = o.getContext('2d'); // seulement sur le personnage validé
+    y.drawImage(c, 0, 0);
+    y.globalCompositeOperation = 'destination-in';
+    y.drawImage(state.curMask, 0, 0);
+    const blob = await new Promise((r) => o.toBlob(r, 'image/png'));
+    const r = await fetch(`/api/${k}/${encodeURIComponent(id)}`, { method: 'POST', body: blob });
+    if (!r.ok) return status(`enregistrement impossible (${r.status})`, true);
+  }
+  await apercu();
+}
+
+const mx = mask.getContext('2d'), ix = ia.getContext('2d'), scx = sc.getContext('2d'), brx = br.getContext('2d');
 let drawing = null, pens = [], stroke = null, epoch = 0, snapQueue = Promise.resolve();
 
 // « Contours » : à la fin d'un coup de pinceau (ou de gomme), le pourtour du coup (la moitié extérieure du rayon) est
@@ -358,7 +492,7 @@ function paint(x, y, first) {
     if (first) { c.arc(x, y, c.lineWidth / 2, 0, Math.PI * 2); c.fill(); } else { c.moveTo(...drawing); c.lineTo(x, y); c.stroke(); }
   }
   if (stroke) {
-    const r = +ui.size.value / 2;
+    const r = +sizeEl().value / 2;
     stroke.x0 = Math.min(stroke.x0, x - r); stroke.y0 = Math.min(stroke.y0, y - r);
     stroke.x1 = Math.max(stroke.x1, x + r); stroke.y1 = Math.max(stroke.y1, y + r);
   }
@@ -406,7 +540,7 @@ function at(e) {
   return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
 }
 function showCursor(e) {
-  const r = ui.draw.getBoundingClientRect(), d = ui.size.value * r.width / W;
+  const r = ui.draw.getBoundingClientRect(), d = sizeEl().value * r.width / W;
   Object.assign(ui.cursor.style, { display: 'block', width: `${d}px`, height: `${d}px`,
     left: `${e.clientX - r.left - d / 2}px`, top: `${e.clientY - r.top - d / 2}px` });
 }
@@ -415,7 +549,7 @@ ui.draw.addEventListener('pointerdown', (e) => {
   if (!state) return;
   if (mode === 'zones' && !zoneLab) { computeZones(); return; }
   ui.draw.setPointerCapture(e.pointerId);
-  const before = [mx.getImageData(0, 0, W, H), ix.getImageData(0, 0, W, H)];
+  const before = [mx.getImageData(0, 0, W, H), ix.getImageData(0, 0, W, H), scx.getImageData(0, 0, W, H), brx.getImageData(0, 0, W, H)];
   undoStack.push(before);
   if (undoStack.length > 20) undoStack.shift();
   if (mode === 'zones') {
@@ -427,10 +561,11 @@ ui.draw.addEventListener('pointerdown', (e) => {
     return;
   }
   // pinceau : le tracé (clic droit : l'effacer) ; « l'IA décide » : ses zones (clic droit : les effacer) ; gomme : les deux
+  // étape 2 : la finition qu'on peint
   const erase = mode === 'eraser' || e.button === 2;
-  pens = mode === 'eraser' ? [mx, ix] : [mode === 'ia' ? ix : mx];
+  pens = etape === 2 ? [fin === 'sc' ? scx : brx] : mode === 'eraser' ? [mx, ix] : [mode === 'ia' ? ix : mx];
   stroke = null;
-  if (mode !== 'ia' && ui.snap.classList.contains('on')) {
+  if (etape === 1 && mode !== 'ia' && ui.snap.classList.contains('on')) {
     const full = canvas(), core = canvas(); // ce coup seul : en entier, et son milieu
     stroke = { id, epoch, erase, old: before[0], full, core, x0: W, y0: H, x1: 0, y1: 0 };
   }
@@ -439,17 +574,18 @@ ui.draw.addEventListener('pointerdown', (e) => {
     c.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
     c.strokeStyle = c.fillStyle = '#fff';
     c.lineCap = c.lineJoin = 'round';
-    c.lineWidth = +ui.size.value;
+    c.lineWidth = +sizeEl().value;
   }
   if (stroke) {
     for (const [c, k] of [[stroke.full.getContext('2d'), 1], [stroke.core.getContext('2d'), CORE]]) {
       c.strokeStyle = c.fillStyle = '#fff';
       c.lineCap = c.lineJoin = 'round';
-      c.lineWidth = +ui.size.value * k;
+      c.lineWidth = +sizeEl().value * k;
     }
   }
   paint(x, y, true);
   drawing = [x, y];
+  if (etape === 2) return refresh();
   state.fresh = false;
   if (!ui.useMine.checked) { ui.useMine.checked = true; ui.useCur.checked = false; }
   refresh();
@@ -485,21 +621,42 @@ ui.draw.addEventListener('pointercancel', endStroke);
 ui.draw.addEventListener('pointerleave', () => { ui.cursor.style.display = 'none'; if (hoverZone) { hoverZone = 0; refresh(); } });
 
 function setMode(m) {
+  if (etape === 2 && m === 'ia') m = 'brush';
   mode = m;
   for (const k of ['brush', 'eraser', 'ia', 'zones']) $(k).classList.toggle('on', m === k);
+  for (const k of ['brush', 'eraser', 'zones']) $(`${k}2`).classList.toggle('on', m === k);
   ui.draw.classList.toggle('zones', m === 'zones');
   hoverZone = 0;
   if (m === 'zones' && state && !zoneLab) computeZones();
   refresh();
 }
 for (const k of ['brush', 'eraser', 'ia', 'zones']) $(k).onclick = () => setMode(k);
+for (const k of ['brush', 'eraser', 'zones']) $(`${k}2`).onclick = () => setMode(k);
+function setStep(n) {
+  etape = n;
+  document.body.classList.toggle('fin', n === 2);
+  $('step1').classList.toggle('on', n === 1);
+  $('step2').classList.toggle('on', n === 2);
+  setMode(mode);
+  if (n === 2 && state && !state.edge) apercu();
+  refresh();
+}
+$('step1').onclick = () => setStep(1);
+$('step2').onclick = () => setStep(2);
+function setFin(k) { fin = k; $('finSc').classList.toggle('on', k === 'sc'); $('finBr').classList.toggle('on', k === 'br'); }
+$('finSc').onclick = () => setFin('sc');
+$('finBr').onclick = () => setFin('br');
+$('apercu').onclick = () => apercu();
+$('undo2').onclick = () => undo();
 function undo() {
   const d = undoStack.pop();
   if (!d) return;
   epoch++; // un recollage en cours ne s'applique plus
   mx.putImageData(d[0], 0, 0);
   ix.putImageData(d[1], 0, 0);
-  state.fresh = false;
+  scx.putImageData(d[2], 0, 0);
+  brx.putImageData(d[3], 0, 0);
+  if (etape === 1) state.fresh = false;
   refresh(); scheduleSave();
 }
 $('undo').onclick = undo;
@@ -546,6 +703,21 @@ async function validate() {
   ui.valid.disabled = ui.calc.disabled = false;
 }
 ui.valid.onclick = validate;
+async function validateFinitions() {
+  if (!state) return;
+  clearTimeout(saveTimer);
+  await save();
+  ui.validFin.disabled = true;
+  status('validation des finitions : les masques de la carte sont refaits…');
+  try {
+    const r = await fetch(`/api/valider-finitions/${encodeURIComponent(id)}`, { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erreur || r.status);
+    status(`finitions validées en ${j.s} s (${j.img})`);
+  } catch (e) { status(`validation impossible : ${e.message}`, true); }
+  ui.validFin.disabled = false;
+}
+ui.validFin.onclick = validateFinitions;
 ui.snap.onclick = () => ui.snap.classList.toggle('on');
 
 // ------------------------------------------------------------------ inclinaison (comme la page : 22° / 26°, le
@@ -555,8 +727,12 @@ function tilt(x, y) {
   const g = +ui.gain.value;
   ui.card.style.transform = `rotateX(${((0.5 - y) * 22).toFixed(2)}deg) rotateY(${((x - 0.5) * 26).toFixed(2)}deg)`;
   const dx = (x - 0.5) * 2 * g, dy = (y - 0.5) * 2 * g; // en % de la carte
-  ui.lp.style.translate = `${dx}% ${dy}%`;
+  ui.lp.style.translate = ui.fe.style.translate = ui.fs.style.translate = `${dx}% ${dy}%`;
   ui.lb.style.translate = `${-dx / 2}% ${-dy / 2}%`;
+  // la lumière des finitions, comme sur la page
+  const st = ui.card.style;
+  st.setProperty('--bgx', `${(x * 100).toFixed(1)}%`); st.setProperty('--bgy', `${(y * 100).toFixed(1)}%`);
+  st.setProperty('--mx', `${(x * 100).toFixed(1)}%`); st.setProperty('--my', `${(y * 100).toFixed(1)}%`);
 }
 ui.stage.addEventListener('pointermove', (e) => {
   const r = ui.stage.getBoundingClientRect(), c = (v) => Math.max(0, Math.min(1, v));
@@ -567,7 +743,7 @@ ui.stage.addEventListener('pointerleave', () => { ui.card.classList.remove('live
 
 // ------------------------------------------------------------------ le reste
 
-for (const el of [ui.useCur, ui.useMine, ui.persoOnly, ui.bgOnly, ui.showRef, ui.showDiff]) el.onchange = refresh;
+for (const el of [ui.useCur, ui.useMine, ui.persoOnly, ui.bgOnly, ui.showRef, ui.showDiff, ui.showEdge]) el.onchange = refresh;
 ui.pick.onchange = () => openCard(ui.pick.value);
 window.addEventListener('hashchange', () => {
   const want = decodeURIComponent(location.hash.slice(1));
@@ -580,12 +756,12 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
   else if (e.key === 'b') setMode('brush');
   else if (e.key === 'e') setMode('eraser');
-  else if (e.key === 'i') setMode('ia');
+  else if (e.key === 'i' && etape === 1) setMode('ia');
   else if (e.key === 'z' && !e.ctrlKey && !e.metaKey) setMode('zones');
   else if (e.key === 'c') ui.snap.classList.toggle('on');
-  else if (e.key === '[') ui.size.value = +ui.size.value - 6;
-  else if (e.key === ']') ui.size.value = +ui.size.value + 6;
-  else if (e.key === 'Enter') calc();
+  else if (e.key === '[') sizeEl().value = +sizeEl().value - 6;
+  else if (e.key === ']') sizeEl().value = +sizeEl().value + 6;
+  else if (e.key === 'Enter' && etape === 1) calc();
   else if (e.key === 'PageDown') step(1);
   else if (e.key === 'PageUp') step(-1);
 });

@@ -10,6 +10,11 @@ Zones (tools/zones.py, calculées à la demande) : un clic gauche ajoute un morc
 l'en retire.
 « Valider » envoie le tracé sur la vraie carte (python tools/masques.py --carte <numéro> : calques et images de img/)
 et change IMG dans sw.js, une fois par commit.
+Étape 2, « Finitions », une fois le calque du personnage validé : sur ce calque, au pinceau ou par zones, ce qui n'a
+pas de contour brillant (flammes, eau, décor au premier plan : ni le contour du personnage, ni son lineart intérieur ;
+tools/r4-mains/<numéro>.sans-contour.png) et les parties brillantes, qui ont leur propre reflet métallisé (métal,
+reflets ; <numéro>.brillant.png). « Aperçu » calcule le contour et le reflet (tools/masques.py, edges), posés sur la
+carte du milieu ; « Valider les finitions » refait les masques de la carte (python tools/masques.py --finitions).
 """
 import io
 import json
@@ -28,6 +33,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import masques  # noqa: E402
 import r4  # noqa: E402
 import zones  # noqa: E402
 
@@ -162,6 +168,33 @@ def bump_img():
     return pat.search(s)[0]
 
 
+def apercu(i):
+    """Étape « Finitions » : le contour du personnage et son lineart (avec les zones « sans contour »), et ses parties
+    brillantes, à la taille de l'outil, dans tools/.cache/detourage/<numéro>(4).e.png et .s.png (opacité en gris)."""
+    p = r4_path(i)
+    size = (Contours.W, Contours.H)
+    e = masques.edges(p)
+    ESSAI.mkdir(parents=True, exist_ok=True)
+    r4.L8(r4.f32(r4.L8(e).resize(size, Image.BILINEAR))).save(ESSAI / f'{i}(4).e.png')
+    shiny = masques.finition(p, 'brillant', size)
+    if shiny is not None:
+        per = r4.f32(Image.open(CALQUES / f'{i}(4).couche-p.png').getchannel('A').resize(size, Image.BILINEAR))
+        s = masques.smooth(.3, .7, shiny) * masques.smooth(.3, .7, per)
+    else:  # les reflets trouvés tout seuls, ceux de la vraie carte
+        s = r4.f32(Image.open(p.with_name(f'{p.stem}.s.webp')).getchannel('A').resize(size, Image.BILINEAR))
+    r4.L8(s).save(ESSAI / f'{i}(4).s.png')
+
+
+def validate_finitions(i):
+    """Les finitions sur la vraie carte : ses masques refaits, sans ses calques (tools/masques.py --finitions)."""
+    r4_path(i)
+    out = subprocess.run([sys.executable, str(HERE / 'masques.py'), '--finitions', i], cwd=ROOT, capture_output=True,
+                         text=True, encoding='utf-8', errors='replace')
+    if out.returncode:
+        raise RuntimeError((out.stderr or out.stdout).strip().splitlines()[-1])
+    return bump_img()
+
+
 def validate(i):
     """Le tracé sur la vraie carte : la R4 refaite (tools/masques.py --carte : calques, masques, images de img/)."""
     r4_path(i)
@@ -171,6 +204,9 @@ def validate(i):
         raise RuntimeError((out.stderr or out.stdout).strip().splitlines()[-1])
     contours.illus = {}  # l'illustration sans texte est refaite avec
     return bump_img()
+
+
+FILES = {'main': '', 'ia': '.ia', 'sans-contour': '.sans-contour', 'brillant': '.brillant'}  # tools/r4-mains/<numéro><…>.png
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -220,8 +256,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         path, parts = self.route()
         try:
-            if len(parts) == 3 and parts[:2] in (['api', 'main'], ['api', 'ia']):
-                # le tracé (<numéro>.png), ou les zones « l'IA décide » (<numéro>.ia.png, retiré s'il est vide)
+            if len(parts) == 3 and parts[0] == 'api' and parts[1] in FILES:
+                # le tracé (<numéro>.png), les zones « l'IA décide » (<numéro>.ia.png) ou les finitions (sans contour,
+                # brillant) ; un fichier de zones ou de finitions vide est retiré
                 i = parts[2]
                 r4_path(i)
                 n = int(self.headers.get('Content-Length', 0))
@@ -231,8 +268,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if im.format != 'PNG':
                     return self.send_error(400)
                 a = np.asarray(im.convert('RGBA'))[..., 3] > 127
-                f = r4.MAINS / (f'{i}.png' if parts[1] == 'main' else f'{i}.ia.png')
-                if parts[1] == 'ia' and not a.any():
+                f = r4.MAINS / f'{i}{FILES[parts[1]]}.png'
+                if parts[1] != 'main' and not a.any():
                     f.unlink(missing_ok=True)
                 else:
                     r4.MAINS.mkdir(parents=True, exist_ok=True)
@@ -268,6 +305,17 @@ class Handler(SimpleHTTPRequestHandler):
                 with lock_zones:
                     n = zones.segment(i)
                 return self.send_json({'ok': True, 'n': n, 's': round(time.time() - t, 1)})
+            if len(parts) == 3 and parts[:2] == ['api', 'apercu']:
+                i = parts[2]
+                t = time.time()
+                apercu(i)
+                return self.send_json({'ok': True, 's': round(time.time() - t, 1)})
+            if len(parts) == 3 and parts[:2] == ['api', 'valider-finitions']:
+                i = parts[2]
+                t = time.time()
+                with lock:
+                    img = validate_finitions(i)
+                return self.send_json({'ok': True, 's': round(time.time() - t, 1), 'img': img})
             if len(parts) == 3 and parts[:2] == ['api', 'valider']:
                 i = parts[2]
                 t = time.time()

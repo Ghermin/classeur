@@ -115,10 +115,8 @@
         <p class="kicker" id="d-num"></p>
         <h2 id="d-name"></h2>
         <ul class="pg-chips" id="d-tags" role="list"></ul>
-        <p class="hint" id="d-hint">Bouge le doigt ou la souris sur la carte.</p>
         <div class="d-rv">
-          <h3>Raretés</h3>
-          <ul class="rvs" id="d-grades" role="list"></ul>
+          <ul class="rvs" id="d-grades" role="list" aria-label="Raretés"></ul>
         </div>
       </div>
     </div>
@@ -129,6 +127,7 @@
 <dialog class="zoom" id="dlg-zoom" aria-label="Carte en grand">
   <button class="x" type="button" data-close aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div class="zoom-card" id="z-stage"></div>
+  <div class="z-dots" id="z-dots" role="group" aria-label="Raretés"></div>
 </dialog>
 
 <!-- ======================= Sauvegarde ======================= -->

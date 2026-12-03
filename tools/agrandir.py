@@ -3,17 +3,19 @@
     python tools/agrandir.py             # celles qui manquent ou sont plus anciennes que l'image
     python tools/agrandir.py --refaire   # toutes
 
-Les images d'origine ne font que 344 px de large. L'illustration est agrandie ×4 par Real-ESRGAN (modèle
-realesrgan-x4plus-anime, fait pour les dessins anime) puis ramenée à ×2 : traits nets, sans flou. Ce modèle
-déforme les petits caractères chinois (comme les autres modèles essayés : realesrgan-x4plus, realesr-animevideov3) :
-le cadre du texte (repéré carte par carte) et les petites étiquettes du coin en haut à droite gardent un
-agrandissement classique (Lanczos) un peu renforcé (masque flou), raccordé en fondu : traits plus nets, caractères
-exacts.
+Les images d'origine font 344 à 430 px de large. Deux modèles, chacun là où il est bon, raccordés en fondu :
+- l'illustration : Real-ESRGAN realesrgan-x4plus-anime (fait pour les dessins anime), ×4 puis ramené à ×2 ;
+- les textes (cadre du texte des R1 / R2, lignes de texte des R3 / R4 repérées par le détecteur de tools/masques.py,
+  bandeau du nom, goutte des PV, étiquettes du coin en haut à droite, ligne du bas : marques, numéro, rareté) :
+  4x_NMKD-Siax_200k, le plus fidèle aux petits caractères chinois des dix modèles comparés (le modèle anime et
+  realesrgan-x4plus les déforment, un agrandissement classique les laisse flous).
 
 Outil : realesrgan-ncnn-vulkan (release v0.2.5.0 de github.com/xinntao/Real-ESRGAN, ~45 Mo, carte graphique
-Vulkan), dézippé dans tools/.cache/esrgan/ (hors du repo). Ses sorties (×4, en PNG) sont gardées dans
-tools/.cache/esrgan-out/ : refaire le raccord ou la compression ne relance pas le modèle. Le raccord tourne sur
-plusieurs processus. Demande Pillow et numpy.
+Vulkan), dézippé dans tools/.cache/esrgan/ (hors du repo), avec le modèle Siax en ncnn (4x_NMKD-Siax_200k.param et
+.bin, du dépôt upscayl/custom-models) dans tools/.cache/esrgan/models/. Les sorties (×4, en PNG, ~10 Go) vont dans
+tools/.cache/esrgan-out/ et esrgan-out-texte/ : tant qu'elles y sont, refaire le raccord ne relance pas les modèles
+(~1 s par image et par modèle) ; elles peuvent être effacées une fois les @2x faits. Le raccord tourne sur plusieurs
+processus. Demande Pillow, numpy et onnxruntime (détecteur de texte).
 """
 import os
 import shutil
@@ -30,8 +32,10 @@ ROOT = Path(__file__).resolve().parent.parent
 IMG = ROOT / 'img'
 ESRGAN = ROOT / 'tools' / '.cache' / 'esrgan'
 EXE = ESRGAN / 'realesrgan-ncnn-vulkan.exe'
-MODEL = 'realesrgan-x4plus-anime'
-CACHE = ROOT / 'tools' / '.cache' / 'esrgan-out'
+MODELS = {  # modèle, dossier de ses sorties
+    'art': ('realesrgan-x4plus-anime', ROOT / 'tools' / '.cache' / 'esrgan-out'),
+    'texte': ('4x_NMKD-Siax_200k', ROOT / 'tools' / '.cache' / 'esrgan-out-texte'),
+}
 SCALE = 2
 TEXT_TOP = .655  # repli si le cadre du texte n'est pas trouvé
 
@@ -67,18 +71,30 @@ def text_top(p):
     return .6
 
 
-def protect(size, top):
-    """Où garder l'agrandissement classique : le cadre du texte et les étiquettes du coin en haut à droite."""
+def protect(p, size):
+    """Où prendre le modèle des textes (0 à 1) : bandeau du nom et goutte des PV, étiquettes du coin en haut à droite,
+    ligne du bas, et le texte : tout le cadre sur les R1 / R2 (opaque) ; sur les R3 / R4, où le texte est posé sur
+    l'illustration, seulement ses lignes (détecteur de texte), pour laisser l'illustration au modèle anime."""
     w, h = size
     y = (np.arange(h)[:, None] + .5) / h
     x = (np.arange(w)[None, :] + .5) / w
-    text = smooth(top - .025, top - .005, y) * np.ones((1, w))
-    corner = (1 - smooth(.15, .17, y)) * smooth(.77, .79, x)
-    return np.maximum(text, corner)
+    top = (1 - smooth(.115, .13, y)) * np.ones((1, w))
+    corner = (1 - smooth(.22, .24, y)) * smooth(.79, .81, x)
+    bottom = smooth(.925, .935, y) * np.ones((1, w))
+    if p.stem[-2] in '34':
+        from masques import TEXT_TOP, text_lines
+        lines = text_lines(Image.open(p)) > .25
+        lines = lines & (np.arange(lines.shape[0])[:, None] / lines.shape[0] >= TEXT_TOP - .04)
+        img = Image.fromarray((lines * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.5))
+        text = np.asarray(img.resize(size, Image.BILINEAR), np.float32) / 255
+    else:
+        top_t = text_top(p)
+        text = smooth(top_t - .025, top_t - .005, y) * np.ones((1, w))
+    return np.clip(np.maximum.reduce([top, corner, bottom, text]), 0, 1)
 
 
-def upscaled(p):
-    return CACHE / f'{p.stem}.png'
+def upscaled(p, kind='art'):
+    return MODELS[kind][1] / f'{p.stem}.png'
 
 
 def finish(p):
@@ -86,10 +102,10 @@ def finish(p):
     im = Image.open(p).convert('RGBA')
     size = (im.width * SCALE, im.height * SCALE)
     classic = im.resize(size, Image.LANCZOS)
-    ai = Image.open(upscaled(p)).convert('RGB').resize(size, Image.LANCZOS)
-    m = protect(size, text_top(p))[..., None]
-    sharp = classic.convert('RGB').filter(ImageFilter.UnsharpMask(1.2, 120, 2))
-    mix = np.asarray(ai, np.float32) * (1 - m) + np.asarray(sharp, np.float32) * m
+    art = Image.open(upscaled(p)).convert('RGB').resize(size, Image.LANCZOS)
+    text = Image.open(upscaled(p, 'texte')).convert('RGB').resize(size, Image.LANCZOS)
+    m = protect(p, size)[..., None]
+    mix = np.asarray(art, np.float32) * (1 - m) + np.asarray(text, np.float32) * m
     res = Image.fromarray(np.clip(mix + .5, 0, 255).astype(np.uint8)).convert('RGBA')
     res.putalpha(classic.getchannel('A'))
     tmp = target(p).with_suffix('.tmp')
@@ -106,20 +122,23 @@ def main():
     if not todo:
         print('rien à faire')
         return
-    CACHE.mkdir(parents=True, exist_ok=True)
-    run = [p for p in todo if not upscaled(p).exists() or upscaled(p).stat().st_mtime < p.stat().st_mtime]
-    if run:
+    for kind, (model, cache) in MODELS.items():
+        cache.mkdir(parents=True, exist_ok=True)
+        run = [p for p in todo if not upscaled(p, kind).exists() or upscaled(p, kind).stat().st_mtime < p.stat().st_mtime]
+        if not run:
+            continue
         tmp = Path(tempfile.mkdtemp())
         try:
             for p in run:
                 Image.open(p).convert('RGB').save(tmp / f'{p.stem}.png')
-            print(f'Real-ESRGAN sur {len(run)} images…', flush=True)
-            subprocess.run([str(EXE), '-i', str(tmp), '-o', str(CACHE), '-n', MODEL, '-s', '4',
+            print(f'{model} sur {len(run)} images…', flush=True)
+            subprocess.run([str(EXE), '-i', str(tmp), '-o', str(cache), '-n', model, '-s', '4',
                             '-m', str(ESRGAN / 'models'), '-f', 'png'],
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-    with ProcessPoolExecutor(max(1, (os.cpu_count() or 4) - 2)) as ex:
+    # Le détecteur de texte (onnxruntime) prend plusieurs fils par processus : moins de processus.
+    with ProcessPoolExecutor(max(1, (os.cpu_count() or 4) // 3)) as ex:
         for i, _ in enumerate(ex.map(finish, todo, chunksize=4), 1):
             print(f'\r{i}/{len(todo)}', end='', flush=True)
     print()

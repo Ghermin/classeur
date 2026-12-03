@@ -343,12 +343,13 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    R1 pelliculage holo « verre irisé » (玻璃幻彩镭射) : arc-en-ciel très discret, hors du personnage
    R2 grain scintillant fin et argenté (细闪) sur le fond : des points fixes sur la carte, qui s'allument là où tombe
        la lumière ; le trait doré du cadre, les étoiles des coins et le bord de la carte sont irisés
-   R3 fond holo arc-en-ciel à texture géométrique (逆向纹, propre à chaque carte : js/textures.js), personnage mat
-       avec des points brillants sur ses reflets clairs et métallisés, encre blanche (白墨透闪), dorure à chaud du
+   R3 fond à texture géométrique (逆向纹, propre à chaque carte : js/textures.js) aux reflets légers et nacrés,
+       personnage mat avec des points brillants sur ses reflets clairs et métallisés, encre blanche (白墨透闪), dorure à chaud du
        bandeau du nom et de la goutte des PV
-   R4 comme R3 ; le personnage, le nom et les PV ressortent de la carte (légère parallaxe quand on l'incline)
+   R4 comme R3, en trois calques (du plus bas au plus haut) : le fond, qui glisse un peu à l'opposé quand on
+       l'incline ; le personnage, qui glisse un peu avec ; les textes, le nom et les PV, immobiles par-dessus
    Tout suit le dessin de chaque carte : masques calculés par tools/masques.py (--fm fond, --ff dorure,
-   --fs points du personnage, --fp ce qui ressort, --fc cadre des R2). Comme une vraie carte : presque rien à plat,
+   --fs points du personnage, --ft textes des R4, --fc cadre des R2). Comme une vraie carte : presque rien à plat,
    l'effet s'allume quand on l'incline (--hyp = inclinaison, 0 à 1). Les points (grain, paillettes, encre) restent
    fixes sur la carte : seule la lumière, et donc ceux qui brillent, change. */
 .cf.has-photo {
@@ -420,39 +421,27 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
 
-/* R3 et R4 : l'arc-en-ciel passe à travers une texture propre à chaque carte (js/textures.js, classe tx-…) :
-   les traits clairs de la texture accrochent la lumière, les sombres restent éteints. La texture est fixe. */
+/* R3 et R4 : reflets légers et texturés, pas d'arc-en-ciel franc. La texture propre à chaque carte (js/textures.js :
+   --tx, traits clairs sur fond sombre, et --txs, sa taille ; jamais la même sur deux cartes) est fixe ; ses traits
+   clairs prennent un reflet nacré (argent à peine teinté) là où tombe la lumière (--light), les sombres restent éteints. */
 .cf.has-photo:is(.g3, .g4) {
-  --tx: repeating-linear-gradient(var(--ta, 45deg), #fff 0 .3cqi, #1c1c1c .3cqi .85cqi);
+  --tx: repeating-linear-gradient(45deg, #fff 0 .3cqi, #1c1c1c .3cqi .85cqi);
   --txs: auto;
-}
-.cf.has-photo.tx-grille { --tx: repeating-conic-gradient(#fff 0 25%, #1c1c1c 0 50%); --txs: calc(1.5cqi * var(--tz, 1)) calc(1.5cqi * var(--tz, 1)); }
-.cf.has-photo.tx-ondes { --tx: repeating-radial-gradient(circle at var(--tc, 50% 40%), #fff 0 .3cqi, #1c1c1c .3cqi .85cqi); }
-.cf.has-photo.tx-chevrons {
-  --tx: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Crect width='12' height='6' fill='%231c1c1c'/%3E%3Cpath d='M-3 4.5L0 1.5 3 4.5 6 1.5 9 4.5 12 1.5 15 4.5' fill='none' stroke='%23fff' stroke-width='1.1'/%3E%3C/svg%3E");
-  --txs: calc(2.4cqi * var(--tz, 1)) calc(1.2cqi * var(--tz, 1));
-}
-.cf.has-photo.tx-losanges {
-  --tx: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect width='48' height='48' fill='%231c1c1c'/%3E%3Cpath d='M24 1L47 24 24 47 1 24zM24 6L42 24 24 42 6 24zM24 11L37 24 24 37 11 24zM24 16L32 24 24 32 16 24zM24 21L27 24 24 27 21 24z' fill='none' stroke='%23fff' stroke-width='1.3'/%3E%3C/svg%3E");
-  --txs: calc(14cqi * var(--tz, 1)) calc(14cqi * var(--tz, 1));
-}
-.cf.has-photo.tx-paillettes {
-  --tx: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cfilter id='n' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='1' seed='31' stitchTiles='stitch'/%3E%3CfeColorMatrix values='20 0 0 0 -10.4 20 0 0 0 -10.4 20 0 0 0 -10.4 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='60' height='60' filter='url(%23n)'/%3E%3C/svg%3E");
-  --txs: calc(60px * var(--tz, 1)) calc(60px * var(--tz, 1));
+  --pearl: linear-gradient(115deg, #b9c4d4 0%, #ffffff 16%, #ffe4ee 30%, #e0f4ff 44%, #fff6dc 58%, #e9e0ff 72%, #ffffff 86%, #b9c4d4 100%);
 }
 .cf.has-photo:is(.g3, .g4) .holo {
-  opacity: calc(.06 + var(--hyp) * .48); mix-blend-mode: color-dodge;
-  background-image: var(--tx), var(--rainbow);
-  background-size: var(--txs), 240% 240%;
-  background-position: 0 0, var(--bgx) var(--bgy);
+  opacity: calc(.04 + var(--hyp) * .42); mix-blend-mode: color-dodge;
+  background-image: var(--tx), var(--light), var(--pearl);
+  background-size: var(--txs), 100% 100%, 300% 300%;
+  background-position: 0 0, 0 0, var(--bgx) var(--bgy);
   background-blend-mode: multiply;
 }
-.cf.has-photo.g3 .holo { opacity: calc(.05 + var(--hyp) * .42); }
+.cf.has-photo.g3 .holo { opacity: calc(.035 + var(--hyp) * .36); }
 /* Points brillants du personnage : paillettes fixes, sur les reflets clairs et métallisés du dessin (--fs),
-   qui prennent l'arc-en-ciel là où tombe la lumière. */
+   qui prennent un reflet nacré là où tombe la lumière. */
 .cf.has-photo:is(.g3, .g4) .spot {
-  opacity: calc(.15 + var(--hyp) * .85); mix-blend-mode: color-dodge;
-  background-image: var(--spark), var(--light), var(--rainbow);
+  opacity: calc(.1 + var(--hyp) * .6); mix-blend-mode: color-dodge;
+  background-image: var(--spark), var(--light), var(--pearl);
   background-size: 97px 97px, 100% 100%, 220% 220%;
   background-position: 0 0, 0 0, var(--bgx) var(--bgy);
   background-blend-mode: multiply;
@@ -471,31 +460,33 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo.g4 .foil { opacity: calc(.7 + var(--hyp) * .3); }
 /* Encre blanche : points blancs fixes qui scintillent sur le fond (pas sur le texte du bas) */
 .cf.has-photo.g3 .ink, .cf.has-photo.g4 .ink {
-  opacity: calc(var(--hyp) * .55); mix-blend-mode: screen;
+  opacity: calc(var(--hyp) * .3); mix-blend-mode: screen;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='1' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 20 -16.5'/%3E%3C/filter%3E%3Crect width='110' height='110' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 110px 110px;
 }
-/* R4 : le personnage (au-dessus du texte), le bandeau du nom et la goutte des PV ressortent de la carte : une
-   copie détourée (--fp) glisse d'un rien vers le côté qui se rapproche quand on incline (parallaxe très légère,
-   max ~0,8 %), sans ombre ni trait de contour. Le personnage continue sous le texte en s'effaçant. La dorure suit.
-   Dessous, immobile, le fond reconstitué (.b.webp) : en glissant, la copie découvre du décor, pas l'original.
-   Dessus, immobile aussi, le texte (--ft, les caractères et leur liseré) : le personnage passe dessous. */
+/* R4 : trois calques, du plus bas au plus haut (tools/calques.py). Le fond (.b.webp) : le décor, reconstitué derrière
+   le personnage ; le personnage (.p.webp, sans le texte, rebouché dessous), sans ombre ni trait de contour ; le
+   texte, immobile : tout le texte de la carte (--ft : effets, icônes, étiquettes du coin, numéro,
+   marques, nom et PV), pris sur l'image : le personnage passe dessous. */
 .cf-plate { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .cf-pop {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none;
   user-select: none; -webkit-user-drag: none;
-  -webkit-mask: var(--fp, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
-  mask: var(--fp, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-.cf-txt {
+.cf-text {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none;
   user-select: none; -webkit-user-drag: none;
   -webkit-mask: var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-.cf.has-photo.g4 :is(.cf-pop, .foil) {
-  translate: calc((var(--bgx) - 50%) * .04) calc((var(--bgy) - 50%) * .04);
+/* En inclinant : le personnage (et ses points brillants) glisse vers le côté qui se rapproche, le fond un peu vers
+   l'autre ; le texte, le nom et les PV restent fixes, à la surface de la carte. */
+.cf.has-photo.g4 :is(.cf-pop, .spot) {
+  translate: calc((var(--bgx) - 50%) * .05) calc((var(--bgy) - 50%) * .05);
 }
-:is(.tile:not(.owned), .missing) :is(.cf-pop, .cf-plate, .cf-txt) { display: none; }
+.cf.has-photo.g4 .cf-plate {
+  translate: calc((var(--bgx) - 50%) * -.025) calc((var(--bgy) - 50%) * -.025);
+}
+:is(.tile:not(.owned), .missing) :is(.cf-pop, .cf-plate, .cf-text) { display: none; }
 
 /* Fiche : grande carte ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
 .cf.big { border-radius: 4.5% / 3.2%; touch-action: none; cursor: grab; }
@@ -561,6 +552,35 @@ dialog.sheet.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 .detail { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }
 /* La carte inclinée déborde un peu de son cadre : ce débord reste visible (marge) mais ne fait plus défiler la fiche */
 .detail-card { perspective: 900px; padding: 8px; overflow: clip; overflow-clip-margin: 24px; }
+.d-rv { margin-top: 18px; }
+
+/* Changement de carte (rareté) : les deux cartes se superposent le temps du fondu ou du glissement. --dir : 1, la
+   nouvelle arrive par la droite (rareté suivante) ; -1 par la gauche ; 0, simple fondu. */
+.detail-card, .zoom-card { display: grid; }
+:is(.detail-card, .zoom-card) > * { grid-area: 1 / 1; }
+:is(.detail-card, .zoom-card) > .cf { transition-property: --rx, --ry, --mx, --my, --bgx, --bgy, --hyp, box-shadow, filter, opacity, translate, scale; }
+:is(.detail-card, .zoom-card) > .cf:is(.enter, .leave) { opacity: 0; scale: .96; pointer-events: none; }
+:is(.detail-card, .zoom-card) > .cf.enter { translate: calc(var(--dir, 0) * 28%) 0; transition-duration: 0s; }
+:is(.detail-card, .zoom-card) > .cf.leave { translate: calc(var(--dir, 0) * 28%) 0; z-index: -1; transition-duration: .4s; transition-timing-function: ease-in; }
+:is(.detail-card, .zoom-card) > .cf:not(.enter, .leave) { transition-duration: .7s, .7s, .7s, .7s, .7s, .7s, .7s, .3s, .3s, .42s, .42s, .42s; transition-timing-function: cubic-bezier(.2, .8, .3, 1); }
+:is(.detail-card, .zoom-card) > .cf.active:not(.enter, .leave) { transition-duration: .12s, .12s, .12s, .12s, .12s, .12s, .12s, .3s, .3s, .42s, .42s, .42s; }
+/* Image encore en route : une carte vide aux couleurs du projet, parcourue d'un reflet */
+:is(.detail-card, .zoom-card)::before {
+  content: ""; grid-area: 1 / 1; align-self: start; aspect-ratio: 63 / 88; border-radius: 4.5% / 3.2%;
+  background:
+    linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--pg-accent-2) 40%, transparent) 48%, color-mix(in srgb, var(--pg-accent) 45%, transparent) 54%, transparent 66%) 0 0 / 260% 100%,
+    linear-gradient(160deg, color-mix(in srgb, var(--pg-accent) 22%, var(--pg-surface-2)), var(--pg-surface-2) 60%, color-mix(in srgb, var(--pg-accent-2) 18%, var(--pg-surface-2)));
+  box-shadow: inset 0 0 0 1px var(--pg-line);
+  opacity: 0; transition: opacity .25s; pointer-events: none;
+}
+.zoom-card::before { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+:is(.detail-card, .zoom-card).loading::before { opacity: 1; animation: wait 1.3s linear infinite; }
+:is(.detail-card, .zoom-card) > .cf.leave ~ .cf.enter { z-index: 1; }
+@keyframes wait { from { background-position: 100% 0, 0 0; } to { background-position: -60% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  :is(.detail-card, .zoom-card) > .cf { transition-duration: 0s !important; }
+  :is(.detail-card, .zoom-card).loading::before { animation: none; }
+}
 .detail-card .cf { cursor: zoom-in; }
 #dlg-card { width: min(1240px, 100% - 48px); }
 @media (min-width: 1000px) {
@@ -570,7 +590,6 @@ dialog.sheet.closing::backdrop { animation: fade-out .18s ease-in forwards; }
   #dlg-card h2 { font-size: 30px; }
 }
 .kicker { font: 500 12.5px var(--pg-mono); color: var(--pg-accent); margin: 4px 0 6px !important; }
-.hint { font-size: 13.5px; color: var(--pg-muted); margin-top: 10px !important; }
 @media (max-width: 640px) {
   .detail { grid-template-columns: 1fr; gap: 10px; }
   /* Raretés collées en bas de la fiche : on change de rareté sans redescendre */
@@ -580,7 +599,6 @@ dialog.sheet.closing::backdrop { animation: fade-out .18s ease-in forwards; }
   }
   #dlg-card { padding-bottom: 0; } /* la marge du bas passe dans le bloc collé : rien ne défile sous lui */
   #dlg-card .sheet-in { padding-bottom: 0; }
-  .d-rv h3 { margin: 0 0 6px; }
   .d-rv .rvs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .d-rv .rv { gap: 5px; }
   .d-rv .rv-pick { width: min(100%, 54px); }
@@ -600,8 +618,16 @@ dialog.zoom.closing { animation: zoom-out .18s ease-in forwards; }
 dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 @keyframes zoom-in { from { opacity: 0; transform: scale(.9); } }
 @keyframes zoom-out { to { opacity: 0; transform: scale(.94); } }
-.zoom-card { width: min(94vw, calc(94dvh * 63 / 88)); perspective: 1400px; overflow: clip; overflow-clip-margin: 40px; }
+.zoom-card { width: min(94vw, calc((94dvh - 60px) * 63 / 88)); perspective: 1400px; overflow: clip; overflow-clip-margin: 40px; }
 .zoom-card .cf { cursor: zoom-out; }
+/* Raretés sous la carte en grand : un appui, ou un glissé sur la carte, passe de l'une à l'autre */
+.z-dots { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; gap: 6px; }
+.z-dots button {
+  min-width: 44px; min-height: 34px; padding: 0 10px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .22);
+  background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .75); font: 600 13px var(--pg-mono);
+  transition: background .2s, color .2s, border-color .2s;
+}
+.z-dots button[aria-pressed="true"] { background: var(--pg-grad); border-color: transparent; color: #fff; }
 dialog.zoom .x { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; background: rgba(255, 255, 255, .14); color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   dialog.zoom[open], dialog.zoom.closing, dialog.zoom[open]::backdrop, dialog.zoom.closing::backdrop { animation-duration: 1ms; }

@@ -361,7 +361,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   /* La lumière : forte au point visé, s'éteint en s'éloignant (les points ne brillent que là). */
   --light: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, #9a9a9a 22%, #3a3a3a 55%, #161616 100%);
 }
-.cf.has-photo :is(.holo, .spot, .ink, .rim, .foil) {
+.cf.has-photo :is(.holo, .prism, .iris, .spot, .ink, .rim, .foil) {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
   transition: none; filter: none;
 }
@@ -369,10 +369,10 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   opacity: calc(var(--hyp) * .55); transition: none;
   background: radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .6) 4%, rgba(255, 255, 255, .14) 28%, rgba(0, 0, 0, .16) 95%);
 }
-.foil, .ink, .spot, .rim { opacity: 0; }
-.tile:not(.owned) :is(.foil, .ink, .spot, .rim) { display: none; }
+.foil, .ink, .spot, .rim, .prism, .iris { opacity: 0; }
+.tile:not(.owned) :is(.foil, .ink, .spot, .rim, .prism, .iris) { display: none; }
 /* Masque du fond : partout sauf le personnage (sans masque : toute la carte) */
-.cf.has-photo .holo, .cf.has-photo:is(.g3, .g4) .ink {
+.cf.has-photo :is(.holo, .prism, .iris), .cf.has-photo:is(.g3, .g4) .ink {
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
 }
@@ -439,6 +439,32 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background-blend-mode: multiply;
 }
 .cf.has-photo.g3 .holo { opacity: calc(.035 + var(--hyp) * .36); }
+/* R3 et R4 : en plus de la texture, un holo du fond (photos de vraies cartes : le fond devient une feuille métallisée
+   vive dans les couleurs de la carte, le vert-or de Collei, le violet de Lisa, avec de larges reflets qui passent et
+   des paillettes arc-en-ciel fines). Des gris à peine teintés en overlay renforcent la couleur qui est dessous, plus vive
+   et plus contrastée sans la blanchir (le fond turquoise d'Ayaka miroite en turquoise et bleu) ; les paillettes (::before) sont irisées. Le fond
+   seulement (--fm) ; le personnage reste mat. */
+.cf.has-photo:is(.g3, .g4) .prism {
+  opacity: calc(.1 + var(--hyp) * .85); mix-blend-mode: overlay;
+  background-image:
+    repeating-linear-gradient(62deg, rgba(255, 255, 255, .2) 0 1px, transparent 1px 7%),
+    repeating-linear-gradient(-58deg, rgba(255, 255, 255, .16) 0 1px, transparent 1px 9%),
+    repeating-linear-gradient(112deg, #6a6a6a 0%, #5a5e62 3%, #c8d2d8 6.5%, #ece6f2 8.5%, #d8d0b8 10.5%, #6e6a64 14%, #565656 17%, #5a5a5a 20%, #6a6470 22.5%, #e0d8c4 25.5%, #d0e2ea 27.5%, #747a82 30.5%, #6a6a6a 33%);
+  background-size: 140% 140%, 160% 160%, 250% 250%;
+  background-position: var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy), calc(var(--bgx) * 1.8) calc(var(--bgy) * .6);
+}
+/* … et l'irisé (.iris) : bandes arc-en-ciel et paillettes en color-dodge, qui allument surtout les fonds sombres
+   (le ciel bleu nuit de Diluc devient bleu, violet, cyan), toujours dans leurs couleurs. */
+.cf.has-photo:is(.g3, .g4) .iris {
+  opacity: calc(.04 + var(--hyp) * .65); mix-blend-mode: color-dodge;
+  background-image: var(--spark),
+    repeating-linear-gradient(108deg, hsl(0 70% 32%) 0%, hsl(45 70% 30%) 4%, hsl(120 60% 28%) 8%, hsl(190 70% 34%) 12%, hsl(250 65% 40%) 16%, hsl(310 60% 34%) 20%, hsl(360 70% 32%) 24%);
+  background-size: 97px 97px, 260% 260%;
+  background-position: 0 0, calc(100% - var(--bgx) * 1.4) var(--bgy);
+  background-blend-mode: screen;
+}
+.cf.has-photo.g3 .iris { opacity: calc(.03 + var(--hyp) * .55); }
+.cf.has-photo.g3 .prism { opacity: calc(.08 + var(--hyp) * .7); }
 /* Points brillants du personnage : paillettes fixes, sur les reflets clairs et métallisés du dessin (--fs),
    qui prennent un reflet nacré là où tombe la lumière. */
 .cf.has-photo:is(.g3, .g4) .spot {
@@ -459,7 +485,23 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-.cf.has-photo.g4 .foil { opacity: calc(.7 + var(--hyp) * .3); }
+.cf.has-photo.g4 .foil {
+  opacity: calc(.8 + var(--hyp) * .2);
+  background:
+    linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .95) 47%, rgba(255, 255, 255, .95) 49%, transparent 58%) var(--bgx) var(--bgy) / 300% 300%,
+    repeating-linear-gradient(115deg, hsl(45 90% 62% / .5) 0%, hsl(160 60% 62% / .45) 4%, hsl(220 70% 70% / .45) 8%, hsl(320 60% 68% / .45) 12%, hsl(45 90% 62% / .5) 16%) calc(var(--bgx) * 1.4) var(--bgy) / 300% 300%,
+    linear-gradient(115deg, #6b4a10 0%, #c8962e 22%, #fff0c2 40%, #f4d27a 48%, #a8781e 60%, #f2d690 76%, #6b4a10 100%) var(--bgx) var(--bgy) / 300% 300%;
+}
+/* R4 : le cadre doré du nom et la goutte des PV sont gravés, enfoncés dans la carte : ombre sur leur bord intérieur en
+   haut à gauche, lumière en bas à droite (le masque --ff moins lui-même décalé). */
+.cf.has-photo.g4 .foil::before, .cf.has-photo.g4 .foil::after {
+  content: ""; position: absolute; inset: 0;
+  -webkit-mask: var(--ff, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat, var(--ff, linear-gradient(transparent, transparent)) var(--bv) var(--bv) / 100% 100% no-repeat;
+  -webkit-mask-composite: source-out;
+  mask: var(--ff, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat subtract, var(--ff, linear-gradient(transparent, transparent)) var(--bv) var(--bv) / 100% 100% no-repeat;
+}
+.cf.has-photo.g4 .foil::before { --bv: .45cqi; background: rgba(30, 16, 0, .9); }
+.cf.has-photo.g4 .foil::after { --bv: -.45cqi; background: rgba(255, 250, 232, .95); }
 /* Encre blanche : points blancs fixes qui scintillent sur le fond (pas sur le texte du bas) */
 .cf.has-photo.g3 .ink, .cf.has-photo.g4 .ink {
   opacity: calc(var(--hyp) * .3); mix-blend-mode: screen;
@@ -481,13 +523,42 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 }
 /* En inclinant : le personnage (et ses points brillants) glisse vers le côté qui se rapproche, le fond un peu vers
    l'autre ; le texte, le nom et les PV restent fixes, à la surface de la carte. */
-.cf.has-photo.g4 :is(.cf-pop, .spot) {
-  translate: calc((var(--bgx) - 50%) * .05) calc((var(--bgy) - 50%) * .05);
+.cf.has-photo.g4 :is(.cf-pop, .cf-edge, .spot) {
+  translate: calc((var(--bgx) - 50%) * .022) calc((var(--bgy) - 50%) * .022);
 }
 .cf.has-photo.g4 .cf-plate {
-  translate: calc((var(--bgx) - 50%) * -.025) calc((var(--bgy) - 50%) * -.025);
+  translate: calc((var(--bgx) - 50%) * -.01) calc((var(--bgy) - 50%) * -.01);
 }
-.tile:not(.owned) :is(.cf-pop, .cf-plate, .cf-text) { display: none; }
+/* Contour du personnage, en argent froid et or (冷烫镭射银) : le bord du personnage lui-même (son calque --fp moins
+   lui-même rétréci : intersection de ses copies décalées dans huit directions), un trait fin qui le délimite. Par-
+   dessus les effets du fond (texture, holo, paillettes) : rien ne passe dessus, seulement son reflet d'argent et d'or,
+   qui court quand on incline la carte. Ni sur les textes (--ft), ni contre le bord de la carte (là où le personnage
+   touche le bord, les copies décalées laissent un vide). */
+.cf-edge {
+  --m: .6cqi;
+  position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  filter: drop-shadow(0 0 .12cqi rgba(0, 0, 0, .45));
+  -webkit-mask: linear-gradient(#000 0 0) center / calc(100% - 2 * var(--m)) calc(100% - 2 * var(--m)) no-repeat, var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  -webkit-mask-composite: source-out;
+  mask: linear-gradient(#000 0 0) center / calc(100% - 2 * var(--m)) calc(100% - 2 * var(--m)) no-repeat subtract, var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+}
+.cf-edge > i {
+  --d: .24cqi; --e: .17cqi;
+  position: absolute; inset: 0;
+  opacity: calc(.75 + var(--hyp) * .25);
+  background:
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .35) 18%, transparent 42%),
+    linear-gradient(115deg, #6e5216 0%, #d9b45a 9%, #fff4cf 15%, #c3c9d3 22%, #f6f8fc 28%, #858b96 36%, #e2bc62 46%, #fffbe8 52%, #a3a9b4 60%, #eef1f6 68%, #b48828 78%, #fff0c0 86%, #6e5216 100%) var(--bgx) var(--bgy) / 300% 300%;
+  -webkit-mask-image: var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp);
+  mask-image: var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp);
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: 0 0, var(--d) 0, calc(0px - var(--d)) 0, 0 var(--d), 0 calc(0px - var(--d)), var(--e) var(--e), calc(0px - var(--e)) var(--e), var(--e) calc(0px - var(--e)), calc(0px - var(--e)) calc(0px - var(--e));
+  mask-position: 0 0, var(--d) 0, calc(0px - var(--d)) 0, 0 var(--d), 0 calc(0px - var(--d)), var(--e) var(--e), calc(0px - var(--e)) var(--e), var(--e) calc(0px - var(--e)), calc(0px - var(--e)) calc(0px - var(--e));
+  -webkit-mask-composite: source-out, source-in, source-in, source-in, source-in, source-in, source-in, source-in, source-over;
+  mask-composite: subtract, intersect, intersect, intersect, intersect, intersect, intersect, intersect, add;
+}
+.tile:not(.owned) :is(.cf-pop, .cf-plate, .cf-text, .cf-edge) { display: none; }
 
 /* Fiche : grande carte ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
 .cf.big { border-radius: 4.5% / 3.2%; touch-action: pan-y; }

@@ -110,9 +110,10 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // dessus : .b.webp le décor reconstitué derrière le personnage (sans texte) ; .p.webp le personnage, avec son arme et
 // ses vêtements (sans texte), qui glisse quand on incline ; --ft (.t.webp) où reposer l'image elle-même, immobile, par-
 // dessus : tous les textes et icônes de la carte (nom, PV, coin en haut à droite, effets, ligne du bas, sceau).
+// --fp, le calque du personnage lui-même (son contour gravé, argent et or, en est tiré : .cf-edge).
 // R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 't'] };
+const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 't', 'p'] };
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js, jamais la même sur deux cartes), en variables.
 function shineAttrs(id, g) {
@@ -148,8 +149,9 @@ function faceHtml(card, g, { big = false } = {}) {
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>
       ${g === '4' && IMAGES.has(`${card.id}#4`) ? `<img class="cf-plate" src="${maskUrl(card.id, g, 'b')}" alt="" draggable="false" decoding="async"${lazy}>
       <img class="cf-pop" src="${maskUrl(card.id, g, 'p')}" alt="" draggable="false" decoding="async"${lazy}>
+      <i class="cf-edge"><i></i></i>
       <img class="cf-text" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>` : ''}
-      <i class="holo"></i><i class="spot"></i><i class="ink"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>
+      <i class="holo"></i><i class="prism"></i><i class="iris"></i><i class="spot"></i><i class="ink"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>
     </div>`;
   }
   return `

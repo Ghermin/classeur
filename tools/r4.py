@@ -500,40 +500,110 @@ def decompose(p, tpl, debug=None):
     # L'illustration sans les textes (marge : aucun liseré ne doit rester), puis le personnage.
     hide = dil(t, 4 * s)
     clean = inpaint(art, hide)
+    per = person(p, clean, occ)
+
+    # Calque du dessus : les textes, et le sceau (blanc translucide).
+    ta = talpha + (1 - talpha) * seal if seal is not None else talpha
+    out = finish(a4, art, clean, per, hide, ta)
+    out.update(per=per, txt=talpha, forms=((drop | banner) & ~occ).astype(np.float32), clean=clean)
+    if debug is not None:
+        debug.update(hide=hide, seal=seal)
+    return out
+
+
+def person(p, clean, occ=None, auto=None):
+    """Le personnage (0 à 1) sur l'illustration sans texte : les détoureurs, les indices SAM (auto, s'ils sont déjà
+    calculés), puis le tracé à la main s'il y en a un (tools/r4-mains/, fait avec tools/detourage.py) ; trous
+    intérieurs bouchés."""
+    H, W = clean.shape[:2]
+    per = auto_person(p, clean) if auto is None else auto
+    main = hand(p, (W, H))
+    if main is not None:
+        per = refine(per, main, toon(p, clean))
+    if occ is not None:
+        per = np.maximum(per, occ.astype(np.float32))
+    solid = fill_holes(per > .5, .002 * W * H)
+    return np.where(solid & (per <= .5), 1, per).astype(np.float32)
+
+
+def auto_person(p, clean):
+    """Le personnage d'après les détoureurs seuls, et les indices SAM de tools/r4-retouches.json."""
     per = subject(clean)
     hints = retouches().get(card_id(p))
-    if hints:
-        per = sam_hints(clean, per, hints)
-    per = np.maximum(per, occ.astype(np.float32))
-    solid = fill_holes(per > .5, .002 * W * H)
-    per = np.where(solid & (per <= .5), 1, per)
+    return sam_hints(clean, per, hints) if hints else per
 
+
+def finish(a4, art, clean, per, hide, ta):
+    """Les trois calques à partir du personnage (per, 0 à 1) et de l'opacité du calque texte (ta)."""
+    W = a4.shape[1]
     # Le fond : sans le personnage (grossi : son bord flou part avec lui) ni les textes, rebouché en une fois.
     behind = dil(per > .08, .014 * W) | hide
     bg = inpaint(art, behind)
-
     pa = np.clip((per - .35) / .3, 0, 1)
     pa = pa * pa * (3 - 2 * pa)
     # Couleurs des bords flous (personnage, textes) : au repos, les trois calques l'un sur l'autre redonnent l'image.
     a = pa[..., None]
     pc = np.where(a > .15, np.clip((clean - (1 - a) * bg) / np.maximum(a, .15), 0, 1), clean)
     under = pc * a + bg * (1 - a)
-    # Calque du dessus : les textes, et le sceau (blanc translucide) ; leur couleur, celle qui redonne l'image.
-    ta = talpha + (1 - talpha) * seal if seal is not None else talpha
     t_ = ta[..., None]
     trgb = np.where(t_ > .03, np.clip((a4 - (1 - t_) * under) / np.maximum(t_, .03), 0, 1), a4)
-    out = {
-        't': np.dstack([trgb, ta]),
-        'p': np.dstack([pc, pa]),
-        'b': bg,
-        'per': per,
-        'txt': talpha,
-        'forms': ((drop | banner) & ~occ).astype(np.float32),
-        'clean': clean,
-    }
-    if debug is not None:
-        debug.update(hide=hide, behind=behind, seal=seal)
-    return out
+    return {'t': np.dstack([trgb, ta]), 'p': np.dstack([pc, pa]), 'b': bg}
+
+
+# ------------------------------------------------------------------ détourage à la main (tools/detourage.py)
+
+MAINS = ROOT / 'tools' / 'r4-mains'  # un tracé grossier par carte : <numéro>.png, blanc = personnage
+TOONOUT = ROOT / 'tools' / '.cache' / 'modele' / 'birefnet-toonout.onnx'
+TOON_CACHE = ROOT / 'tools' / '.cache' / 'toonout'
+
+
+def hand(p, size):
+    f = MAINS / f'{card_id(p)}.png'
+    if not f.exists():
+        return None
+    return f32(Image.open(f).convert('L').resize(size, Image.BILINEAR))
+
+
+def toon(p, clean):
+    """ToonOut (BiRefNet affiné sur des personnages d'anime ; export ONNX de sprited/birefnet-toonout-onnx, sortie déjà
+    en sigmoïde) : prend bien les armes, les jambes, les nattes, mais aussi beaucoup de décor (flammes, bulles, éclairs).
+    Ne sert que dans la bande d'incertitude d'un tracé à la main. Gardé dans tools/.cache/toonout/."""
+    H, W = clean.shape[:2]
+    f = TOON_CACHE / f'{card_id(p)}(4).png'
+    if f.exists():
+        return f32(Image.open(f).convert('L').resize((W, H), Image.BILINEAR))
+    if not TOONOUT.exists():
+        return None
+    sess = session(TOONOUT, gpu=False)
+    x = f32(rgb8(clean).resize((1024, 1024), Image.BICUBIC))
+    x = (x - np.array([.485, .456, .406], np.float32)) / np.array([.229, .224, .225], np.float32)
+    run = lambda x: sess.run(None, {'image': np.ascontiguousarray(x.transpose(2, 0, 1)[None])})[0][0, 0]
+    y = (run(x) + run(x[:, ::-1])[:, ::-1]) / 2
+    TOON_CACHE.mkdir(parents=True, exist_ok=True)
+    L8(y).resize((W, H), Image.BILINEAR).save(f)
+    return f32(Image.open(f))
+
+
+BAND = .02  # demi-largeur de la bande d'incertitude autour du tracé, en fraction de la largeur de la carte
+
+
+def refine(per, main, toon=None, band=BAND):
+    """Le tracé à la main est grossier : bien à l'intérieur, c'est le personnage ; bien à l'extérieur, le décor ; dans
+    la bande entre les deux, les détoureurs décident. ToonOut, qui prend aussi le décor (flammes…), seulement près de
+    ce que le tracé ajoute au personnage des détoureurs (arme, jambes, flammes voulues), et sans dépasser le tracé : il
+    le resserre (une lance plus fine que le trait) mais n'y ajoute rien (il prend, sûr de lui, le halo des flammes)."""
+    W = per.shape[1]
+    m = main > .5
+    inside = ero(m, band * W)
+    outside = ~dil(m, band * W)
+    within = f32(L8(m).filter(ImageFilter.GaussianBlur(.002 * W)))  # le bord du tracé, adouci
+    # Ce que le tracé enlève au personnage des détoureurs (gommé à la main) ne revient pas par la bande.
+    removed = dil(drop_small(~m & (per > .5), (band * W) ** 2), band * W)
+    guess = np.where(removed, np.minimum(per, within), per)
+    if toon is not None:
+        added = dil(drop_small(m & (per < .5), (band * W) ** 2), band * W)
+        guess = np.where(added, np.maximum(guess, np.minimum(toon, within)), guess)
+    return np.where(inside, 1, np.where(outside, 0, guess)).astype(np.float32)
 
 
 def composite(lay, dx=0., dy=0.):

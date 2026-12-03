@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Détourage R4</title>
+<style>
+  :root { color-scheme: dark; --bg: #16131c; --panel: #221d2b; --line: #3a3247; --text: #ece6f5; --dim: #a59bb5; --acc: #b98cff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  select, button, input[type=range] { font: inherit; color: inherit; }
+  select, button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--acc); }
+  button.on { background: var(--acc); color: #16131c; border-color: var(--acc); }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { color: var(--dim); margin-left: auto; }
+  #status.err { color: #ff8a8a; }
+  main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 16px; }
+  .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .col h2 { font-size: 14px; margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .col h2 label { font-weight: 400; color: var(--dim); display: flex; gap: 4px; align-items: center; cursor: pointer; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; align-content: flex-start; color: var(--dim); min-height: 66px; }
+  .box { position: relative; aspect-ratio: 860 / 1198; width: 100%; max-height: calc(100vh - 170px); margin: 0 auto; }
+  .box canvas, .box img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 10px; }
+  #draw { cursor: none; touch-action: none; }
+  #cursor { position: absolute; pointer-events: none; border: 1px solid #fff; outline: 1px solid #000; border-radius: 50%; display: none; }
+  .stage { perspective: 1200px; overflow: visible; }
+  .card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .35s ease-out; border-radius: 10px; overflow: hidden; }
+  .card.live { transition: none; }
+  .card > * { transition: translate .35s ease-out; }
+  .card.live > * { transition: none; }
+  .hint { color: var(--dim); font-size: 12px; margin: 0; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Détourage R4</h1>
+  <button id="prev" title="Carte précédente (Page précédente)">◀</button>
+  <select id="pick"></select>
+  <button id="next" title="Carte suivante (Page suivante)">▶</button>
+  <span id="status">…</span>
+</header>
+<main>
+  <section class="col">
+    <h2>Masque actuel <label><input type="checkbox" id="useCur" checked> sur la carte</label></h2>
+    <div class="tools">&nbsp;</div>
+    <div class="box"><canvas id="cur" width="860" height="1198"></canvas></div>
+  </section>
+  <section class="col">
+    <h2>Carte R4
+      <label><input type="checkbox" id="persoOnly"> personnage seul</label>
+      <label><input type="checkbox" id="bgOnly"> fond seul</label>
+    </h2>
+    <div class="tools">Décalage
+      <select id="gain"><option value="1">×1 (comme la page)</option><option value="3">×3</option><option value="6">×6</option></select>
+      <span id="mixInfo"></span>
+    </div>
+    <div class="box stage" id="stage">
+      <div class="card" id="card">
+        <img id="lb" alt="">
+        <canvas id="lp" width="860" height="1198"></canvas>
+        <img id="lt" alt="">
+      </div>
+    </div>
+  </section>
+  <section class="col">
+    <h2>Mon tracé <label><input type="checkbox" id="useMine"> sur la carte</label>
+      <label><input type="checkbox" id="showRef" disabled> affiné</label></h2>
+    <div class="tools">
+      <button id="brush" class="on" title="Pinceau (B)">Pinceau</button>
+      <button id="eraser" title="Gomme (E, ou clic droit)">Gomme</button>
+      <input type="range" id="size" min="4" max="160" value="40" title="Taille ([ et ])">
+      <button id="undo" title="Annuler (Ctrl+Z)">↶</button>
+      <button id="calc" title="Affiner le tracé par les modèles et refaire le fond (Entrée)">Calculer</button>
+      <button id="reset" title="Supprimer mon tracé et repartir du masque actuel">Repartir de l'actuel</button>
+    </div>
+    <div class="box"><canvas id="draw" width="860" height="1198"></canvas><div id="cursor"></div></div>
+  </section>
+</main>
+<script>
+const W = 860, H = 1198;
+const $ = (id) => document.getElementById(id);
+const ui = { pick: $('pick'), status: $('status'), useCur: $('useCur'), useMine: $('useMine'), showRef: $('showRef'),
+  persoOnly: $('persoOnly'), bgOnly: $('bgOnly'), size: $('size'), gain: $('gain'), card: $('card'), stage: $('stage'),
+  lb: $('lb'), lp: $('lp'), lt: $('lt'), cur: $('cur'), draw: $('draw'), cursor: $('cursor'), calc: $('calc'), mixInfo: $('mixInfo') };
+const canvas = (w = W, h = H) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+
+let cards = [], id = null, mode = 'brush', state = null;
+// state : images de la carte (illu : illustration sans texte ; p, b, t : calques actuels ; essai : calques calculés),
+// mask : mon tracé (canvas, blanc opaque = personnage), ref : le tracé affiné (canvas), fresh : l'essai correspond au tracé
+const mask = canvas(), undoStack = [];
+
+function status(t, err = false) { ui.status.textContent = t; ui.status.classList.toggle('err', err); }
+const load = (src) => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error(src)); i.src = src; });
+const tryLoad = (src) => load(src).catch(() => null);
+const stem = () => encodeURIComponent(`${id}(4)`);
+const bust = () => `?t=${Date.now()}`;
+
+// Masque (canvas opaque là où il y a le personnage) depuis une image en niveaux de gris, ou l'opacité d'un calque.
+function maskFrom(img, { alpha = false, into = canvas() } = {}) {
+  const c = canvas(), x = c.getContext('2d');
+  x.drawImage(img, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H), a = d.data;
+  for (let k = 0; k < a.length; k += 4) {
+    const v = alpha ? a[k + 3] : a[k];
+    const on = v > 127 ? 255 : 0;
+    a[k] = a[k + 1] = a[k + 2] = 255; a[k + 3] = on;
+  }
+  const y = into.getContext('2d');
+  y.clearRect(0, 0, W, H);
+  y.putImageData(d, 0, 0);
+  return into;
+}
+function softFrom(img) { // le tracé affiné : opacité = probabilité
+  const c = canvas(), x = c.getContext('2d');
+  x.drawImage(img, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H), a = d.data;
+  for (let k = 0; k < a.length; k += 4) { a[k + 3] = a[k]; a[k] = a[k + 1] = a[k + 2] = 255; }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+// Illustration, voilée hors du masque.
+function preview(target, m) {
+  const x = target.getContext('2d');
+  x.clearRect(0, 0, W, H);
+  x.drawImage(state.illu, 0, 0, W, H);
+  const o = canvas(), y = o.getContext('2d');
+  y.fillStyle = 'rgba(40, 14, 60, .72)';
+  y.fillRect(0, 0, W, H);
+  y.globalCompositeOperation = 'destination-out';
+  y.drawImage(m, 0, 0);
+  x.drawImage(o, 0, 0);
+}
+
+function drawRight() {
+  const showRef = ui.showRef.checked && state.ref && state.fresh;
+  preview(ui.draw, showRef ? state.ref : mask);
+}
+
+// La carte du milieu : fond, personnage (masques cochés), textes.
+function compose() {
+  if (!state) return;
+  const mine = ui.useMine.checked, cur = ui.useCur.checked;
+  const essai = mine && state.fresh && state.essai;
+  ui.lb.src = (essai ? state.essai.b : state.b).src;
+  ui.lt.src = (essai ? state.essai.t : state.t).src;
+  const x = ui.lp.getContext('2d');
+  x.clearRect(0, 0, W, H);
+  if (cur) x.drawImage(state.p, 0, 0, W, H);
+  if (mine) {
+    if (essai) x.drawImage(state.essai.p, 0, 0, W, H);
+    else { // en direct : l'illustration à travers mon tracé (le fond, lui, n'est refait qu'en calculant)
+      const c = canvas(), y = c.getContext('2d');
+      y.drawImage(state.illu, 0, 0, W, H);
+      y.globalCompositeOperation = 'destination-in';
+      y.drawImage(mask, 0, 0);
+      x.drawImage(c, 0, 0);
+    }
+  }
+  ui.lb.style.visibility = ui.persoOnly.checked ? 'hidden' : '';
+  ui.lp.style.visibility = ui.bgOnly.checked ? 'hidden' : '';
+  ui.lt.style.visibility = ui.persoOnly.checked || ui.bgOnly.checked ? 'hidden' : '';
+  ui.mixInfo.textContent = mine ? (essai ? 'tracé calculé' : 'tracé en direct (fond pas encore refait)') : '';
+}
+let raf = 0;
+const refresh = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawRight(); compose(); }); };
+
+// ------------------------------------------------------------------ cartes
+
+async function openCard(newId) {
+  id = newId;
+  ui.pick.value = id;
+  history.replaceState(null, '', `#${id}`);
+  status('chargement…');
+  const s = stem(), b = bust();
+  const [illu, p, bg, t] = await Promise.all(['illustration.webp', 'couche-p.png', 'couche-b.png', 'couche-t.png']
+    .map((k) => load(`/calques/${s}.${k}${b}`)));
+  state = { illu, p, b: bg, t, essai: null, ref: null, fresh: false };
+  const mine = await tryLoad(`/mains/${encodeURIComponent(id)}.png${b}`);
+  if (mine) maskFrom(mine, { into: mask }); else maskFrom(p, { alpha: true, into: mask });
+  undoStack.length = 0;
+  if (mine) await loadEssai(true);
+  ui.useMine.checked = !!mine;
+  ui.useCur.checked = !mine;
+  ui.showRef.disabled = !state.ref;
+  preview(ui.cur, maskFrom(p, { alpha: true }));
+  refresh();
+  status(mine ? 'tracé enregistré' : 'pas encore de tracé');
+}
+
+async function loadEssai(onlyIfThere = false) {
+  const s = stem(), b = bust();
+  const [r, p, bg, t] = await Promise.all(['r', 'p', 'b', 't'].map((k) => tryLoad(`/essai/${s}.${k}.png${b}`)));
+  if (!r || !p || !bg || !t) { if (!onlyIfThere) status('essai introuvable', true); return; }
+  state.essai = { p, b: bg, t };
+  state.ref = softFrom(r);
+  state.fresh = true;
+  ui.showRef.disabled = false;
+}
+
+async function initCards(keep) {
+  cards = await (await fetch('/api/cartes')).json();
+  ui.pick.innerHTML = cards.map((c) => `<option value="${c.id}">${c.main ? '✎ ' : ''}${c.id}</option>`).join('');
+  if (keep) ui.pick.value = keep;
+}
+function step(d) {
+  const i = cards.findIndex((c) => c.id === id);
+  const n = cards[(i + d + cards.length) % cards.length];
+  if (n) openCard(n.id);
+}
+
+// ------------------------------------------------------------------ dessin
+
+let saveTimer = 0;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  status('…');
+  saveTimer = setTimeout(save, 600);
+}
+async function save() {
+  const blob = await new Promise((r) => mask.toBlob(r, 'image/png'));
+  const r = await fetch(`/api/main/${encodeURIComponent(id)}`, { method: 'POST', body: blob });
+  if (!r.ok) return status(`enregistrement impossible (${r.status})`, true);
+  const c = cards.find((c) => c.id === id);
+  if (c && !c.main) { c.main = true; ui.pick.selectedOptions[0].textContent = `✎ ${id}`; }
+  status('tracé enregistré — « Calculer » pour l\'affiner et refaire le fond');
+}
+
+const mx = mask.getContext('2d');
+let drawing = null;
+function at(e) {
+  const r = ui.draw.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+}
+function showCursor(e) {
+  const r = ui.draw.getBoundingClientRect(), d = ui.size.value * r.width / W;
+  Object.assign(ui.cursor.style, { display: 'block', width: `${d}px`, height: `${d}px`,
+    left: `${e.clientX - r.left - d / 2}px`, top: `${e.clientY - r.top - d / 2}px` });
+}
+ui.draw.addEventListener('contextmenu', (e) => e.preventDefault());
+ui.draw.addEventListener('pointerdown', (e) => {
+  if (!state) return;
+  ui.draw.setPointerCapture(e.pointerId);
+  undoStack.push(mx.getImageData(0, 0, W, H));
+  if (undoStack.length > 25) undoStack.shift();
+  const erase = mode === 'eraser' || e.button === 2;
+  mx.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
+  mx.strokeStyle = mx.fillStyle = '#fff';
+  mx.lineCap = mx.lineJoin = 'round';
+  mx.lineWidth = +ui.size.value;
+  const [x, y] = at(e);
+  mx.beginPath(); mx.arc(x, y, mx.lineWidth / 2, 0, Math.PI * 2); mx.fill();
+  drawing = [x, y];
+  state.fresh = false;
+  if (!ui.useMine.checked) { ui.useMine.checked = true; ui.useCur.checked = false; }
+  refresh();
+});
+ui.draw.addEventListener('pointermove', (e) => {
+  showCursor(e);
+  if (!drawing) return;
+  const [x, y] = at(e);
+  mx.beginPath(); mx.moveTo(...drawing); mx.lineTo(x, y); mx.stroke();
+  drawing = [x, y];
+  refresh();
+});
+const endStroke = () => { if (drawing) { drawing = null; scheduleSave(); } };
+ui.draw.addEventListener('pointerup', endStroke);
+ui.draw.addEventListener('pointercancel', endStroke);
+ui.draw.addEventListener('pointerleave', () => { ui.cursor.style.display = 'none'; });
+
+function setMode(m) { mode = m; $('brush').classList.toggle('on', m === 'brush'); $('eraser').classList.toggle('on', m === 'eraser'); }
+$('brush').onclick = () => setMode('brush');
+$('eraser').onclick = () => setMode('eraser');
+function undo() {
+  const d = undoStack.pop();
+  if (!d) return;
+  mx.putImageData(d, 0, 0);
+  state.fresh = false;
+  refresh(); scheduleSave();
+}
+$('undo').onclick = undo;
+$('reset').onclick = async () => {
+  if (!confirm(`Supprimer le tracé de ${id} et repartir du masque actuel ?`)) return;
+  await fetch(`/api/main/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await initCards(id);
+  openCard(id);
+};
+
+async function calc() {
+  if (!state) return;
+  clearTimeout(saveTimer);
+  await save();
+  ui.calc.disabled = true;
+  status('calcul… (la première fois sur une carte : détoureurs et ToonOut, jusqu\'à une minute)');
+  try {
+    const r = await fetch(`/api/calculer/${encodeURIComponent(id)}`, { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erreur || r.status);
+    await loadEssai();
+    ui.useMine.checked = true; ui.useCur.checked = false;
+    ui.showRef.checked = true;
+    refresh();
+    status(`calculé en ${j.s} s`);
+  } catch (e) { status(`calcul impossible : ${e.message}`, true); }
+  ui.calc.disabled = false;
+}
+ui.calc.onclick = calc;
+
+// ------------------------------------------------------------------ inclinaison (comme la page : 22° / 26°, le
+// personnage glisse de 1 % avec, le fond de 0,5 % à l'opposé, les textes restent)
+
+function tilt(x, y) {
+  const g = +ui.gain.value;
+  ui.card.style.transform = `rotateX(${((0.5 - y) * 22).toFixed(2)}deg) rotateY(${((x - 0.5) * 26).toFixed(2)}deg)`;
+  const dx = (x - 0.5) * 2 * g, dy = (y - 0.5) * 2 * g; // en % de la carte
+  ui.lp.style.translate = `${dx}% ${dy}%`;
+  ui.lb.style.translate = `${-dx / 2}% ${-dy / 2}%`;
+}
+ui.stage.addEventListener('pointermove', (e) => {
+  const r = ui.stage.getBoundingClientRect(), c = (v) => Math.max(0, Math.min(1, v));
+  ui.card.classList.add('live');
+  tilt(c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height));
+});
+ui.stage.addEventListener('pointerleave', () => { ui.card.classList.remove('live'); tilt(.5, .5); });
+
+// ------------------------------------------------------------------ le reste
+
+for (const el of [ui.useCur, ui.useMine, ui.persoOnly, ui.bgOnly, ui.showRef]) el.onchange = refresh;
+ui.pick.onchange = () => openCard(ui.pick.value);
+window.addEventListener('hashchange', () => {
+  const want = decodeURIComponent(location.hash.slice(1));
+  if (want !== id && cards.some((c) => c.id === want)) openCard(want);
+});
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'SELECT') return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+  else if (e.key === 'b') setMode('brush');
+  else if (e.key === 'e') setMode('eraser');
+  else if (e.key === '[') ui.size.value = +ui.size.value - 6;
+  else if (e.key === ']') ui.size.value = +ui.size.value + 6;
+  else if (e.key === 'Enter') calc();
+  else if (e.key === 'PageDown') step(1);
+  else if (e.key === 'PageUp') step(-1);
+});
+
+(async () => {
+  await initCards();
+  const want = decodeURIComponent(location.hash.slice(1));
+  openCard(cards.some((c) => c.id === want) ? want : cards[0].id);
+})().catch((e) => status(`erreur : ${e.message}`, true));
+</script>
+</body>
+</html>

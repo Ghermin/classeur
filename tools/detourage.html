@@ -25,6 +25,7 @@
   .box { position: relative; aspect-ratio: 860 / 1198; width: 100%; max-height: calc(100vh - 170px); margin: 0 auto; }
   .box canvas, .box img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 10px; }
   #draw { cursor: none; touch-action: none; }
+  #draw.zones { cursor: crosshair; }
   #cursor { position: absolute; pointer-events: none; border: 1px solid #fff; outline: 1px solid #000; border-radius: 50%; display: none; }
   .stage { perspective: 1200px; overflow: visible; }
   .card { position: absolute; inset: 0; transition: transform .35s ease-out; border-radius: 10px; overflow: hidden; clip-path: inset(0 round 10px); }
@@ -81,6 +82,7 @@
     <div class="tools">
       <button id="brush" class="on" title="Pinceau (B)">Pinceau</button>
       <button id="eraser" title="Gomme (E, ou clic droit) : efface le tracé et les zones « l'IA décide »">Gomme</button>
+      <button id="zones" title="Zones (Z) : l'image découpée en morceaux ; clic gauche : ajouter le morceau au personnage, clic droit : l'en retirer (on peut glisser sur plusieurs)">Zones</button>
       <button id="ia" title="L'IA décide (I) : peindre grossièrement une zone (un flocon et son pourtour) où l'IA tranche seule ; clic droit pour l'effacer">L'IA décide</button>
       <button id="snap" class="on" title="Suivre les contours (C) : à la fin de chaque coup de pinceau ou de gomme, le pourtour du coup (la moitié extérieure du rayon) est recollé aux contours de l'image par l'IA ; le milieu reste tel quel">Contours</button>
       <input type="range" id="size" min="4" max="160" value="40" title="Taille ([ et ])">
@@ -105,6 +107,8 @@ let cards = [], id = null, mode = 'brush', state = null;
 // mask : mon tracé (canvas, blanc opaque = personnage), ref : le tracé affiné (canvas), fresh : l'essai correspond au tracé
 // ia : les zones « l'IA décide » (canvas, opaque = ViTMatte y tranche seul, même loin du bord du tracé)
 const mask = canvas(), ia = canvas(), undoStack = [];
+// zones (tools/zones.py) : numéro du morceau sous chaque pixel, leurs contours, et le masque de chaque morceau
+let zoneLab = null, zoneEdges = null, zoneCache = new Map(), hoverZone = 0, zoneDrag = null;
 
 function status(t, err = false) { ui.status.textContent = t; ui.status.classList.toggle('err', err); }
 const load = (src) => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error(src)); i.src = src; });
@@ -178,6 +182,71 @@ function drawRight() {
   y.globalCompositeOperation = 'destination-in';
   y.drawImage(ia, 0, 0);
   ui.draw.getContext('2d').drawImage(o, 0, 0);
+  if (mode !== 'zones' || !zoneEdges) return;
+  const x = ui.draw.getContext('2d');
+  x.drawImage(zoneEdges, 0, 0);
+  if (hoverZone) {
+    const h = canvas(), y = h.getContext('2d');
+    y.drawImage(zoneMask(hoverZone), 0, 0);
+    y.globalCompositeOperation = 'source-in';
+    y.fillStyle = zoneDrag === 'del' ? 'rgba(255, 70, 70, .55)' : 'rgba(80, 230, 255, .45)';
+    y.fillRect(0, 0, W, H);
+    x.drawImage(h, 0, 0);
+  }
+}
+
+// ------------------------------------------------------------------ zones
+
+async function loadZones() {
+  zoneLab = zoneEdges = null; zoneCache = new Map(); hoverZone = 0;
+  const img = await tryLoad(`/zones/${encodeURIComponent(id)}.png${bust()}`);
+  if (!img) return false;
+  const c = canvas(), x = c.getContext('2d');
+  x.drawImage(img, 0, 0, W, H);
+  const a = x.getImageData(0, 0, W, H).data, lab = new Int32Array(W * H);
+  for (let k = 0; k < lab.length; k++) lab[k] = a[k * 4] + 256 * a[k * 4 + 1];
+  const e = new ImageData(W, H), d = e.data;
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const k = j * W + i, v = lab[k];
+      if ((i + 1 < W && lab[k + 1] !== v) || (j + 1 < H && lab[k + W] !== v)) {
+        d[k * 4] = d[k * 4 + 1] = d[k * 4 + 2] = 255; d[k * 4 + 3] = 150;
+      }
+    }
+  }
+  zoneEdges = canvas(); zoneEdges.getContext('2d').putImageData(e, 0, 0);
+  zoneLab = lab;
+  return true;
+}
+function zoneMask(t) {
+  if (!zoneCache.has(t)) {
+    const m = new ImageData(W, H), d = m.data;
+    for (let k = 0; k < zoneLab.length; k++) if (zoneLab[k] === t) { d[k * 4] = d[k * 4 + 1] = d[k * 4 + 2] = d[k * 4 + 3] = 255; }
+    const c = canvas(); c.getContext('2d').putImageData(m, 0, 0);
+    zoneCache.set(t, c);
+  }
+  return zoneCache.get(t);
+}
+const zoneAt = (x, y) => zoneLab ? zoneLab[Math.min(H - 1, Math.max(0, y | 0)) * W + Math.min(W - 1, Math.max(0, x | 0))] : 0;
+function applyZone(t, add) { // ajouter le morceau au tracé, ou l'en retirer (et des zones « l'IA décide »)
+  for (const c of add ? [mx] : [mx, ix]) {
+    c.globalCompositeOperation = add ? 'source-over' : 'destination-out';
+    c.drawImage(zoneMask(t), 0, 0);
+    c.globalCompositeOperation = 'source-over';
+  }
+  state.fresh = false;
+  if (!ui.useMine.checked) { ui.useMine.checked = true; ui.useCur.checked = false; }
+}
+async function computeZones() {
+  const want = id;
+  status('découpage en zones… (environ 1 min)');
+  const r = await fetch(`/api/zones/${encodeURIComponent(want)}`, { method: 'POST' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) return status(`zones impossibles : ${j.erreur || r.status}`, true);
+  if (want !== id) return;
+  await loadZones();
+  refresh();
+  status(`${j.n} zones (${j.s} s) : clic gauche pour ajouter, clic droit pour retirer`);
 }
 
 // La carte du milieu : fond, personnage (masques cochés), textes.
@@ -230,6 +299,7 @@ async function openCard(newId) {
   ui.useCur.checked = !mine;
   ui.showRef.disabled = !state.ref;
   state.curMask = maskFrom(p, { alpha: true });
+  await loadZones();
   refresh();
   status(mine ? 'tracé enregistré' : 'pas encore de tracé');
 }
@@ -343,10 +413,19 @@ function showCursor(e) {
 ui.draw.addEventListener('contextmenu', (e) => e.preventDefault());
 ui.draw.addEventListener('pointerdown', (e) => {
   if (!state) return;
+  if (mode === 'zones' && !zoneLab) { computeZones(); return; }
   ui.draw.setPointerCapture(e.pointerId);
   const before = [mx.getImageData(0, 0, W, H), ix.getImageData(0, 0, W, H)];
   undoStack.push(before);
   if (undoStack.length > 20) undoStack.shift();
+  if (mode === 'zones') {
+    const [x, y] = at(e), t = zoneAt(x, y);
+    zoneDrag = e.button === 2 ? 'del' : 'add';
+    zoneDrag = { kind: zoneDrag, done: new Set([t]) };
+    if (t) applyZone(t, zoneDrag.kind === 'add');
+    refresh();
+    return;
+  }
   // pinceau : le tracé (clic droit : l'effacer) ; « l'IA décide » : ses zones (clic droit : les effacer) ; gomme : les deux
   const erase = mode === 'eraser' || e.button === 2;
   pens = mode === 'eraser' ? [mx, ix] : [mode === 'ia' ? ix : mx];
@@ -376,6 +455,13 @@ ui.draw.addEventListener('pointerdown', (e) => {
   refresh();
 });
 ui.draw.addEventListener('pointermove', (e) => {
+  if (mode === 'zones') {
+    ui.cursor.style.display = 'none';
+    const [x, y] = at(e), t = zoneAt(x, y);
+    if (zoneDrag && t && !zoneDrag.done.has(t)) { zoneDrag.done.add(t); applyZone(t, zoneDrag.kind === 'add'); }
+    if (t !== hoverZone || zoneDrag) { hoverZone = t; refresh(); }
+    return;
+  }
   showCursor(e);
   if (!drawing) return;
   const [x, y] = at(e);
@@ -384,6 +470,7 @@ ui.draw.addEventListener('pointermove', (e) => {
   refresh();
 });
 const endStroke = () => {
+  if (zoneDrag) { zoneDrag = null; refresh(); scheduleSave(); return; }
   if (!drawing) return;
   drawing = null;
   const s = stroke;
@@ -395,10 +482,17 @@ const endStroke = () => {
 };
 ui.draw.addEventListener('pointerup', endStroke);
 ui.draw.addEventListener('pointercancel', endStroke);
-ui.draw.addEventListener('pointerleave', () => { ui.cursor.style.display = 'none'; });
+ui.draw.addEventListener('pointerleave', () => { ui.cursor.style.display = 'none'; if (hoverZone) { hoverZone = 0; refresh(); } });
 
-function setMode(m) { mode = m; for (const k of ['brush', 'eraser', 'ia']) $(k).classList.toggle('on', m === k); }
-for (const k of ['brush', 'eraser', 'ia']) $(k).onclick = () => setMode(k);
+function setMode(m) {
+  mode = m;
+  for (const k of ['brush', 'eraser', 'ia', 'zones']) $(k).classList.toggle('on', m === k);
+  ui.draw.classList.toggle('zones', m === 'zones');
+  hoverZone = 0;
+  if (m === 'zones' && state && !zoneLab) computeZones();
+  refresh();
+}
+for (const k of ['brush', 'eraser', 'ia', 'zones']) $(k).onclick = () => setMode(k);
 function undo() {
   const d = undoStack.pop();
   if (!d) return;
@@ -487,6 +581,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'b') setMode('brush');
   else if (e.key === 'e') setMode('eraser');
   else if (e.key === 'i') setMode('ia');
+  else if (e.key === 'z' && !e.ctrlKey && !e.metaKey) setMode('zones');
   else if (e.key === 'c') ui.snap.classList.toggle('on');
   else if (e.key === '[') ui.size.value = +ui.size.value - 6;
   else if (e.key === ']') ui.size.value = +ui.size.value + 6;

@@ -6,6 +6,8 @@ qu'on incline à la souris, avec le personnage coché ; à droite un tracé gros
 dans tools/r4-mains/<numéro>.png (et les zones peintes « l'IA décide », où ViTMatte tranche seul, dans
 <numéro>.ia.png) ; « Calculer » le recolle aux vrais contours (tools/r4.py, refine : ViTMatte dans
 une bande d'incertitude autour du tracé) et refait le fond derrière (LaMa), pour l'essai.
+Zones (tools/zones.py, calculées à la demande) : un clic gauche ajoute un morceau entier au tracé, un clic droit
+l'en retire.
 « Valider » envoie le tracé sur la vraie carte (python tools/masques.py --carte <numéro> : calques et images de img/)
 et change IMG dans sw.js, une fois par commit.
 """
@@ -27,6 +29,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import r4  # noqa: E402
+import zones  # noqa: E402
 
 ROOT = r4.ROOT
 CALQUES = r4.CACHE
@@ -35,6 +38,7 @@ PORT = 8766
 ID = re.compile(r'^GCG[0-9A-Z]*-[A-Z]*\d+$')
 lock = threading.Lock()
 lock_save = threading.Lock()
+lock_zones = threading.Lock()
 
 
 def cards():
@@ -205,8 +209,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_file(HERE / 'detourage.html')
         if path == '/api/cartes':
             return self.send_json(cards())
-        if len(parts) == 2 and parts[0] in ('calques', 'essai', 'mains'):
-            base = {'calques': CALQUES, 'essai': ESSAI, 'mains': r4.MAINS}[parts[0]]
+        if len(parts) == 2 and parts[0] in ('calques', 'essai', 'mains', 'zones'):
+            base = {'calques': CALQUES, 'essai': ESSAI, 'mains': r4.MAINS, 'zones': zones.ZONES}[parts[0]]
             name = parts[1]
             if '/' in name or '\\' in name or name.startswith('.'):
                 return self.send_error(400)
@@ -257,6 +261,13 @@ class Handler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(png)
                 return
+            if len(parts) == 3 and parts[:2] == ['api', 'zones']:
+                i = parts[2]
+                r4_path(i)
+                t = time.time()
+                with lock_zones:
+                    n = zones.segment(i)
+                return self.send_json({'ok': True, 'n': n, 's': round(time.time() - t, 1)})
             if len(parts) == 3 and parts[:2] == ['api', 'valider']:
                 i = parts[2]
                 t = time.time()

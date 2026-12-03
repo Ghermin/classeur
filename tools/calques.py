@@ -261,6 +261,7 @@ def up_to_date(p):
     if grade_of(p) == '4':
         srcs += [p.with_name(f'{card_id(p)}(1)@2x.webp'), Path(__file__).with_name('r4.py')]
         srcs += [f for f in [Path(__file__).with_name('r4-retouches.json')] if f.exists()]
+        srcs += [f for f in [Path(__file__).with_name('r4-mains') / f'{card_id(p)}.png'] if f.exists()]  # tools/detourage.py
     t = max(s.stat().st_mtime for s in srcs)
     return all(f.exists() and f.stat().st_mtime >= t for f in need)
 

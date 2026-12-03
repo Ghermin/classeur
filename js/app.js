@@ -110,10 +110,11 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // dessus : .b.webp le décor reconstitué derrière le personnage (sans texte) ; .p.webp le personnage, avec son arme et
 // ses vêtements (sans texte), qui glisse quand on incline ; --ft (.t.webp) où reposer l'image elle-même, immobile, par-
 // dessus : tous les textes et icônes de la carte (nom, PV, coin en haut à droite, effets, ligne du bas, sceau).
-// --fp, le calque du personnage lui-même (son contour gravé, argent et or, en est tiré : .cf-edge).
+// --fe (R3 / R4) : le contour du personnage et son lineart intérieur, plus léger (.cf-edge, argent et or) ;
+// --fl (R3 / R4) : le contour des formes du décor (.cf-line).
 // R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's', 'l'], '4': ['m', 'f', 's', 't', 'p', 'l'] };
+const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's', 'l', 'e'], '4': ['m', 'f', 's', 't', 'l', 'e'] };
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js, jamais la même sur deux cartes), en variables.
 function shineAttrs(id, g) {
@@ -129,12 +130,41 @@ function shineAttrs(id, g) {
     vars.push(`--eh:${h}`, `--ew:${Math.min(1, Math.max(0, (w - .3) / .4)).toFixed(2)}`);
     if (ph !== undefined) vars.push(`--ph:${ph}`, `--ps:${ps}`);  // R4 : la couleur du bord du personnage
   }
+  // R4 : la forme de son holo du fond (bandes, anneaux ou rayons), tirée du dessin de son décor (js/contours.js).
+  if (g === '4' && typeof HOLOS !== 'undefined' && HOLOS[id]) vars.push(...holoCss(HOLOS[id]));
   if (g === '3' || g === '4') {
     const t = textureCss(id);
     cls = ` tx-${t.kind}`;
     vars.push(`--tx:${t.tx}`, `--txs:${t.txs}`);
   }
   return { cls, style: vars.length ? ` style="${vars.join(';')}"` : '' };
+}
+// Holo du fond d'une R4 : [forme, angle, centre x, centre y, pas (%), reflets par pas] (tools/masques.py, holo_design).
+// .prism : reflets gris en overlay (bandes, anneaux ou rayons) ; .iris : l'arc-en-ciel, même forme, décalé.
+const PRISM_STOPS = {
+  2: [[0, '#6a6a6a'], [.09, '#5a5e62'], [.197, '#c8d2d8'], [.258, '#ece6f2'], [.318, '#d8d0b8'], [.424, '#6e6a64'], [.515, '#565656'],
+    [.606, '#5a5a5a'], [.682, '#6a6470'], [.773, '#e0d8c4'], [.833, '#d0e2ea'], [.924, '#747a82'], [1, '#6a6a6a']],
+  1: [[0, '#606060'], [.3, '#5c6066'], [.42, '#cfd8de'], [.5, '#f0eaf4'], [.58, '#ddd4bc'], [.7, '#686460'], [1, '#606060']],
+};
+const IRIS_STOPS = [[0, 'hsl(0 70% 32%)'], [1 / 6, 'hsl(45 70% 30%)'], [2 / 6, 'hsl(120 60% 28%)'], [3 / 6, 'hsl(190 70% 34%)'],
+  [4 / 6, 'hsl(250 65% 40%)'], [5 / 6, 'hsl(310 60% 34%)'], [1, 'hsl(360 70% 32%)']];
+function holoCss([shape, a, cx, cy, period, n]) {
+  const stops = (list, p, u) => list.map(([f, c]) => `${c} ${(f * p).toFixed(2)}${u}`).join(', ');
+  // Le centre (anneaux, rayons) suit l'inclinaison ; les bandes glissent en travers d'elles-mêmes.
+  const at = (x, y, k) => `at calc(${x}% + (var(--bgx) - 50%) * ${k}) calc(${y}% + (var(--bgy) - 50%) * ${k})`;
+  const one = (p, list, a2, x, y, k) => {
+    if (shape === 'l') {
+      const r = a2 * Math.PI / 180, kx = (.4 + 1.6 * Math.abs(Math.sin(r))).toFixed(2), ky = (.4 + 1.6 * Math.abs(Math.cos(r))).toFixed(2);
+      return [`repeating-linear-gradient(${a2}deg, ${stops(list, p, '%')})`, '250% 250%',
+        `calc(50% + (var(--bgx) - 50%) * ${kx}) calc(50% + (var(--bgy) - 50%) * ${ky})`];
+    }
+    if (shape === 'r') return [`repeating-radial-gradient(circle ${at(x, y, k)}, ${stops(list, p * .8, '%')})`, '100% 100%', '0 0'];
+    return [`repeating-conic-gradient(from ${a2}deg ${at(x, y, k)}, ${stops(list, p * 1.1, 'deg')})`, '100% 100%', '0 0'];
+  };
+  const [hp, hps, hpp] = one(period, PRISM_STOPS[n] || PRISM_STOPS[2], a, cx, cy, .6);
+  // L'arc-en-ciel : même forme, plus serré, de biais (bandes) ou d'un centre un peu à côté (anneaux, rayons).
+  const [hi, his, hip] = one(period * .75, IRIS_STOPS, (a + (a % 2 ? 17 : -17) + 360) % 360, cx + (cx < 50 ? 6 : -6), cy + (cy < 50 ? 5 : -5), -.5);
+  return [`--hp:${hp}`, `--hps:${hps}`, `--hpp:${hpp}`, `--hi:${hi}`, `--his:${his}`, `--hip:${hip}`];
 }
 function imageUrl(id, g) {
   const own = bundled(id, g);
@@ -154,7 +184,7 @@ function faceHtml(card, g, { big = false } = {}) {
     const lazy = big ? '' : ' loading="lazy"';
     return `
     <div class="cf g${g} t-${card.type} has-photo${shine.cls}${big ? ' big' : ''}"${shine.style}>
-      <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>${g === '3' ? '<i class="cf-line"></i>' : ''}
+      <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>${g === '3' ? '<i class="cf-line"></i><i class="cf-edge"><i></i></i>' : ''}
       ${g === '4' && IMAGES.has(`${card.id}#4`) ? `<img class="cf-plate" src="${maskUrl(card.id, g, 'b')}" alt="" draggable="false" decoding="async"${lazy}>
       <i class="cf-line"></i>
       <img class="cf-pop" src="${maskUrl(card.id, g, 'p')}" alt="" draggable="false" decoding="async"${lazy}>

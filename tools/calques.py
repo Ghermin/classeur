@@ -4,7 +4,8 @@ Sur l'image agrandie ×2 (tools/agrandir.py, plus lisible), dans cet ordre :
 1. ce qui est toujours au même endroit : goutte des PV (ou coût), bandeau du nom, marques et rareté en bas. Leur
    forme est relevée sur toutes les cartes d'un même gabarit (rareté et sorte de carte) : les pixels qui ne changent
    pas d'une carte à l'autre. Le bandeau et la goutte restent deux formes séparées ;
-2. le texte des effets et ses icônes, les étiquettes du coin en haut à droite, le numéro de la carte : lignes de texte
+2. le texte des effets et ses icônes, les étiquettes du coin en haut à droite, le numéro de la carte, le sablier
+   (durée) ou le bouclier au-dessus de la rareté, chiffre compris (fixed_icon) : lignes de texte
    repérées par un détecteur (PP-OCRv4 det, voir tools/masques.py), et dedans les caractères au pixel près (liseré
    blanc et ce qu'il entoure). Une carte qui existe en R3 et en R4 a le même texte au même endroit sur les deux, mais
    pas la même illustration : on ne garde que ce qui est identique sur les deux (après recalage) ;
@@ -182,6 +183,93 @@ def texts(p, im2, lines):
     return t.astype(np.float32), boxes.astype(np.float32)
 
 
+# ------------------------------------------------------------------ 2 bis. sablier (durée) et bouclier
+
+# Au-dessus de la rareté, en bas à droite, certaines cartes action ont une icône : un sablier (durée en manches,
+# parfois sans chiffre) ou un bouclier (points de bouclier), le chiffre dedans. Elle fait partie des textes : ni holo,
+# ni contour du décor dessus, et l'illustration est rebouchée dessous. Le détecteur ne prend que le chiffre.
+ICON_ZONE = (520, 740, 688, 910)  # x0, y0, x1, y1, carte ramenée à 688 × 960
+ICON_REFS = (('GCG-PR005', (160, 126, 88)), ('GCG01B-A048', (160, 126, 88)), ('GCG-PR003', (165, 128, 185)))
+_icons = None
+
+
+def _icon_shape(z):
+    """L'icône d'une zone (0 / 1) : son liseré sombre fermé et tout ce qu'il entoure (chiffre compris), à la taille
+    et à la place attendues ; le seuil du sombre est cherché (fonds clairs ou sombres)."""
+    import cv2
+    lum = f32(z) @ np.array([.2126, .7152, .0722], np.float32)
+    best = None
+    for thr in (.2, .25, .3, .35, .4, .45):
+        dark = cv2.morphologyEx((lum < thr).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        filled = fill_shapes(dark * 255) > 0
+        for op in (0, 3, 5):
+            f = cv2.morphologyEx(filled.astype(np.uint8), cv2.MORPH_OPEN, np.ones((op, op), np.uint8)) if op else filled.astype(np.uint8)
+            n, lab, st, _ = cv2.connectedComponentsWithStats(f)
+            for k in range(1, n):
+                x, y, bw, bh, ar = st[k]
+                if (56 <= bw <= 92 and 70 <= bh <= 108 and ar > .55 * bw * bh
+                        and abs(x + bw / 2 + ICON_ZONE[0] - 601) < 24 and abs(y + bh / 2 + ICON_ZONE[1] - 840) < 26):
+                    if best is None or ar / (bw * bh) > best[1]:
+                        best = (cv2.dilate((lab == k).astype(np.uint8), np.ones((3, 3), np.uint8)), ar / (bw * bh))
+    return None if best is None else best[0]
+
+
+def _zone(p):
+    x0, y0, x1, y1 = ICON_ZONE
+    return np.asarray(Image.open(big(p)).convert('RGB').resize((688, 960), Image.LANCZOS))[y0:y1, x0:x1]
+
+
+def icon_templates():
+    """Les formes de l'icône (sablier avec chiffre, sablier vide, bouclier), relevées sur trois cartes connues."""
+    import cv2
+    out = []
+    for cid, color in ICON_REFS:
+        d = 'GCG' if cid.startswith('GCG-') else cid.split('-')[0]
+        m = _icon_shape(_zone(IMG / d / f'{cid}(3).webp'))
+        ys, xs = np.nonzero(m)
+        m = m[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        edge = np.argwhere(m - cv2.erode(m, np.ones((3, 3), np.uint8)) > 0)
+        out.append((m, edge, (ys.min(), xs.min()), np.array(color)))
+    return out
+
+
+def fixed_icon(p, size):
+    """Masque (0 / 1, à la taille donnée) de l'icône sablier ou bouclier d'une carte action, ou None. Gabarits posés
+    sur les contours de la carte (distance moyenne de leur bord aux contours nets, à quelques pixels près), et
+    l'intérieur de la bonne couleur (bois du sablier, violet du bouclier)."""
+    import cv2
+    global _icons
+    if kind_of(p)[1] == 'C':
+        return None
+    _icons = _icons or icon_templates()
+    z = _zone(p)
+    e = cv2.Canny(cv2.GaussianBlur(cv2.cvtColor(z, cv2.COLOR_RGB2GRAY), (3, 3), 0), 30, 80)
+    dt = cv2.distanceTransform((e == 0).astype(np.uint8), cv2.DIST_L2, 3)
+    zh, zw = dt.shape
+    best = (1e9, None)
+    for m, pts, (y0, x0), color in _icons:
+        for dy in range(-22, 23):
+            yy = pts[:, 0] + y0 + dy
+            if yy.min() < 0 or yy.max() >= zh:
+                continue
+            for dx in range(-22, 23):
+                xx = pts[:, 1] + x0 + dx
+                if xx.min() < 0 or xx.max() >= zw:
+                    continue
+                d = np.minimum(dt[yy, xx], 6).mean()
+                if d < best[0]:
+                    best = (d, (m, y0 + dy, x0 + dx, color))
+    if best[0] > 1.3:
+        return None
+    m, y, x, color = best[1]
+    inner = cv2.erode(m, np.ones((9, 9), np.uint8)) > 0
+    if (np.abs(z[y:y + m.shape[0], x:x + m.shape[1]][inner].astype(int) - color).max(-1) < 40).mean() < .25:
+        return None
+    full = np.zeros((960, 688), np.float32)
+    full[ICON_ZONE[1] + y:ICON_ZONE[1] + y + m.shape[0], ICON_ZONE[0] + x:ICON_ZONE[0] + x + m.shape[1]] = m
+    return resize(full, size) > .5
+
+
 # ------------------------------------------------------------------ 3 à 5. reboucher, détourer
 
 _lama = _bir = None
@@ -296,6 +384,9 @@ def decompose(p, gab):
     lines = resize(text_lines(Image.open(p)), size)
     t, boxes = texts(p, im2, lines)
     t = (t > 0) | fixed
+    icon = fixed_icon(p, size)  # sablier ou bouclier, en entier
+    if icon is not None:
+        t |= icon
     t = np.asarray(L8(t).filter(ImageFilter.MaxFilter(3)), np.float32) / 255 > .5  # le liseré en entier
     hide = np.asarray(L8(t | forms | (boxes > 0)).filter(ImageFilter.MaxFilter(5)), np.float32) / 255
     clean = inpaint(a, hide)

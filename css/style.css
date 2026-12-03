@@ -346,15 +346,15 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    R2 grain scintillant fin et argenté (细闪) sur le fond : des points fixes sur la carte, qui s'allument là où tombe
        la lumière ; le trait doré du cadre, les étoiles des coins et le bord de la carte sont irisés
    R3 fond à texture géométrique (逆向纹, propre à chaque carte : js/textures.js) aux reflets légers et nacrés,
-       personnage mat avec des points brillants sur ses reflets clairs et métallisés, encre blanche (白墨透闪), dorure à chaud du
-       bandeau du nom et de la goutte des PV
+       personnage mat avec un reflet métallisé sur ses parties brillantes, contour argent et or du personnage et de
+       son dessin, dorure à chaud du bandeau du nom et de la goutte des PV ; pas de nuage de points (seulement en R2)
    R4 comme R3, en trois calques (du plus bas au plus haut) : le fond, qui glisse un peu à l'opposé quand on
        l'incline ; le personnage, qui glisse un peu avec ; les textes, le nom et les PV, immobiles par-dessus
    Tout suit le dessin de chaque carte : masques calculés par tools/masques.py (--fm fond, --ff dorure,
-   --fs points du personnage, --fc cadre des R2). Comme une vraie carte : presque rien à plat,
-   l'effet s'allume quand on l'incline (--hyp = inclinaison, 0 à 1) ; sauf le holo du fond des R3 / R4, une feuille
-   métallisée qui brille déjà un peu au repos. Les points (grain, paillettes, encre) restent
-   fixes sur la carte : seule la lumière, et donc ceux qui brillent, change. */
+   --fs parties brillantes du personnage, --fe son contour, --fl celui du décor, --fc cadre des R2). Comme une vraie
+   carte : presque rien à plat, l'effet s'allume quand on l'incline (--hyp = inclinaison, 0 à 1) ; sauf le holo du fond
+   des R3 / R4, une feuille métallisée qui brille déjà un peu au repos. Les points du grain des R2 restent fixes sur la
+   carte : seule la lumière, et donc ceux qui brillent, change. */
 .cf.has-photo {
   --hyp: .12;
   --spark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='97' height='97'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='1' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='26 0 0 0 -16.6 26 0 0 0 -16.6 26 0 0 0 -16.6 0 0 0 0 1'/%3E%3CfeGaussianBlur stdDeviation='.4'/%3E%3C/filter%3E%3Crect width='97' height='97' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -373,7 +373,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .foil, .ink, .spot, .rim, .prism, .iris { opacity: 0; }
 .tile:not(.owned) :is(.foil, .ink, .spot, .rim, .prism, .iris) { display: none; }
 /* Masque du fond : partout sauf le personnage (sans masque : toute la carte) */
-.cf.has-photo :is(.holo, .prism, .iris), .cf.has-photo:is(.g3, .g4) .ink {
+.cf.has-photo :is(.holo, .prism, .iris) {
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
 }
@@ -459,26 +459,45 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background-size: 140% 140%, 160% 160%, 250% 250%;
   background-position: var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy), calc(var(--bgx) * 1.8) calc(var(--bgy) * .6);
 }
-/* … et l'irisé (.iris) : bandes arc-en-ciel et paillettes en color-dodge, qui allument surtout les fonds sombres
-   (le ciel bleu nuit de Diluc devient bleu, violet, cyan), toujours dans leurs couleurs. */
+/* R4 : la forme du holo est propre à chaque carte, tirée du dessin de son décor (js/contours.js, HOLOS ; app.js,
+   holoCss) : des bandes le long de ses lignes dominantes, des anneaux autour du point dont ses formes font le tour, ou
+   des rayons partant du point où ses lignes convergent ; le pas et le nombre de reflets changent aussi. */
+.cf.has-photo.g4 .prism {
+  background-image:
+    repeating-linear-gradient(62deg, rgba(255, 255, 255, .12) 0 1px, transparent 1px 7%),
+    repeating-linear-gradient(-58deg, rgba(255, 255, 255, .1) 0 1px, transparent 1px 9%),
+    var(--hp, repeating-linear-gradient(112deg, #6a6a6a 0%, #c8d2d8 6.5%, #ece6f2 8.5%, #6e6a64 14%, #6a6a6a 33%));
+  background-size: 140% 140%, 160% 160%, var(--hps, 250% 250%);
+  background-position: var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy), var(--hpp, calc(var(--bgx) * 1.8) calc(var(--bgy) * .6));
+}
+/* … et l'irisé (.iris) : bandes arc-en-ciel en color-dodge, qui allument surtout les fonds sombres (le ciel bleu nuit de
+   Diluc devient bleu, violet, cyan), toujours dans leurs couleurs ; sans paillettes (le nuage de points est aux R2). */
 .cf.has-photo:is(.g3, .g4) .iris {
   opacity: calc(.09 + var(--hyp) * .27); mix-blend-mode: color-dodge;
-  background-image: var(--spark),
-    repeating-linear-gradient(108deg, hsl(0 70% 32%) 0%, hsl(45 70% 30%) 4%, hsl(120 60% 28%) 8%, hsl(190 70% 34%) 12%, hsl(250 65% 40%) 16%, hsl(310 60% 34%) 20%, hsl(360 70% 32%) 24%);
-  background-size: 97px 97px, 260% 260%;
-  background-position: 0 0, calc(100% - var(--bgx) * 1.4) var(--bgy);
-  background-blend-mode: screen;
+  background-image: repeating-linear-gradient(108deg, hsl(0 70% 32%) 0%, hsl(45 70% 30%) 4%, hsl(120 60% 28%) 8%, hsl(190 70% 34%) 12%, hsl(250 65% 40%) 16%, hsl(310 60% 34%) 20%, hsl(360 70% 32%) 24%);
+  background-size: 260% 260%;
+  background-position: calc(100% - var(--bgx) * 1.4) var(--bgy);
+}
+.cf.has-photo.g4 .iris {
+  background-image: var(--hi, repeating-linear-gradient(108deg, hsl(0 70% 32%) 0%, hsl(120 60% 28%) 8%, hsl(250 65% 40%) 16%, hsl(360 70% 32%) 24%));
+  background-size: var(--his, 260% 260%);
+  background-position: var(--hip, calc(100% - var(--bgx) * 1.4) var(--bgy));
 }
 .cf.has-photo.g3 .iris { opacity: calc(.05 + var(--hyp) * .22); }
 .cf.has-photo.g3 .prism { opacity: calc(.1 + var(--hyp) * .32); }
-/* Points brillants du personnage : paillettes fixes, sur les reflets clairs et métallisés du dessin (--fs),
-   qui prennent un reflet nacré là où tombe la lumière. */
+/* Parties brillantes du personnage (--fs : choisies à la main dans tools/detourage.py, sinon ses reflets clairs et
+   métallisés) : un reflet de métal poli, nacré, qui passe dessus quand on incline la carte, et un éclat là où tombe
+   la lumière. Pas de paillettes. */
 .cf.has-photo:is(.g3, .g4) .spot {
-  opacity: calc(.1 + var(--hyp) * .6); mix-blend-mode: color-dodge;
-  background-image: var(--spark), var(--light), var(--pearl);
-  background-size: 97px 97px, 100% 100%, 220% 220%;
-  background-position: 0 0, 0 0, var(--bgx) var(--bgy);
-  background-blend-mode: multiply;
+  opacity: calc(.18 + var(--hyp) * .75); mix-blend-mode: color-dodge;
+  background-image:
+    linear-gradient(115deg, #000 30%, #6a6a6a 41%, #fff 47%, #fff 49%, #6a6a6a 55%, #000 66%),
+    linear-gradient(115deg, #000 58%, #555 64%, #000 70%),
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), #9a9a9a 0%, #3a3a3a 30%, #000 60%),
+    var(--pearl);
+  background-size: 300% 300%, 300% 300%, 100% 100%, 220% 220%;
+  background-position: var(--bgx) var(--bgy), calc(var(--bgx) * 1.3) var(--bgy), 0 0, var(--bgx) var(--bgy);
+  background-blend-mode: screen, screen, multiply;
   -webkit-mask: var(--fs, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fs, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
@@ -494,6 +513,19 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
+/* R4 : la dorure encore plus vive : un or plus clair, un reflet blanc net et un second qui le suit, et l'éclat de la
+   lumière là où elle tombe. */
+.cf.has-photo.g4 .foil {
+  opacity: calc(.72 + var(--hyp) * .28);
+  background:
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 252, 235, .75) 0%, rgba(255, 238, 190, .25) 22%, transparent 48%),
+    linear-gradient(115deg, transparent 41%, rgba(255, 253, 240, .95) 47%, rgba(255, 253, 240, .95) 49%, transparent 55%) var(--bgx) var(--bgy) / 300% 300%,
+    linear-gradient(115deg, transparent 58%, rgba(255, 248, 215, .6) 62%, transparent 66%) calc(var(--bgx) * 1.3) var(--bgy) / 300% 300%,
+    repeating-linear-gradient(115deg, hsl(45 95% 62% / .5) 0%, hsl(150 70% 62% / .35) 4%, hsl(210 80% 70% / .35) 8%, hsl(310 70% 68% / .35) 12%, hsl(45 95% 62% / .5) 16%) calc(var(--bgx) * 1.4) var(--bgy) / 300% 300%,
+    linear-gradient(115deg, #7a5410 0%, #d6a640 18%, #ffeaa4 34%, #f6d274 44%, #b8862a 58%, #f8dc8c 74%, #7a5410 100%) var(--bgx) var(--bgy) / 300% 300%;
+  -webkit-mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+}
 /* Le cadre doré du nom, la goutte des PV et la pastille sont gravés, enfoncés dans la carte : ombre sur leur bord
    intérieur en haut à gauche, lumière en bas à droite (le masque --ff moins lui-même décalé). */
 .cf.has-photo:is(.g3, .g4) .foil::before, .cf.has-photo:is(.g3, .g4) .foil::after {
@@ -503,12 +535,8 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--ff, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat subtract, var(--ff, linear-gradient(transparent, transparent)) var(--bv) var(--bv) / 100% 100% no-repeat;
 }
 .cf.has-photo:is(.g3, .g4) .foil::before { --bv: .45cqi; background: rgba(30, 16, 0, .9); }
+.cf.has-photo.g4 .foil::before { background: rgba(24, 12, 0, .95); }
 .cf.has-photo:is(.g3, .g4) .foil::after { --bv: -.45cqi; background: rgba(255, 250, 232, .95); }
-/* Encre blanche : points blancs fixes qui scintillent sur le fond (pas sur le texte du bas) */
-.cf.has-photo.g3 .ink, .cf.has-photo.g4 .ink {
-  opacity: calc(var(--hyp) * .3); mix-blend-mode: screen;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='1' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 20 -16.5'/%3E%3C/filter%3E%3Crect width='110' height='110' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 110px 110px;
-}
 /* R4 : trois calques, du plus bas au plus haut (tools/r4.py). Le fond (.b.webp) : le décor, reconstitué derrière le
    personnage, sans aucun texte ; le personnage (.p.webp), avec son arme et ses vêtements, sans le texte (rebouché
    dessous) ; les textes : l'image de la carte elle-même (déjà chargée), seulement là où le masque --ft (.t.webp,
@@ -531,49 +559,46 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo.g4 .cf-plate {
   translate: calc((var(--bgx) - 50%) * -.005) calc((var(--bgy) - 50%) * -.005);
 }
-/* Contour du personnage, en argent froid ou en or (冷烫镭射银) : le bord du personnage lui-même (son calque --fp moins
-   lui-même rétréci : intersection de ses copies décalées dans huit directions), un trait fin qui le délimite. Par-
-   dessus les effets du fond (texture, holo, paillettes) : rien ne passe dessus, seulement son reflet d'argent et d'or,
-   qui court quand on incline la carte. Ni sur les textes (--ft), ni contre le bord de la carte (là où le personnage
-   touche le bord, les copies décalées laissent un vide). */
+/* Contour du personnage, en argent froid ou en or (冷烫镭射银) : son bord même, un trait fin qui le délimite, et, bien
+   plus léger, le lineart de son dessin (--fe, .e.webp, tools/masques.py : ni sur les textes, ni sur ce que l'étape
+   « Finitions » de tools/detourage.py dit « sans contour », comme des flammes ou de l'eau). Par-dessus les effets du
+   fond (texture, holo) : rien ne passe dessus, seulement son reflet d'argent et d'or, qui court quand on incline la
+   carte. R4 : il suit le calque du personnage. Ni sur les textes (--ft), ni contre le bord de la carte. */
 .cf-edge {
   --m: .6cqi;
   position: absolute; inset: 0; z-index: 3; pointer-events: none;
   /* gravé : ombre sur le bord haut-gauche du trait, lumière sur le bord bas-droit */
-  filter: drop-shadow(-.09cqi -.09cqi .04cqi rgba(0, 0, 0, .4)) drop-shadow(.07cqi .07cqi .04cqi rgba(255, 250, 235, .32));
+  filter: drop-shadow(-.09cqi -.09cqi .04cqi rgba(0, 0, 0, .45)) drop-shadow(.07cqi .07cqi .04cqi rgba(255, 250, 235, .4));
   -webkit-mask: linear-gradient(#000 0 0) center / calc(100% - 2 * var(--m)) calc(100% - 2 * var(--m)) no-repeat, var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   -webkit-mask-composite: source-out;
   mask: linear-gradient(#000 0 0) center / calc(100% - 2 * var(--m)) calc(100% - 2 * var(--m)) no-repeat subtract, var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
 /* Sa couleur : l'or ou l'argent de la carte (--gD, --gM, --gL) mêlé à la couleur du bord du personnage (--ph teinte,
-   --ps saturation, de js/contours.js) : un reflet métallisé de sa propre couleur, pas un trait plaqué. */
+   --ps saturation, de js/contours.js) : un reflet métallisé de sa propre couleur, pas un trait plaqué ; un éclat
+   blanc là où tombe la lumière, et deux reflets qui le parcourent quand on incline. */
 .cf-edge > i {
-  --d: .17cqi; --e: .12cqi;
   --eD: color-mix(in oklab, var(--gD) 50%, hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .2) * 80%) 32%));
-  --eM: color-mix(in oklab, var(--gM) 45%, hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .2) * 85%) 64%));
-  --eL: color-mix(in oklab, var(--gL) 60%, hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .2) * 90%) 90%));
+  --eM: color-mix(in oklab, var(--gM) 45%, hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .2) * 85%) 66%));
+  --eL: color-mix(in oklab, var(--gL) 65%, hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .2) * 90%) 92%));
   position: absolute; inset: 0;
-  opacity: calc(.55 + var(--hyp) * .4);
+  opacity: calc(.75 + var(--hyp) * .25);
   background:
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .75) 0%, rgba(255, 255, 255, .25) 18%, transparent 42%),
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .45) 20%, transparent 46%),
+    linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, .85) 47%, transparent 54%) var(--bgx) var(--bgy) / 300% 300%,
     linear-gradient(115deg, var(--eD) 0%, var(--eM) 9%, var(--eL) 15%, var(--eM) 24%, var(--eL) 30%, var(--eD) 38%, var(--eM) 48%, var(--eL) 54%, var(--eD) 62%, var(--eL) 70%, var(--eM) 80%, var(--eL) 86%, var(--eD) 100%) var(--bgx) var(--bgy) / 300% 300%;
-  -webkit-mask-image: var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp);
-  mask-image: var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp), var(--fp);
-  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-  -webkit-mask-position: 0 0, var(--d) 0, calc(0px - var(--d)) 0, 0 var(--d), 0 calc(0px - var(--d)), var(--e) var(--e), calc(0px - var(--e)) var(--e), var(--e) calc(0px - var(--e)), calc(0px - var(--e)) calc(0px - var(--e));
-  mask-position: 0 0, var(--d) 0, calc(0px - var(--d)) 0, 0 var(--d), 0 calc(0px - var(--d)), var(--e) var(--e), calc(0px - var(--e)) var(--e), var(--e) calc(0px - var(--e)), calc(0px - var(--e)) calc(0px - var(--e));
-  -webkit-mask-composite: source-out, source-in, source-in, source-in, source-in, source-in, source-in, source-in, source-over;
-  mask-composite: subtract, intersect, intersect, intersect, intersect, intersect, intersect, intersect, add;
+  -webkit-mask: var(--fe, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  mask: var(--fe, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
+.cf.has-photo.g3 .cf-edge > i { opacity: calc(.62 + var(--hyp) * .3); }
 /* R3 et R4 : le contour des formes du décor (--fl, .l.webp, tools/masques.py), un trait fin aux couleurs du contour du
    personnage, bien plus discret ; sur le décor seulement. R4 : sur le calque du fond (sous le personnage et les
    textes), qu'il suit en inclinant ; R3 : hors du personnage et du texte (--fm). */
 .cf-line {
   position: absolute; inset: 0; pointer-events: none;
-  opacity: calc(.45 + var(--hyp) * .35);
+  opacity: calc(.6 + var(--hyp) * .4);
   background:
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, .2) 20%, transparent 45%),
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .35) 20%, transparent 46%),
+    linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, .6) 48%, transparent 54%) calc(var(--bgx) * 1.2) var(--bgy) / 300% 300%,
     linear-gradient(115deg, var(--gD) 0%, var(--gM) 12%, var(--gL) 20%, var(--gM) 32%, var(--gD) 45%, var(--gM) 58%, var(--gL) 66%, var(--gM) 78%, var(--gD) 100%) var(--bgx) var(--bgy) / 300% 300%;
   -webkit-mask: var(--fl, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fl, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
@@ -585,6 +610,13 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 }
 .cf.has-photo.g4 .cf-line { translate: calc((var(--bgx) - 50%) * -.005) calc((var(--bgy) - 50%) * -.005); }
 .tile:not(.owned) :is(.cf-pop, .cf-plate, .cf-text, .cf-edge, .cf-line) { display: none; }
+/* R3 qui ne sont pas des personnages : pas de texture (le holo du fond, sans points, reste) ; le contour des lignes
+   du dessin sur toute l'illustration, sujet compris, le contour du sujet et le reflet des éléments clairs. */
+.cf.has-photo.g3:not(.t-personnage) .holo { display: none; }
+.cf.has-photo.g3:not(.t-personnage) .cf-line {
+  -webkit-mask: var(--fl, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  mask: var(--fl, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+}
 
 /* Fiche : grande carte ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
 .cf.big { border-radius: 4.5% / 3.2%; touch-action: pan-y; }

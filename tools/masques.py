@@ -6,6 +6,8 @@
     python tools/masques.py --detourer   # refait aussi les détourages des personnages (tools/.cache/personnages/)
     python tools/masques.py --calques    # refait aussi la décomposition des R3 / R4 (tools/calques.py)
     python tools/masques.py --carte GCG01B-C001  # refait une R4 seule (calques et images), même à jour
+    python tools/masques.py --dorure     # refait seulement la dorure (.f.webp) des R3 / R4
+    python tools/masques.py --palettes   # refait js/contours.js (palette du fond de chaque R3 / R4)
     python tools/masques.py --apercu A B # écrit un aperçu (image puis chaque masque) des cartes A, B… dans tools/.cache/
                                          # (A = numéro et rareté, ex. GCG01B-C003(4))
 
@@ -20,7 +22,8 @@ fond sans personnage), gardés dans tools/.cache/calques/.
 - .m.webp (R1 à R4) : où se pose le holo, toujours hors du personnage. R3 / R4 : le fond est métallisé, seuls ses
   blancs francs restent un peu mats ; ni le personnage ni le texte.
 - .f.webp (R3 / R4) : la dorure à chaud du bandeau du nom et, sur les personnages, de la goutte des PV : les pixels
-  dorés de ces deux formes, séparées (relevées sur toutes les cartes du même gabarit) ; jamais le coût des actions.
+  dorés de ces deux formes, séparées (relevées sur toutes les cartes du même gabarit) ; jamais le coût des actions ;
+  et la pastille de la rareté, en bas à droite après le numéro.
 - .s.webp (R3 / R4) : les points brillants du personnage, sur les reflets de ses parties claires et métallisées
   (armure, plis clairs des vêtements), pas la peau ni les zones sombres.
 - R4, trois calques, @2x, du plus bas au plus haut :
@@ -171,7 +174,7 @@ def frame(files):
     alpha_png(np.asarray(img, np.float32) / 255).save(FRAME, 'WEBP', quality=80, method=6)
 
 
-KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's'), '4': ('m', 'f', 's', 'p', 'b', 't')}
+KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's', 'l'), '4': ('m', 'f', 's', 'p', 'b', 't', 'l')}
 TEXT_TOP = .655  # haut du cadre du texte (fraction de la hauteur)
 
 
@@ -208,6 +211,7 @@ def masks(path, has_hp):
     hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
     hh, ww = lum.shape
     y = np.arange(hh)[:, None] / hh
+    x = np.arange(ww)[None, :] / ww
     blur = lambda img, rr: img.filter(ImageFilter.GaussianBlur(rr))
 
     if grade in '12':
@@ -242,11 +246,24 @@ def masks(path, has_hp):
     # Dorure : les pixels dorés (jaune-orangé, saturés et clairs) de la goutte des PV (ou du coût) et du bandeau du
     # nom, deux formes séparées relevées sur toutes les cartes du même gabarit ; pas leur intérieur crème.
     gold = smooth(16, 28, hue) * (1 - smooth(50, 60, hue)) * smooth(.32, .5, sat) * smooth(.33, .55, mx)
-    foil = gold * forms * alpha
+    # Dans le bandeau, l'intérieur est translucide : sur une carte dorée, il paraît doré lui aussi. Là, seulement les
+    # lettres du nom, plus claires que ce qui les entoure (relevées en pleine taille) ; le cadre, lui, est tout doré.
+    ff = at(lay['formes'], (w, h))
+    inner = f32(L8(ff).filter(ImageFilter.MinFilter(9))) * (np.arange(h)[:, None] / h < .14)
+    letters = smooth(.03, .08, flum - f32(L8(flum).filter(ImageFilter.GaussianBlur(5)))) * smooth(.45, .6, flum)
+    letters = f32(L8(letters).filter(ImageFilter.MaxFilter(3)))
+    keep = 1 - inner * (1 - letters)
+    keep = f32(L8(keep).resize((ww, hh), Image.BOX))
+    foil = gold * forms * keep * alpha
+    # La pastille de la rareté, en bas à droite juste après le numéro (toujours au même endroit) : dorée elle aussi.
+    box = smooth(.872, .882, x) * (1 - smooth(.915, .925, x)) * smooth(.932, .938, y) * (1 - smooth(.966, .972, y))
+    badge = smooth(12, 22, hue) * (1 - smooth(58, 68, hue)) * smooth(.2, .35, sat) * smooth(.3, .5, mx)
+    foil = np.maximum(foil, badge * box * txt * alpha)
     # La dorure est de l'or, pas du holo : pas d'arc-en-ciel par-dessus.
     holo *= 1 - np.clip(foil * 1.6, 0, 1)
     spots *= 1 - np.clip(foil * 1.6, 0, 1)
     out = {'m': blur(alpha_png(holo), .8), 'f': blur(alpha_png(foil), .5), 's': blur(alpha_png(spots), .5)}
+    out['l'] = alpha_png(lineart(path))
 
     if grade == '4':
         # R4, trois calques, @2x, faits par tools/r4.py (gardés dans tools/.cache/calques/). Couleurs à zéro
@@ -262,13 +279,50 @@ def masks(path, has_hp):
     return out, small
 
 
+def lineart(path):
+    """R3 / R4 : le contour des formes du décor (0 à 1, taille @2x), un trait fin que la page pose en or ou en argent
+    selon la palette de la carte. Sur le décor sans personnage ni texte (R4 : son calque de fond ; R3 : l'illustration
+    sans texte, hors du personnage) : bords nets des formes (Canny sur l'image lissée en gardant les bords), sans les
+    petits bouts isolés, ni autour des textes, ni sur le sceau, ni contre le bord de la carte."""
+    import cv2
+    fs = calques.cached(path)
+    if grade_of(path) == '4':
+        a = np.asarray(Image.open(fs['couche-b']).convert('RGB'))
+        keep = np.ones(a.shape[:2], np.float32)
+    else:
+        a = np.asarray(Image.open(fs['illustration']).convert('RGB'))
+        per = np.asarray(Image.open(fs['personnage']).convert('L'), np.float32) / 255
+        keep = 1 - np.clip(cv2.dilate(per, np.ones((7, 7), np.uint8)) * 2, 0, 1)
+    H, W = a.shape[:2]
+    txt = np.asarray(Image.open(fs['textes']).convert('L').resize((W, H)), np.float32) / 255
+    keep *= 1 - np.clip(cv2.dilate(txt, np.ones((21, 21), np.uint8)) * 2, 0, 1)
+    import r4
+    seal = cv2.resize(r4.seal_template(None), (W, H))
+    keep *= 1 - np.clip(cv2.dilate(seal, np.ones((9, 9), np.uint8)) * 30, 0, 1)
+    b = round(.02 * W)
+    keep[:b], keep[-b:], keep[:, :b], keep[:, -b:] = 0, 0, 0, 0
+    f = cv2.bilateralFilter(cv2.bilateralFilter(a, 9, 30, 5), 9, 30, 5)
+    e = np.maximum(cv2.Canny(f, 40, 90, L2gradient=True),
+                   cv2.Canny(cv2.cvtColor(f, cv2.COLOR_RGB2LAB)[..., 0], 30, 70, L2gradient=True)) > 0
+    n, lab, st, _ = cv2.connectedComponentsWithStats(e.astype(np.uint8), connectivity=8)
+    ok = np.zeros(n, bool)
+    ok[1:] = np.maximum(st[1:, 2], st[1:, 3]) >= 14 * W / 688
+    lab_f = cv2.cvtColor(f, cv2.COLOR_RGB2LAB).astype(np.float32)
+    g2 = sum((cv2.Sobel(lab_f[..., c], cv2.CV_32F, 1, 0) ** 2 + cv2.Sobel(lab_f[..., c], cv2.CV_32F, 0, 1) ** 2) * w
+             for c, w in ((0, 1), (1, .5), (2, .5)))
+    mag = np.sqrt(g2)
+    strength = np.clip(mag / max(np.percentile(mag, 93), 1e-6), .35, 1)  # un bord franc, un trait plein
+    m = cv2.GaussianBlur(ok[lab].astype(np.float32) * strength, (0, 0), .55) * 1.6
+    return np.clip(m, 0, 1) * keep
+
+
 def make(job):
     path, has_hp, force = job
     if not force and up_to_date(path):
         return 'gardé'
     for kind, img in masks(path, has_hp)[0].items():
         # R4 : le personnage et le fond comme les images ; les masques (brillance, textes : opacité seule), moins.
-        img.save(outputs(path)[kind], 'WEBP', quality={'p': 84, 'b': 82}.get(kind, 70), method=6)
+        img.save(outputs(path)[kind], 'WEBP', quality={'p': 90, 'b': 90}.get(kind, 70), method=6)
     return 'fait'
 
 
@@ -335,9 +389,95 @@ def carte(names):
         calques.run([p], force=True)
         make((p, card_id(p) in chars, True))
         print(p.stem, 'fait')
+    palettes()
+
+
+def palette(path):
+    """Teinte dominante (degrés) et chaleur (0 froid à 1 chaud) du fond d'une R3 ou R4 (R4 : son calque .b.webp ;
+    R3 : l'illustration sans texte, hors du personnage), pour accorder les contours (personnage, décor) à la carte :
+    or sur une carte chaude, argent sur une froide, teinté de sa couleur."""
+    if grade_of(path) == '4':
+        a = np.asarray(Image.open(path.with_name(f'{path.stem}.b.webp')).convert('RGB').resize((172, 240)), np.float32) / 255
+        bg = 1
+    else:
+        fs = calques.cached(path)
+        a = np.asarray(Image.open(fs['illustration']).convert('RGB').resize((172, 240)), np.float32) / 255
+        bg = 1 - np.asarray(Image.open(fs['personnage']).convert('L').resize((172, 240)), np.float32) / 255
+    mx, mn = a.max(-1), a.min(-1)
+    sat = (mx - mn) / np.maximum(mx, 1e-6)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    d = mx - mn + 1e-6
+    hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    w = sat * mx * (sat > .15) * bg
+    t = np.radians(hue)
+    h = np.degrees(np.arctan2((w * np.sin(t)).sum(), (w * np.cos(t)).sum())) % 360
+    warm = ((hue < 75) | (hue > 330)).astype(np.float32)
+    return round(float(h)), round(float((w * warm).sum() / max(w.sum(), 1e-6)), 2)
+
+
+def palette_perso(path):
+    """R4 : teinte (degrés) et saturation (0 à 1) du bord du personnage (son calque .p.webp, une bande le long de son
+    contour, sans le trait sombre du dessin), pour que son contour brillant prenne sa couleur."""
+    import cv2
+    a = np.asarray(Image.open(path.with_name(f'{path.stem}.p.webp')).convert('RGBA').resize((344, 480)), np.float32) / 255
+    inner = (a[..., 3] > .9).astype(np.uint8)
+    ring = (inner > 0) & (cv2.erode(inner, np.ones((9, 9), np.uint8)) == 0)
+    rgb = a[..., :3]
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = (mx - mn) / np.maximum(mx, 1e-6)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    d = mx - mn + 1e-6
+    hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    w = ring * (mx > .22) * mx
+    t = np.radians(hue)
+    ws = w * sat
+    h = np.degrees(np.arctan2((ws * np.sin(t)).sum(), (ws * np.cos(t)).sum())) % 360
+    return round(float(h)), round(float((w * sat).sum() / max(w.sum(), 1e-6)), 2)
+
+
+def palettes():
+    """js/contours.js : la palette de chaque R3 et R4 (palette()), pour la couleur de ses contours ; R4 : en plus,
+    celle du bord de son personnage (palette_perso())."""
+    out = {}
+    for p in sorted(sources()):
+        if grade_of(p) == '4' and p.with_name(f'{p.stem}.b.webp').exists():
+            out[p.stem] = palette(p) + palette_perso(p)
+        elif grade_of(p) == '3' and calques.cached(p)['illustration'].exists():
+            out[p.stem] = palette(p)
+    body = ','.join(f'"{k}":[{",".join(map(str, v))}]' for k, v in out.items())
+    head = ('// Généré par tools/masques.py : la palette du fond de chaque R3 et R4, [teinte en degrés, chaleur de 0 à 1],',
+            '// pour accorder ses contours (personnage, décor) à la carte (or sur une carte chaude, argent sur une froide) ;',
+            '// R4 : suivies de la teinte et de la saturation du bord du personnage, que prend son contour.',
+            "'use strict';", '', f'const CONTOURS = {{{body}}};', '')
+    (ROOT / 'js' / 'contours.js').write_text(chr(10).join(head), encoding='utf-8')
+    return out
+
+
+def dorure():
+    """Refait seulement la dorure (.f.webp) des R3 et R4."""
+    chars = characters()
+    files = [p for p in sources() if grade_of(p) in '34']
+    def one(p):
+        img = masks(p, card_id(p) in chars)[0]['f']
+        for k in range(5):  # sous Windows, un fichier lu au même moment (serveur, antivirus) refuse parfois l'écriture
+            try:
+                return img.save(outputs(p)['f'], 'WEBP', quality=70, method=6)
+            except OSError:
+                if k == 4:
+                    raise
+                import time
+                time.sleep(.5)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(6) as ex:
+        list(ex.map(one, files))
+    print(len(files), 'dorures refaites')
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == '--dorure':
+        return dorure()
+    if len(sys.argv) > 1 and sys.argv[1] == '--palettes':
+        return print(len(palettes()), 'palettes')
     if len(sys.argv) > 2 and sys.argv[1] == '--apercu':
         return apercu(sys.argv[2:])
     if len(sys.argv) > 2 and sys.argv[1] == '--carte':
@@ -356,6 +496,7 @@ def main():
     jobs = [(p, card_id(p) in chars, force or (grade_of(p) == '4' and '--r4' in sys.argv)) for p in files]
     with ProcessPoolExecutor() as ex:
         res = list(ex.map(make, jobs, chunksize=8))
+    palettes()
     size = sum(p.stat().st_size for p in IMG.rglob('*.[mfspbt].webp'))
     print(f"{res.count('fait')} cartes faites, {res.count('gardé')} gardées, masques et calques : {size / 1e6:.1f} Mo")
 

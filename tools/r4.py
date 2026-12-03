@@ -28,6 +28,7 @@ IMG = ROOT / 'img'
 CACHE = ROOT / 'tools' / '.cache' / 'calques'
 BIREFNET = ROOT / 'tools' / '.cache' / 'modele' / 'BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx'  # comme calques.py
 TPL = (688, 960)  # taille commune des gabarits
+REST = 3 / 255  # écart toléré au repos entre les trois calques et l'image
 
 
 def f32(img):
@@ -541,10 +542,20 @@ def finish(a4, art, clean, per, hide, ta):
     bg = inpaint(art, behind)
     pa = np.clip((per - .35) / .3, 0, 1)
     pa = pa * pa * (3 - 2 * pa)
+    # Là où le personnage est translucide (traînée de flammes, voile), le fond rebouché dessous n'a plus ce qu'il
+    # laissait voir : si aucune couleur ne suffit à redonner l'image à cette opacité, il devient juste assez opaque.
+    reach = np.where(clean > bg, (clean - bg) / np.maximum(1 - bg, 1e-3), (bg - clean) / np.maximum(bg, 1e-3)).max(-1)
+    pa = np.where(pa > .02, np.maximum(pa, np.clip(reach, 0, 1)), pa)
     # Couleurs des bords flous (personnage, textes) : au repos, les trois calques l'un sur l'autre redonnent l'image.
     a = pa[..., None]
     pc = np.where(a > .15, np.clip((clean - (1 - a) * bg) / np.maximum(a, .15), 0, 1), clean)
     under = pc * a + bg * (1 - a)
+    # Au repos, rien ne doit manquer : là où le fond a été rebouché sans que le personnage le recouvre (la marge autour
+    # des textes, la bande autour du personnage), le calque du dessus, qui pose l'image elle-même, reprend juste ce
+    # qu'il faut d'opacité pour redonner l'original (sur le personnage, seulement autour des textes : son contour
+    # gravé passe sur son bord).
+    gap = np.abs(a4 - under).max(-1)
+    ta = np.maximum(ta, np.where(hide | (behind & (pa < .02)), np.clip(1 - REST / np.maximum(gap, 1e-6), 0, 1), 0))
     t_ = ta[..., None]
     trgb = np.where(t_ > .03, np.clip((a4 - (1 - t_) * under) / np.maximum(t_, .03), 0, 1), a4)
     return {'t': np.dstack([trgb, ta]), 'p': np.dstack([pc, pa]), 'b': bg}

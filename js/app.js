@@ -113,7 +113,7 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // --fp, le calque du personnage lui-même (son contour gravé, argent et or, en est tiré : .cf-edge).
 // R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 't', 'p'] };
+const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's', 'l'], '4': ['m', 'f', 's', 't', 'p', 'l'] };
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js, jamais la même sur deux cartes), en variables.
 function shineAttrs(id, g) {
@@ -121,6 +121,14 @@ function shineAttrs(id, g) {
   let cls = '';
   if (MASKS[g] && IMAGES.has(`${id}#${g}`)) for (const k of MASKS[g]) vars.push(`--f${k}:url('${maskUrl(id, g, k)}')`);
   if (g === '2') vars.push(`--fc:url('${FRAME_R2}')`);
+  // R3 / R4 : la couleur des contours (personnage, décor), accordée à la palette de la carte (js/contours.js :
+  // teinte, chaleur) : or sur une carte chaude, argent teinté de sa couleur sur une froide.
+  const pal = typeof CONTOURS !== 'undefined' && CONTOURS[`${id}(${g})`];
+  if ((g === '3' || g === '4') && pal) {
+    const [h, w, ph, ps] = pal;
+    vars.push(`--eh:${h}`, `--ew:${Math.min(1, Math.max(0, (w - .3) / .4)).toFixed(2)}`);
+    if (ph !== undefined) vars.push(`--ph:${ph}`, `--ps:${ps}`);  // R4 : la couleur du bord du personnage
+  }
   if (g === '3' || g === '4') {
     const t = textureCss(id);
     cls = ` tx-${t.kind}`;
@@ -146,8 +154,9 @@ function faceHtml(card, g, { big = false } = {}) {
     const lazy = big ? '' : ' loading="lazy"';
     return `
     <div class="cf g${g} t-${card.type} has-photo${shine.cls}${big ? ' big' : ''}"${shine.style}>
-      <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>
+      <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>${g === '3' ? '<i class="cf-line"></i>' : ''}
       ${g === '4' && IMAGES.has(`${card.id}#4`) ? `<img class="cf-plate" src="${maskUrl(card.id, g, 'b')}" alt="" draggable="false" decoding="async"${lazy}>
+      <i class="cf-line"></i>
       <img class="cf-pop" src="${maskUrl(card.id, g, 'p')}" alt="" draggable="false" decoding="async"${lazy}>
       <i class="cf-edge"><i></i></i>
       <img class="cf-text" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>` : ''}

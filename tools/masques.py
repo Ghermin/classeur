@@ -22,11 +22,11 @@ fond sans personnage), gardés dans tools/.cache/calques/.
   dorés de ces deux formes, séparées (relevées sur toutes les cartes du même gabarit) ; jamais le coût des actions.
 - .s.webp (R3 / R4) : les points brillants du personnage, sur les reflets de ses parties claires et métallisées
   (armure, plis clairs des vêtements), pas la peau ni les zones sombres.
-- R4, trois calques en couleurs, @2x, du plus bas au plus haut :
+- R4, trois calques, @2x, du plus bas au plus haut :
   .b.webp le fond : le décor reconstitué derrière le personnage, l'image ailleurs (glisse un peu à l'opposé) ;
   .p.webp le personnage, sans le texte (rebouché dessous), bord net (glisse un peu avec l'inclinaison) ;
   .t.webp où reposer l'image elle-même, immobile, par-dessus : tous les textes, icônes, numéro, marque, bandeau du
-  nom et goutte des PV. Au repos, la carte est exactement l'image.
+  nom et goutte des PV, sceau (opacité seule). Au repos, la carte est l'image.
 - img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
   moyenne des contours de toutes les R2).
 Masques blancs avec l'effet dans le canal alpha (lu par mask-image). Demande Pillow, numpy, onnxruntime et opencv-python-headless.
@@ -248,21 +248,16 @@ def masks(path, has_hp):
     out = {'m': blur(alpha_png(holo), .8), 'f': blur(alpha_png(foil), .5), 's': blur(alpha_png(spots), .5)}
 
     if grade == '4':
-        # R4, trois calques en couleurs, @2x. Partout où il n'y a ni texte ni personnage, chacun est l'image elle-même :
-        # au repos, la carte est exactement l'image. Sous le texte (et le nom, les PV), l'illustration rebouchée.
-        photo = f32(Image.open(path.with_name(f'{path.stem}@2x.webp')).convert('RGB'))
-        H2, W2 = photo.shape[:2]
-        top = np.maximum(lay['textes'], lay['formes'])
-        under = f32(dilate(L8(top), 2).filter(ImageFilter.GaussianBlur(1)))[..., None]
-        base = photo * (1 - under) + lay['illustration'] * under
-        # Le texte, le nom et les PV : pris sur l'image, posés dessus, immobiles.
-        out['t'] = alpha_png(f32(L8(top).filter(ImageFilter.GaussianBlur(.7))))
-        # Ce qui ressort : le personnage, sans le texte (rebouché dessous), bord net.
-        pa = smooth(.3, .7, lay['personnage'])
-        out['p'] = Image.fromarray(np.dstack([base * 255 + .5, pa * 255 + .5]).clip(0, 255).astype(np.uint8), 'RGBA')
-        # Le fond : le décor reconstitué derrière le personnage (même zone que dans tools/calques.py), l'image ailleurs.
-        behind = f32(dilate(L8(lay['personnage'] > .15), max(1, round(W2 * .006))).filter(ImageFilter.GaussianBlur(2)))[..., None]
-        out['b'] = Image.fromarray((np.clip(base * (1 - behind) + lay['fond'] * behind, 0, 1) * 255 + .5).astype(np.uint8))
+        # R4, trois calques, @2x, faits par tools/r4.py (gardés dans tools/.cache/calques/). Couleurs à zéro
+        # là où le calque est transparent : elles ne se voient pas, et l'image pèse bien moins.
+        fs = calques.cached(path)
+        a = np.array(Image.open(fs['couche-p']).convert('RGBA'))
+        a[a[..., 3] == 0, :3] = 0
+        out['p'] = Image.fromarray(a, 'RGBA')
+        # Les textes : leur opacité seule (la page y pose l'image de la carte, déjà chargée) : bien plus léger qu'un
+        # calque en couleurs, et la même chose à l'œil.
+        out['t'] = alpha_png(np.asarray(Image.open(fs['couche-t']).convert('RGBA'))[..., 3] / 255)
+        out['b'] = Image.open(fs['couche-b']).convert('RGB')
     return out, small
 
 
@@ -271,7 +266,8 @@ def make(job):
     if not force and up_to_date(path):
         return 'gardé'
     for kind, img in masks(path, has_hp)[0].items():
-        img.save(outputs(path)[kind], 'WEBP', quality=82 if kind in 'pb' else 70, method=6)
+        # R4 : le personnage et le fond comme les images ; les masques (brillance, textes : opacité seule), moins.
+        img.save(outputs(path)[kind], 'WEBP', quality={'p': 84, 'b': 82}.get(kind, 70), method=6)
     return 'fait'
 
 

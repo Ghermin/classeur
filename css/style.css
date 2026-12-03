@@ -263,7 +263,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background: radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .85) 8%, rgba(255, 255, 255, .25) 30%, rgba(0, 0, 0, .35) 90%);
 }
 .cf.active .glare { opacity: .8; }
-.missing .holo, .missing .glare, .tile:not(.owned) .holo, .tile:not(.owned) .glare { display: none; }
+.tile:not(.owned) .holo, .tile:not(.owned) .glare { display: none; }
 
 /* Ta photo remplace le dessin ; la brillance de la rareté passe par-dessus. */
 .cf-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
@@ -349,7 +349,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    R4 comme R3, en trois calques (du plus bas au plus haut) : le fond, qui glisse un peu à l'opposé quand on
        l'incline ; le personnage, qui glisse un peu avec ; les textes, le nom et les PV, immobiles par-dessus
    Tout suit le dessin de chaque carte : masques calculés par tools/masques.py (--fm fond, --ff dorure,
-   --fs points du personnage, --ft textes des R4, --fc cadre des R2). Comme une vraie carte : presque rien à plat,
+   --fs points du personnage, --fc cadre des R2). Comme une vraie carte : presque rien à plat,
    l'effet s'allume quand on l'incline (--hyp = inclinaison, 0 à 1). Les points (grain, paillettes, encre) restent
    fixes sur la carte : seule la lumière, et donc ceux qui brillent, change. */
 .cf.has-photo {
@@ -368,7 +368,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background: radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .6) 4%, rgba(255, 255, 255, .14) 28%, rgba(0, 0, 0, .16) 95%);
 }
 .foil, .ink, .spot, .rim { opacity: 0; }
-:is(.tile:not(.owned), .missing) :is(.foil, .ink, .spot, .rim) { display: none; }
+.tile:not(.owned) :is(.foil, .ink, .spot, .rim) { display: none; }
 /* Masque du fond : partout sauf le personnage (sans masque : toute la carte) */
 .cf.has-photo .holo, .cf.has-photo:is(.g3, .g4) .ink {
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
@@ -463,18 +463,17 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   opacity: calc(var(--hyp) * .3); mix-blend-mode: screen;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='1' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 20 -16.5'/%3E%3C/filter%3E%3Crect width='110' height='110' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 110px 110px;
 }
-/* R4 : trois calques, du plus bas au plus haut (tools/calques.py). Le fond (.b.webp) : le décor, reconstitué derrière
-   le personnage ; le personnage (.p.webp, sans le texte, rebouché dessous), sans ombre ni trait de contour ; le
-   texte, immobile : tout le texte de la carte (--ft : effets, icônes, étiquettes du coin, numéro,
-   marques, nom et PV), pris sur l'image : le personnage passe dessous. */
+/* R4 : trois calques, du plus bas au plus haut (tools/r4.py). Le fond (.b.webp) : le décor, reconstitué derrière le
+   personnage, sans aucun texte ; le personnage (.p.webp), avec son arme et ses vêtements, sans le texte (rebouché
+   dessous) ; les textes : l'image de la carte elle-même (déjà chargée), seulement là où le masque --ft (.t.webp,
+   léger) le dit : effets et icônes, coin en haut à droite, numéro, marques, nom et PV, sceau. Au repos, les trois font
+   l'image. */
 .cf-plate { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; -webkit-user-drag: none; }
-.cf-pop {
+:is(.cf-pop, .cf-text) {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none;
   user-select: none; -webkit-user-drag: none;
 }
 .cf-text {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none;
-  user-select: none; -webkit-user-drag: none;
   -webkit-mask: var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
@@ -486,19 +485,19 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo.g4 .cf-plate {
   translate: calc((var(--bgx) - 50%) * -.025) calc((var(--bgy) - 50%) * -.025);
 }
-:is(.tile:not(.owned), .missing) :is(.cf-pop, .cf-plate, .cf-text) { display: none; }
+.tile:not(.owned) :is(.cf-pop, .cf-plate, .cf-text) { display: none; }
 
 /* Fiche : grande carte ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
-.cf.big { border-radius: 4.5% / 3.2%; touch-action: none; cursor: grab; }
-.cf.big.has-photo:not(.active):not(.missing) { animation: sway 7s ease-in-out infinite alternate; }
+.cf.big { border-radius: 4.5% / 3.2%; touch-action: pan-y; }
+@media (hover: hover) and (pointer: fine) { .cf.big { cursor: grab; } }
+.cf.big.has-photo:not(.active) { animation: sway 7s ease-in-out infinite alternate; }
 @keyframes sway {
   0% { --bgx: 38%; --bgy: 42%; --mx: 30%; --my: 25%; --hyp: .35; --rx: 3deg; --ry: -4deg; }
   50% { --bgx: 52%; --bgy: 50%; --mx: 55%; --my: 40%; --hyp: .15; --rx: 0deg; --ry: 1deg; }
   100% { --bgx: 64%; --bgy: 58%; --mx: 75%; --my: 55%; --hyp: .4; --rx: -3deg; --ry: 5deg; }
 }
-.cf.big:not(.has-photo):not(.active):not(.missing) .holo { animation: drift 6s ease-in-out infinite alternate; }
+.cf.big:not(.has-photo):not(.active) .holo { animation: drift 6s ease-in-out infinite alternate; }
 @keyframes drift { from { background-position: 20% 30%; } to { background-position: 80% 70%; } }
-.cf.big.missing { filter: grayscale(1) contrast(.85); opacity: .5; }
 @media (prefers-reduced-motion: reduce) {
   .cf, .cf.active { transition: none; transform: none; }
   .cf.big .holo, .cf.big { animation: none !important; }
@@ -642,7 +641,6 @@ dialog.zoom .x { position: fixed; top: max(12px, env(safe-area-inset-top)); righ
 }
 .rv-pick img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
 .rv-pick .gem { display: block; width: 100%; height: 100%; border: 0; border-radius: 0; }
-.rv:not(.has) .rv-pick img, .rv:not(.has) .rv-pick .gem { filter: grayscale(1) contrast(.85); opacity: .45; }
 .rv.sel .rv-pick { outline-color: var(--pg-accent); }
 .rv-check {
   display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 6px; border-radius: 99px;

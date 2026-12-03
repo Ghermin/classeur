@@ -511,19 +511,19 @@ def decompose(p, tpl, debug=None):
     return out
 
 
-def person(p, clean, occ=None, auto=None):
-    """Le personnage (0 à 1) sur l'illustration sans texte : les détoureurs, les indices SAM (auto, s'ils sont déjà
-    calculés), puis le tracé à la main s'il y en a un (tools/r4-mains/, fait avec tools/detourage.py) ; trous
-    intérieurs bouchés."""
+def person(p, clean, occ=None):
+    """Le personnage (0 à 1) sur l'illustration sans texte : le tracé à la main s'il y en a un (tools/r4-mains/, fait
+    avec tools/detourage.py), recollé aux contours ; sinon les détoureurs et les indices SAM ; trous intérieurs
+    bouchés."""
     H, W = clean.shape[:2]
-    per = auto_person(p, clean) if auto is None else auto
     main = hand(p, (W, H))
-    if main is not None:
-        per = refine(per, main, toon(p, clean))
+    per = refine(main, clean, ia=decide(p, (W, H))) if main is not None else auto_person(p, clean)
     if occ is not None:
         per = np.maximum(per, occ.astype(np.float32))
     solid = fill_holes(per > .5, .002 * W * H)
-    return np.where(solid & (per <= .5), 1, per).astype(np.float32)
+    holes = solid & (per <= .5)
+    # le trou bouché et son pourtour à demi transparent (sinon un trait fin reste autour, visible en inclinant)
+    return np.where(holes | (dil(holes, 2) & solid), 1, per).astype(np.float32)
 
 
 def auto_person(p, clean):
@@ -553,8 +553,6 @@ def finish(a4, art, clean, per, hide, ta):
 # ------------------------------------------------------------------ détourage à la main (tools/detourage.py)
 
 MAINS = ROOT / 'tools' / 'r4-mains'  # un tracé grossier par carte : <numéro>.png, blanc = personnage
-TOONOUT = ROOT / 'tools' / '.cache' / 'modele' / 'birefnet-toonout.onnx'
-TOON_CACHE = ROOT / 'tools' / '.cache' / 'toonout'
 
 
 def hand(p, size):
@@ -564,46 +562,83 @@ def hand(p, size):
     return f32(Image.open(f).convert('L').resize(size, Image.BILINEAR))
 
 
-def toon(p, clean):
-    """ToonOut (BiRefNet affiné sur des personnages d'anime ; export ONNX de sprited/birefnet-toonout-onnx, sortie déjà
-    en sigmoïde) : prend bien les armes, les jambes, les nattes, mais aussi beaucoup de décor (flammes, bulles, éclairs).
-    Ne sert que dans la bande d'incertitude d'un tracé à la main. Gardé dans tools/.cache/toonout/."""
-    H, W = clean.shape[:2]
-    f = TOON_CACHE / f'{card_id(p)}(4).png'
-    if f.exists():
-        return f32(Image.open(f).convert('L').resize((W, H), Image.BILINEAR))
-    if not TOONOUT.exists():
+def decide(p, size):
+    """Les zones peintes au pinceau « l'IA décide » (tools/r4-mains/<numéro>.ia.png) : ViTMatte y tranche tout seul,
+    aussi large que soit la zone (un rond grossier autour d'un flocon), dedans comme dehors du tracé."""
+    f = MAINS / f'{card_id(p)}.ia.png'
+    if not f.exists():
         return None
-    sess = session(TOONOUT, gpu=False)
-    x = f32(rgb8(clean).resize((1024, 1024), Image.BICUBIC))
-    x = (x - np.array([.485, .456, .406], np.float32)) / np.array([.229, .224, .225], np.float32)
-    run = lambda x: sess.run(None, {'image': np.ascontiguousarray(x.transpose(2, 0, 1)[None])})[0][0, 0]
-    y = (run(x) + run(x[:, ::-1])[:, ::-1]) / 2
-    TOON_CACHE.mkdir(parents=True, exist_ok=True)
-    L8(y).resize((W, H), Image.BILINEAR).save(f)
-    return f32(Image.open(f))
+    return f32(Image.open(f).convert('L').resize(size, Image.BILINEAR)) > .5
 
 
-BAND = .02  # demi-largeur de la bande d'incertitude autour du tracé, en fraction de la largeur de la carte
+BAND = .012  # demi-largeur de la bande d'incertitude autour du tracé, en fraction de la largeur de la carte (~10 px)
+VENV = ROOT / 'tools' / '.cache' / 'venv-dml' / 'Scripts' / 'python.exe'  # torch et transformers, pour ViTMatte
 
 
-def refine(per, main, toon=None, band=BAND):
+SEED = .2  # écart de couleur (RGB, 0 à 1) au pourtour d'une zone « l'IA décide » au-delà duquel c'est l'objet
+
+
+def ia_seeds(clean, ia, m):
+    """Dans une zone « l'IA décide », ViTMatte n'a aucun point de départ et penche pour le fond (un petit flocon peint en
+    jaune restait dans le décor). Le pourtour de la zone, hors du tracé, c'est le fond qu'on a entouré : ce qui, dedans,
+    s'en écarte nettement par la couleur est l'objet (sûr), et ViTMatte n'en affine que le bord."""
+    import cv2
+    H, W = ia.shape
+    strong = np.zeros((H, W), bool)
+    weak = np.zeros((H, W), bool)
+    n, lab = cv2.connectedComponents(ia.astype(np.uint8), connectivity=8)
+    near = dil(m, 2)
+    med = cv2.medianBlur((clean * 255 + .5).astype(np.uint8), (round(.036 * W) | 1)).astype(np.float32) / 255
+    local = np.linalg.norm(clean - med, axis=-1)  # écart à la couleur du fond tout autour (~30 px)
+    for k in range(1, n):
+        comp = lab == k
+        ring = dil(comp, .008 * W) & ~ia & ~near
+        if ring.sum() < 50:
+            continue
+        cols = clean[ring].astype(np.float32)
+        if len(cols) > 4000:
+            cols = cols[np.random.default_rng(0).choice(len(cols), 4000, replace=False)]
+        K = min(4, len(cols))
+        _, _, centers = cv2.kmeans(cols, K, None, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 20, 1e-3), 3,
+                                   cv2.KMEANS_PP_CENTERS)
+        ys, xs = np.nonzero(comp)
+        d = np.sqrt(((clean[ys, xs][:, None, :] - centers[None]) ** 2).sum(-1)).min(1)
+        # ... ou du fond juste autour (un petit flocon blanc sur un ciel clair, dans une grande zone au pourtour varié)
+        lo = local[ys, xs]
+        strong[ys, xs] = (d > SEED) | (lo > SEED)
+        weak[ys, xs] = (d > SEED / 2) | (lo > SEED / 2)
+    # par hystérésis : ce qui s'écarte un peu, d'un seul tenant avec ce qui s'écarte nettement (le flocon pâle entier,
+    # pas seulement le bout de ses branches)
+    n, lab = cv2.connectedComponents(weak.astype(np.uint8), connectivity=8)
+    hit = np.zeros(n, bool)
+    hit[lab[strong]] = True
+    hit[0] = False
+    out = hit[lab]
+    return ero(drop_small(out, (.004 * W) ** 2), 1)
+
+
+def refine(main, clean, band=BAND, ia=None):
     """Le tracé à la main est grossier : bien à l'intérieur, c'est le personnage ; bien à l'extérieur, le décor ; dans
-    la bande entre les deux, les détoureurs décident. ToonOut, qui prend aussi le décor (flammes…), seulement près de
-    ce que le tracé ajoute au personnage des détoureurs (arme, jambes, flammes voulues), et sans dépasser le tracé : il
-    le resserre (une lance plus fine que le trait) mais n'y ajoute rien (il prend, sûr de lui, le halo des flammes)."""
-    W = per.shape[1]
+    la bande entre les deux, ViTMatte (tools/vitmatte.py) recolle le bord sur les vrais contours de l'image. Les
+    détoureurs n'y ont plus leur mot : le tracé fait foi (ToonOut, essayé, y ajoutait le halo des flammes). Une bande
+    plus large abîme les effets translucides (traînées de glace) : là où il faut plus de marge, la zone est peinte à
+    la main (ia, pinceau « l'IA décide »)."""
+    import subprocess
+    import tempfile
+    W = main.shape[1]
     m = main > .5
-    inside = ero(m, band * W)
-    outside = ~dil(m, band * W)
-    within = f32(L8(m).filter(ImageFilter.GaussianBlur(.002 * W)))  # le bord du tracé, adouci
-    # Ce que le tracé enlève au personnage des détoureurs (gommé à la main) ne revient pas par la bande.
-    removed = dil(drop_small(~m & (per > .5), (band * W) ** 2), band * W)
-    guess = np.where(removed, np.minimum(per, within), per)
-    if toon is not None:
-        added = dil(drop_small(m & (per < .5), (band * W) ** 2), band * W)
-        guess = np.where(added, np.maximum(guess, np.minimum(toon, within)), guess)
-    return np.where(inside, 1, np.where(outside, 0, guess)).astype(np.float32)
+    tri = np.where(ero(m, band * W), 255, np.where(dil(m, band * W), 128, 0)).astype(np.uint8)
+    if ia is not None:
+        tri[ia] = 128
+        tri[ia_seeds(clean, ia, m)] = 255
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rgb8(clean).save(d / 'image.png')
+        Image.fromarray(tri).save(d / 'zones.png')
+        subprocess.run([str(VENV), str(ROOT / 'tools' / 'vitmatte.py'), str(d / 'image.png'), str(d / 'zones.png'),
+                        str(d / 'alpha.png')], check=True, capture_output=True)
+        a = f32(Image.open(d / 'alpha.png'))
+    return np.where(tri == 255, 1, np.where(tri == 0, 0, a)).astype(np.float32)
 
 
 def composite(lay, dx=0., dy=0.):

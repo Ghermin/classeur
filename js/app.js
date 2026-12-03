@@ -106,23 +106,24 @@ function initials(name) {
 // Image d'une carte : celle de cette rareté (img/), sinon celle d'une autre rareté de la même carte.
 const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.webp` : null);
 // Masques (tools/masques.py) : --fm, où se pose le holo (jamais sur le personnage) ; R3 / R4 : --ff, la dorure
-// (cadre et nom du bandeau, goutte des PV), --fs, les points brillants du personnage ; R4 : --fp, ce qui ressort de
-// la carte (parallaxe), et son fond (.b.webp, en couleurs : ce qui est derrière, reconstitué) posé sous la copie
-// qui glisse, pour qu'elle ne laisse pas voir un second contour ; --ft, les caractères du texte, reposés par-dessus
-// (la copie passe sous le texte). R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
+// (bandeau du nom, goutte des PV), --fs, les points brillants du personnage ; R4 : trois calques en couleurs, du fond
+// vers le dessus : .b.webp le décor reconstitué derrière le personnage, le nom et les PV ; .p.webp ce qui ressort de
+// la carte (personnage, bandeau du nom, goutte des PV, sans le texte), qui glisse quand on incline ; puis le texte
+// (--ft : tous les textes et icônes de la carte), reposé par-dessus, immobile.
+// R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 'p', 't'] };
+const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 't'] };
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
-// Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js), passée en classe tx-… et en variable.
+// Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js, jamais la même sur deux cartes), en variables.
 function shineAttrs(id, g) {
   const vars = [];
   let cls = '';
   if (MASKS[g] && IMAGES.has(`${id}#${g}`)) for (const k of MASKS[g]) vars.push(`--f${k}:url('${maskUrl(id, g, k)}')`);
   if (g === '2') vars.push(`--fc:url('${FRAME_R2}')`);
   if (g === '3' || g === '4') {
-    const [kind, arg] = textureOf(id);
-    cls = ` tx-${kind}`;
-    if (arg) vars.push(`${kind === 'ondes' ? '--tc' : kind === 'lignes' ? '--ta' : '--tz'}:${arg}`);
+    const t = textureCss(id);
+    cls = ` tx-${t.kind}`;
+    vars.push(`--tx:${t.tx}`, `--txs:${t.txs}`);
   }
   return { cls, style: vars.length ? ` style="${vars.join(';')}"` : '' };
 }
@@ -141,12 +142,13 @@ function faceHtml(card, g, { big = false } = {}) {
   const photo = imageUrl(card.id, g)?.replace(/\.webp$/, big ? '@2x.webp' : '.webp');
   if (photo) {
     const shine = shineAttrs(card.id, g);
+    const lazy = big ? '' : ' loading="lazy"';
     return `
     <div class="cf g${g} t-${card.type} has-photo${shine.cls}${big ? ' big' : ''}"${shine.style}>
-      <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${big ? '' : ' loading="lazy"'}>
-      ${g === '4' && IMAGES.has(`${card.id}#4`) ? `<img class="cf-plate" src="${maskUrl(card.id, g, 'b')}" alt="" draggable="false" decoding="async"${big ? '' : ' loading="lazy"'}>
-      <img class="cf-pop" src="${photo}" alt="" draggable="false">
-      <img class="cf-txt" src="${photo}" alt="" draggable="false">` : ''}
+      <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>
+      ${g === '4' && IMAGES.has(`${card.id}#4`) ? `<img class="cf-plate" src="${maskUrl(card.id, g, 'b')}" alt="" draggable="false" decoding="async"${lazy}>
+      <img class="cf-pop" src="${maskUrl(card.id, g, 'p')}" alt="" draggable="false" decoding="async"${lazy}>
+      <img class="cf-text" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>` : ''}
       <i class="holo"></i><i class="spot"></i><i class="ink"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>
     </div>`;
   }
@@ -353,13 +355,13 @@ function refreshProgress() {
 
 // ------------------------------------------------------------------ effet holo
 
-function tilt(el, x, y) {
-  // x, y entre 0 et 1
+function tilt(el, x, y, gain = 1) {
+  // x, y entre 0 et 1 ; gain : force de l'effet (un peu plus au gyroscope, où le téléphone bouge peu)
   el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
   el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
   el.style.setProperty('--rx', `${((0.5 - y) * 22).toFixed(2)}deg`);
   el.style.setProperty('--ry', `${((x - 0.5) * 26).toFixed(2)}deg`);
-  el.style.setProperty('--hyp', Math.min(1, Math.hypot(x - 0.5, y - 0.5) * 2).toFixed(3));
+  el.style.setProperty('--hyp', Math.min(1, Math.hypot(x - 0.5, y - 0.5) * 2 * gain).toFixed(3));
   el.style.setProperty('--bgx', `${(30 + x * 40).toFixed(1)}%`);
   el.style.setProperty('--bgy', `${(30 + y * 40).toFixed(1)}%`);
 }
@@ -396,13 +398,14 @@ $('#grid').addEventListener('pointerout', (e) => {
   if (cf && !box.contains(e.relatedTarget)) untilt(cf);
 });
 
-// Gyroscope dans la fiche (Android ; iOS demande une autorisation, on s'en passe).
+// Gyroscope dans la fiche (Android ; iOS demande une autorisation, on s'en passe). Un peu plus sensible que le doigt,
+// et l'effet un peu plus fort : on incline peu un téléphone qu'on tient en main.
 let gyroEl = null;
 function onOrient(e) {
-  if (!gyroEl || gyroEl.matches(':hover') || e.beta == null) return;
-  const x = Math.max(0, Math.min(1, 0.5 + (e.gamma || 0) / 50));
-  const y = Math.max(0, Math.min(1, 0.5 + ((e.beta || 0) - 45) / 50));
-  tilt(gyroEl, x, y);
+  if (!gyroEl || !gyroEl.isConnected || gyroEl.matches(':hover') || e.beta == null) return;
+  const x = Math.max(0, Math.min(1, 0.5 + (e.gamma || 0) / 40));
+  const y = Math.max(0, Math.min(1, 0.5 + ((e.beta || 0) - 45) / 40));
+  tilt(gyroEl, x, y, 1.35);
   gyroEl.classList.add('active');
 }
 if ('DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission !== 'function') {
@@ -428,25 +431,62 @@ function openCard(id, g) {
   for (const r of PERSOS[c.character] || []) tags.push(`${icon(r)}${esc(REGIONS[r])}`);
   if (c.character && c.character !== c.name) tags.push(`<img class="av" src="${esc(avatarUrl(c.character))}" alt="">${esc(c.character)}`);
   $('#d-tags').innerHTML = tags.map((t) => `<li class="pg-chip">${t}</li>`).join('');
+  $('#d-stage').innerHTML = '';
+  $('#d-stage')._n = 0;
   drawDetailCard();
   drawGrades();
   const dlg = $('#dlg-card');
   if (!dlg.open) dlg.showModal();
 }
 
-function drawDetailCard() {
-  const c = byId.get(current.id);
-  const n = count(c.id, current.g);
-  $('#d-stage').innerHTML = faceHtml(c, current.g, { big: true });
-  fallback1x($('#d-stage'));
-  const cf = $('#d-stage .cf');
-  cf.classList.toggle('missing', !n);
+// Raretés dans l'ordre où la carte les a, et le sens d'un changement (1 : la suivante, -1 : la précédente).
+const stepOf = (from, to) => Math.sign(GRADE_ORDER.indexOf(to) - GRADE_ORDER.indexOf(from));
+
+// Une image est prête : chargée (ou, si l'agrandie @2x manque, son remplaçant chargé), sinon on n'attend pas plus de 3 s.
+function loaded(img) {
+  if (img.complete && img.naturalWidth) return img.decode().catch(() => {});
+  return new Promise((res) => {
+    img.addEventListener('load', () => img.decode().catch(() => {}).then(res));
+    setTimeout(res, 3000);
+  });
+}
+
+// Pose une carte sur une scène (fiche ou vue en grand) : la nouvelle attend ses images (un repère animé s'affiche si
+// c'est long), puis arrive en fondu ou en glissant (dir : 1 depuis la droite, -1 depuis la gauche) pendant que
+// l'ancienne s'en va. Un changement plus récent annule celui qui attendait encore.
+function showFace(stage, g, { dir = 0, missing = false } = {}) {
+  const n = (stage._n = (stage._n || 0) + 1);
+  const olds = [...stage.querySelectorAll('.cf')];
+  stage.insertAdjacentHTML('beforeend', faceHtml(byId.get(current.id), g, { big: true }));
+  const cf = stage.lastElementChild;
+  fallback1x(cf);
+  cf.classList.toggle('missing', missing);
+  cf.style.setProperty('--dir', dir);
+  cf.classList.add('enter');
+  const slow = setTimeout(() => { if (n === stage._n) stage.classList.add('loading'); }, 120);
+  Promise.all([...cf.querySelectorAll('img')].map(loaded)).then(() => {
+    clearTimeout(slow);
+    if (n !== stage._n) { cf.remove(); return; }
+    stage.classList.remove('loading');
+    requestAnimationFrame(() => {
+      cf.classList.remove('enter');
+      for (const o of olds) {
+        if (!o.isConnected) continue;
+        untilt(o);
+        o.style.setProperty('--dir', -dir);
+        o.classList.add('leave');
+        setTimeout(() => o.remove(), reduceMotion.matches ? 0 : 420);
+      }
+    });
+  });
   bindTilt(cf);
-  onTap(cf, openZoom);
   gyroEl = cf;
-  $('#d-hint').textContent = n
-    ? 'Bouge le doigt ou la souris sur la carte, touche-la pour la voir en grand.'
-    : 'Pas encore dans ta collection : coche-la pour la voir briller.';
+  return cf;
+}
+
+function drawDetailCard(dir = 0) {
+  const cf = showFace($('#d-stage'), current.g, { dir, missing: !count(current.id, current.g) });
+  onTap(cf, openZoom);
 }
 
 // Un appui bref sans glisser (le glisser incline la carte).
@@ -459,21 +499,58 @@ function onTap(el, fn) {
   });
 }
 
-// La carte en grand, par-dessus la fiche ; un appui dessus la referme.
-function openZoom() {
-  const c = byId.get(current.id);
-  $('#z-stage').innerHTML = faceHtml(c, current.g, { big: true });
-  fallback1x($('#z-stage'));
-  const cf = $('#z-stage .cf');
-  cf.classList.toggle('missing', !count(c.id, current.g));
-  bindTilt(cf);
+// Change la rareté affichée (fiche, et vue en grand si elle est ouverte).
+function pickGrade(g) {
+  if (g === current.g) return;
+  const dir = stepOf(current.g, g);
+  current.g = g;
+  drawGrades();
+  drawDetailCard(dir);
+  if ($('#dlg-zoom').open) drawZoom(dir);
+}
+
+// La carte en grand, par-dessus la fiche, toujours en couleurs (même une rareté qu'on n'a pas encore) ; un appui
+// dessus la referme, un glissé rapide vers la gauche ou la droite passe à la rareté suivante ou précédente.
+function drawZoom(dir = 0) {
+  const cf = showFace($('#z-stage'), current.g, { dir });
   onTap(cf, () => closeDialog($('#dlg-zoom')));
-  gyroEl = cf;
+  const c = byId.get(current.id);
+  $('#z-dots').innerHTML = c.grades.length < 2 ? '' : c.grades.map((g) =>
+    `<button type="button" data-g="${g}" aria-pressed="${g === current.g}" aria-label="${GRADES[g].label}">${GRADES[g].label}</button>`).join('');
+}
+function openZoom() {
+  drawZoom();
   $('#dlg-zoom').showModal();
 }
+function stepGrade(step) {
+  const gs = byId.get(current.id).grades;
+  const g = gs[gs.indexOf(current.g) + step];
+  if (g) pickGrade(g);
+}
+{
+  let down = null;
+  const box = $('#z-stage');
+  box.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+  box.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t;
+    down = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 1200) stepGrade(dx < 0 ? 1 : -1);
+  });
+  box.addEventListener('pointercancel', () => { down = null; });
+}
+$('#z-dots').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-g]');
+  if (b) pickGrade(b.dataset.g);
+});
+$('#dlg-zoom').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') stepGrade(1);
+  else if (e.key === 'ArrowLeft') stepGrade(-1);
+});
 $('#dlg-zoom').addEventListener('close', () => {
   $('#z-stage').innerHTML = '';
-  gyroEl = $('#dlg-card').open ? $('#d-stage .cf') : null;
+  $('#z-stage')._n = 0;
+  gyroEl = $('#dlg-card').open ? $('#d-stage .cf:last-child') : null;
 });
 
 // Les raretés de la carte, sur une ligne : la carte en petit, R1 à R4, et la coche « je l'ai ».
@@ -501,10 +578,14 @@ $('#d-grades').addEventListener('click', (e) => {
   if (e.target.closest('.rv-check')) {
     setOwned(current.id, g, !count(current.id, g));
     syncGridTile(current.id);
+    if (g === current.g) {
+      // La carte affichée : elle prend ou perd ses couleurs sur place.
+      drawGrades();
+      $('#d-stage .cf:last-child')?.classList.toggle('missing', !count(current.id, g));
+      return;
+    }
   } else if (!e.target.closest('.rv-pick')) return;
-  current.g = g;
-  drawGrades();
-  drawDetailCard();
+  pickGrade(g);
 });
 
 function syncGridTile(id) {

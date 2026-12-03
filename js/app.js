@@ -106,10 +106,10 @@ function initials(name) {
 // Image d'une carte : celle de cette rareté (img/), sinon celle d'une autre rareté de la même carte.
 const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.webp` : null);
 // Masques (tools/masques.py) : --fm, où se pose le holo (jamais sur le personnage) ; R3 / R4 : --ff, la dorure
-// (bandeau du nom, goutte des PV), --fs, les points brillants du personnage ; R4 : trois calques en couleurs, du fond
-// vers le dessus : .b.webp le décor reconstitué derrière le personnage, le nom et les PV ; .p.webp ce qui ressort de
-// la carte (personnage, bandeau du nom, goutte des PV, sans le texte), qui glisse quand on incline ; puis le texte
-// (--ft : tous les textes et icônes de la carte), reposé par-dessus, immobile.
+// (bandeau du nom, goutte des PV), --fs, les points brillants du personnage ; R4 : trois calques, du fond vers le
+// dessus : .b.webp le décor reconstitué derrière le personnage (sans texte) ; .p.webp le personnage, avec son arme et
+// ses vêtements (sans texte), qui glisse quand on incline ; --ft (.t.webp) où reposer l'image elle-même, immobile, par-
+// dessus : tous les textes et icônes de la carte (nom, PV, coin en haut à droite, effets, ligne du bas, sceau).
 // R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
 const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's'], '4': ['m', 'f', 's', 't'] };
@@ -377,12 +377,13 @@ function tiltAt(el, e) {
   tilt(el, c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height));
   el.classList.add('active');
 }
+// Souris ou stylet seulement : au doigt, la carte ne bouge pas (le doigt sert à changer de rareté en glissant).
 function bindTilt(el) {
   const box = el.parentElement;
-  const move = (e) => tiltAt(el, e);
+  const move = (e) => { if (e.pointerType !== 'touch') tiltAt(el, e); };
   box.onpointermove = move;
   box.onpointerdown = move;
-  box.onpointerleave = () => untilt(el);
+  box.onpointerleave = (e) => { if (e.pointerType !== 'touch') untilt(el); };
 }
 
 // Survol des cartes de la grille (souris seulement : au doigt, l'effet est dans la fiche).
@@ -398,14 +399,14 @@ $('#grid').addEventListener('pointerout', (e) => {
   if (cf && !box.contains(e.relatedTarget)) untilt(cf);
 });
 
-// Gyroscope dans la fiche (Android ; iOS demande une autorisation, on s'en passe). Un peu plus sensible que le doigt,
-// et l'effet un peu plus fort : on incline peu un téléphone qu'on tient en main.
+// Gyroscope dans la fiche (Android ; iOS demande une autorisation, on s'en passe) : la carte suit le téléphone, en
+// douceur (il faut l'incliner de 30° pour aller au bout), et l'effet un peu plus fort qu'à la souris.
 let gyroEl = null;
 function onOrient(e) {
   if (!gyroEl || !gyroEl.isConnected || gyroEl.matches(':hover') || e.beta == null) return;
-  const x = Math.max(0, Math.min(1, 0.5 + (e.gamma || 0) / 40));
-  const y = Math.max(0, Math.min(1, 0.5 + ((e.beta || 0) - 45) / 40));
-  tilt(gyroEl, x, y, 1.35);
+  const x = Math.max(0, Math.min(1, 0.5 + (e.gamma || 0) / 60));
+  const y = Math.max(0, Math.min(1, 0.5 + ((e.beta || 0) - 45) / 60));
+  tilt(gyroEl, x, y, 1.2);
   gyroEl.classList.add('active');
 }
 if ('DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission !== 'function') {
@@ -454,13 +455,12 @@ function loaded(img) {
 // Pose une carte sur une scène (fiche ou vue en grand) : la nouvelle attend ses images (un repère animé s'affiche si
 // c'est long), puis arrive en fondu ou en glissant (dir : 1 depuis la droite, -1 depuis la gauche) pendant que
 // l'ancienne s'en va. Un changement plus récent annule celui qui attendait encore.
-function showFace(stage, g, { dir = 0, missing = false } = {}) {
+function showFace(stage, g, { dir = 0 } = {}) {
   const n = (stage._n = (stage._n || 0) + 1);
   const olds = [...stage.querySelectorAll('.cf')];
   stage.insertAdjacentHTML('beforeend', faceHtml(byId.get(current.id), g, { big: true }));
   const cf = stage.lastElementChild;
   fallback1x(cf);
-  cf.classList.toggle('missing', missing);
   cf.style.setProperty('--dir', dir);
   cf.classList.add('enter');
   const slow = setTimeout(() => { if (n === stage._n) stage.classList.add('loading'); }, 120);
@@ -485,11 +485,12 @@ function showFace(stage, g, { dir = 0, missing = false } = {}) {
 }
 
 function drawDetailCard(dir = 0) {
-  const cf = showFace($('#d-stage'), current.g, { dir, missing: !count(current.id, current.g) });
+  // Toujours en couleurs, avec ses effets, même une rareté qu'on n'a pas encore (seule la coche le dit).
+  const cf = showFace($('#d-stage'), current.g, { dir });
   onTap(cf, openZoom);
 }
 
-// Un appui bref sans glisser (le glisser incline la carte).
+// Un appui bref sans glisser.
 function onTap(el, fn) {
   let down = null;
   el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
@@ -527,9 +528,9 @@ function stepGrade(step) {
   const g = gs[gs.indexOf(current.g) + step];
   if (g) pickGrade(g);
 }
-{
+// Un glissé vers la gauche ou la droite (sur la carte de la fiche ou en grand) : la rareté suivante ou précédente.
+for (const box of [$('#d-stage'), $('#z-stage')]) {
   let down = null;
-  const box = $('#z-stage');
   box.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
   box.addEventListener('pointerup', (e) => {
     if (!down) return;
@@ -579,9 +580,7 @@ $('#d-grades').addEventListener('click', (e) => {
     setOwned(current.id, g, !count(current.id, g));
     syncGridTile(current.id);
     if (g === current.g) {
-      // La carte affichée : elle prend ou perd ses couleurs sur place.
       drawGrades();
-      $('#d-stage .cf:last-child')?.classList.toggle('missing', !count(current.id, g));
       return;
     }
   } else if (!e.target.closest('.rv-pick')) return;

@@ -192,7 +192,8 @@ def _session(path):
     if not path.exists():
         raise SystemExit(f'Modèle absent : {path} (voir l\'en-tête de tools/calques.py)')
     so = ort.SessionOptions()
-    so.intra_op_num_threads = os.cpu_count() or 4
+    so.intra_op_num_threads = int(os.environ.get('R4_THREADS', 0)) or os.cpu_count() or 4
+    so.enable_cpu_mem_arena = False  # (sinon plusieurs dizaines de Go réservés par processus)
     return ort.InferenceSession(str(path), so, providers=['CPUExecutionProvider'])
 
 
@@ -244,18 +245,40 @@ def subject(rgb):
 # ------------------------------------------------------------------ une carte
 
 FILES = ('textes', 'formes', 'personnage', 'illustration', 'fond')
+LAYERS = ('couche-t', 'couche-p', 'couche-b')  # R4 : les trois calques finis (tools/r4.py)
 
 
 def cached(p):
-    return {k: CACHE / f'{p.stem}.{k}.{"webp" if k in ("illustration", "fond") else "png"}' for k in FILES}
+    fs = {k: CACHE / f'{p.stem}.{k}.{"webp" if k in ("illustration", "fond") else "png"}' for k in FILES}
+    fs.update({k: CACHE / f'{p.stem}.{k}.png' for k in LAYERS})
+    return fs
 
 
 def up_to_date(p):
     fs = cached(p)
-    need = [fs[k] for k in FILES if k != 'fond' or grade_of(p) == '4']
+    need = [fs[k] for k in FILES if k != 'fond' or grade_of(p) == '4'] + ([fs[k] for k in LAYERS] if grade_of(p) == '4' else [])
     srcs = [p, big(p)] + ([big(partner(p))] if partner(p) and big(partner(p)).exists() else [])
+    if grade_of(p) == '4':
+        srcs += [p.with_name(f'{card_id(p)}(1)@2x.webp'), Path(__file__).with_name('r4.py')]
+        srcs += [f for f in [Path(__file__).with_name('r4-retouches.json')] if f.exists()]
     t = max(s.stat().st_mtime for s in srcs)
     return all(f.exists() and f.stat().st_mtime >= t for f in need)
+
+
+def decompose_r4(p, tpl):
+    """R4 : décomposition propre à l'effet 3D (tools/r4.py), gardée au même format que les R3, plus les trois calques."""
+    import r4
+    lay = r4.decompose(p, tpl)
+    fs = cached(p)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    L8(lay['txt']).save(fs['textes'])
+    L8(lay['forms']).save(fs['formes'])
+    L8(lay['per']).save(fs['personnage'])
+    r4.rgb8(lay['clean']).save(fs['illustration'], 'WEBP', quality=92)
+    r4.rgb8(lay['b']).save(fs['fond'], 'WEBP', quality=92)
+    Image.fromarray((np.clip(lay['t'], 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(fs['couche-t'])
+    Image.fromarray((np.clip(lay['p'], 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(fs['couche-p'])
+    r4.rgb8(lay['b']).save(fs['couche-b'])
 
 
 def decompose(p, gab):
@@ -305,7 +328,15 @@ def run(files, force=False):
     if not todo:
         return
     gab = gabarits([p for p in IMG.rglob('*.webp') if p.stem.endswith(('(3)', '(4)'))])
+    tpl = None
+    if any(grade_of(p) == '4' for p in todo):
+        import r4
+        tpl = r4.templates()
+        tpl['seal'] = r4.seal_template(tpl)
     for i, p in enumerate(todo, 1):
         print(f'\rcalques {i}/{len(todo)} {p.stem}   ', end='', flush=True)
-        decompose(p, gab)
+        if grade_of(p) == '4':
+            decompose_r4(p, tpl)
+        else:
+            decompose(p, gab)
     print()

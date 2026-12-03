@@ -3,19 +3,23 @@ tools/detourage.html).
 
 Trois cartes : à gauche le personnage tel qu'il est aujourd'hui (calques de tools/.cache/calques/) ; au milieu la R4,
 qu'on incline à la souris, avec le personnage coché ; à droite un tracé grossier, au pinceau. Le tracé est enregistré
-dans tools/r4-mains/<numéro>.png ; « Calculer » l'affine par les modèles (tools/r4.py, refine : bande d'incertitude
-autour du tracé, où décident BiRefNet, isnetis, SAM et ToonOut) et refait le fond derrière (LaMa), pour l'essai.
-Les calques définitifs : python tools/masques.py (le tracé compte parmi les sources de tools/calques.py).
+dans tools/r4-mains/<numéro>.png (et les zones peintes « l'IA décide », où ViTMatte tranche seul, dans
+<numéro>.ia.png) ; « Calculer » le recolle aux vrais contours (tools/r4.py, refine : ViTMatte dans
+une bande d'incertitude autour du tracé) et refait le fond derrière (LaMa), pour l'essai.
+« Valider » envoie le tracé sur la vraie carte (python tools/masques.py --carte <numéro> : calques et images de img/)
+et change IMG dans sw.js, une fois par commit.
 """
 import io
 import json
+import os
 import re
+import subprocess
 import sys
 import threading
 import time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse, unquote, parse_qs
 
 import numpy as np
 from PIL import Image
@@ -26,10 +30,11 @@ import r4  # noqa: E402
 
 ROOT = r4.ROOT
 CALQUES = r4.CACHE
-ESSAI = ROOT / 'tools' / '.cache' / 'detourage'  # essais : personnage auto (.auto.png), calques (.p/.b/.t.png), .r.png
+ESSAI = ROOT / 'tools' / '.cache' / 'detourage'  # essais : calques (.p/.b/.t.png), personnage recollé (.r.png)
 PORT = 8766
 ID = re.compile(r'^GCG[0-9A-Z]*-[A-Z]*\d+$')
 lock = threading.Lock()
+lock_save = threading.Lock()
 
 
 def cards():
@@ -48,8 +53,23 @@ def r4_path(i):
     return p
 
 
+_r4_time = Path(r4.__file__).stat().st_mtime
+
+
+def fresh_r4():
+    """tools/r4.py relu s'il a changé depuis le lancement (sinon l'outil garderait l'ancien affinage)."""
+    global _r4_time
+    t = Path(r4.__file__).stat().st_mtime
+    if t != _r4_time:
+        import importlib
+        importlib.reload(r4)
+        _r4_time = t
+        print('tools/r4.py relu', flush=True)
+
+
 def compute(i):
     """Le personnage affiné par le tracé, et les trois calques qui vont avec (essai, dans tools/.cache/detourage/)."""
+    fresh_r4()
     p = r4_path(i)
     stem = f'{i}(4)'
     clean = r4.f32(Image.open(CALQUES / f'{stem}.illustration.webp').convert('RGB'))
@@ -57,18 +77,96 @@ def compute(i):
     a4 = r4.f32(Image.open(r4.big(p)).convert('RGB').resize((W, H), Image.BICUBIC))
     ta = r4.f32(Image.open(CALQUES / f'{stem}.couche-t.png').convert('RGBA'))[..., 3]
     ESSAI.mkdir(parents=True, exist_ok=True)
-    fa = ESSAI / f'{stem}.auto.png'
-    if fa.exists():
-        auto = r4.f32(Image.open(fa).convert('L'))
-    else:
-        auto = r4.auto_person(p, clean)
-        r4.L8(auto).save(fa)
-    per = r4.person(p, clean, auto=auto)
+    per = r4.person(p, clean)
     lay = r4.finish(a4, clean, clean, per, np.zeros((H, W), bool), ta)
     r4.L8(per).save(ESSAI / f'{stem}.r.png')
     for k in 'pt':
         Image.fromarray((np.clip(lay[k], 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(ESSAI / f'{stem}.{k}.png')
     r4.rgb8(lay['b']).save(ESSAI / f'{stem}.b.png')
+
+
+class Contours:
+    """Le pinceau qui suit les contours : ViTMatte (tools/vitmatte.py --service, modèle gardé chargé) sur le seul
+    morceau peint, à la fin de chaque coup de pinceau. Zones envoyées par la page, à sa taille (W × H)."""
+    W, H = 860, 1198
+
+    def __init__(self):
+        self.proc = None
+        self.lock = threading.Lock()
+        self.illus = {}
+        self.dir = ESSAI / 'contours'
+
+    def illu(self, i):
+        if i not in self.illus:
+            im = Image.open(CALQUES / f'{i}(4).illustration.webp').convert('RGB')
+            self.illus = {i: np.asarray(im.resize((self.W, self.H), Image.BICUBIC))}
+        return self.illus[i]
+
+    def ask(self, line):
+        if self.proc is None or self.proc.poll() is not None:
+            self.proc = subprocess.Popen([str(r4.VENV), str(HERE / 'vitmatte.py'), '--service'], cwd=ROOT, text=True,
+                                         encoding='utf-8', stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.proc.stdin.write(line + '\n')
+        self.proc.stdin.flush()
+        return self.proc.stdout.readline().strip()
+
+    def warm(self):
+        """Charge le modèle d'avance (torch et ViTMatte : quelques secondes), sur une petite image."""
+        try:
+            with self.lock:
+                self.dir.mkdir(parents=True, exist_ok=True)
+                Image.new('RGB', (32, 32)).save(self.dir / 'image.png')
+                Image.fromarray(np.full((32, 32), 128, np.uint8)).save(self.dir / 'zones.png')
+                self.ask('\t'.join(str(self.dir / k) for k in ('image.png', 'zones.png', 'alpha.png')))
+        except Exception as e:  # noqa: BLE001
+            print('ViTMatte pas prêt :', e, flush=True)
+
+    def run(self, i, x, y, zones):
+        """zones : PNG (0 dehors, 128 à décider, 255 dedans) posé en (x, y) ; renvoie l'opacité, en PNG."""
+        z = np.asarray(Image.open(io.BytesIO(zones)).convert('L'))
+        h, w = z.shape
+        if not (0 <= x and 0 <= y and x + w <= self.W and y + h <= self.H and w * h <= 1200 * 1200):
+            raise ValueError('zone hors de la carte')
+        rgb = self.illu(i)[y:y + h, x:x + w]
+        with self.lock:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(rgb).save(self.dir / 'image.png')
+            Image.fromarray(z).save(self.dir / 'zones.png')
+            r = self.ask('\t'.join(str(self.dir / k) for k in ('image.png', 'zones.png', 'alpha.png')))
+            if r != 'ok':
+                raise RuntimeError(r or 'ViTMatte arrêté')
+            return (self.dir / 'alpha.png').read_bytes()
+
+
+contours = Contours()
+
+
+def bump_img():
+    """IMG de sw.js changé une fois depuis le dernier commit (les images d'une carte ont changé) ; le nouveau nom."""
+    f = ROOT / 'sw.js'
+    s = f.read_bytes().decode('utf-8')
+    pat = re.compile(r"(const IMG = '[^']*-v)(\d+)'")
+    now = int(pat.search(s)[2])
+    try:
+        head = subprocess.run(['git', 'show', 'HEAD:sw.js'], cwd=ROOT, capture_output=True, check=True).stdout
+        then = int(pat.search(head.decode('utf-8'))[2])
+    except Exception:
+        then = now
+    if now <= then:
+        s = pat.sub(lambda m: f"{m[1]}{then + 1}'", s, count=1)
+        f.write_bytes(s.encode('utf-8'))
+    return pat.search(s)[0]
+
+
+def validate(i):
+    """Le tracé sur la vraie carte : la R4 refaite (tools/masques.py --carte : calques, masques, images de img/)."""
+    r4_path(i)
+    out = subprocess.run([sys.executable, str(HERE / 'masques.py'), '--carte', i], cwd=ROOT, capture_output=True,
+                         text=True, encoding='utf-8', errors='replace')
+    if out.returncode:
+        raise RuntimeError((out.stderr or out.stdout).strip().splitlines()[-1])
+    contours.illus = {}  # l'illustration sans texte est refaite avec
+    return bump_img()
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -118,7 +216,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         path, parts = self.route()
         try:
-            if len(parts) == 3 and parts[:2] == ['api', 'main']:
+            if len(parts) == 3 and parts[:2] in (['api', 'main'], ['api', 'ia']):
+                # le tracé (<numéro>.png), ou les zones « l'IA décide » (<numéro>.ia.png, retiré s'il est vide)
                 i = parts[2]
                 r4_path(i)
                 n = int(self.headers.get('Content-Length', 0))
@@ -127,9 +226,16 @@ class Handler(SimpleHTTPRequestHandler):
                 im = Image.open(io.BytesIO(self.rfile.read(n)))
                 if im.format != 'PNG':
                     return self.send_error(400)
-                a = np.asarray(im.convert('RGBA'))[..., 3]
-                r4.MAINS.mkdir(parents=True, exist_ok=True)
-                Image.fromarray(np.where(a > 127, 255, 0).astype(np.uint8)).save(r4.MAINS / f'{i}.png', optimize=True)
+                a = np.asarray(im.convert('RGBA'))[..., 3] > 127
+                f = r4.MAINS / (f'{i}.png' if parts[1] == 'main' else f'{i}.ia.png')
+                if parts[1] == 'ia' and not a.any():
+                    f.unlink(missing_ok=True)
+                else:
+                    r4.MAINS.mkdir(parents=True, exist_ok=True)
+                    tmp = f.with_name(f'{f.stem}.{threading.get_ident()}.tmp')  # jamais de tracé à moitié écrit
+                    Image.fromarray(np.where(a, 255, 0).astype(np.uint8)).save(tmp, 'PNG', optimize=True)
+                    with lock_save:
+                        os.replace(tmp, f)
                 return self.send_json({'ok': True})
             if len(parts) == 3 and parts[:2] == ['api', 'calculer']:
                 i = parts[2]
@@ -137,6 +243,26 @@ class Handler(SimpleHTTPRequestHandler):
                 with lock:
                     compute(i)
                 return self.send_json({'ok': True, 's': round(time.time() - t, 1)})
+            if len(parts) == 3 and parts[:2] == ['api', 'contours']:
+                i = parts[2]
+                r4_path(i)
+                q = parse_qs(urlparse(self.path).query)
+                n = int(self.headers.get('Content-Length', 0))
+                if not 0 < n < 5_000_000:
+                    return self.send_error(400)
+                png = contours.run(i, int(q['x'][0]), int(q['y'][0]), self.rfile.read(n))
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/png')
+                self.send_header('Content-Length', str(len(png)))
+                self.end_headers()
+                self.wfile.write(png)
+                return
+            if len(parts) == 3 and parts[:2] == ['api', 'valider']:
+                i = parts[2]
+                t = time.time()
+                with lock:
+                    img = validate(i)
+                return self.send_json({'ok': True, 's': round(time.time() - t, 1), 'img': img})
         except KeyError:
             return self.send_error(404)
         except Exception as e:  # l'erreur s'affiche dans la page
@@ -152,7 +278,8 @@ class Handler(SimpleHTTPRequestHandler):
                 r4_path(parts[2])
             except KeyError:
                 return self.send_error(404)
-            (r4.MAINS / f'{parts[2]}.png').unlink(missing_ok=True)
+            for k in ('', '.ia'):
+                (r4.MAINS / f'{parts[2]}{k}.png').unlink(missing_ok=True)
             for k in 'rptb':
                 (ESSAI / f'{parts[2]}(4).{k}.png').unlink(missing_ok=True)
             return self.send_json({'ok': True})
@@ -161,4 +288,5 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     print(f'Détourage : http://127.0.0.1:{PORT}/', flush=True)
+    threading.Thread(target=contours.warm, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()

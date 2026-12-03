@@ -5,6 +5,7 @@
     python tools/masques.py --r4         # refait ceux des R4
     python tools/masques.py --detourer   # refait aussi les détourages des personnages (tools/.cache/personnages/)
     python tools/masques.py --calques    # refait aussi la décomposition des R3 / R4 (tools/calques.py)
+    python tools/masques.py --carte GCG01B-C001  # refait une R4 seule (calques et images), même à jour
     python tools/masques.py --apercu A B # écrit un aperçu (image puis chaque masque) des cartes A, B… dans tools/.cache/
                                          # (A = numéro et rareté, ex. GCG01B-C003(4))
 
@@ -324,9 +325,23 @@ def apercu(names):
     print(out / 'apercu-masques.png')
 
 
+def carte(names):
+    """Refait une R4 (calques, masques, images de img/), même si rien n'a changé : tools/detourage.py, « Valider »."""
+    chars = characters()
+    for n in names:
+        p = IMG / n.split('-')[0] / f'{n}(4).webp'
+        if not p.exists():
+            sys.exit(f'{n} : pas de R4')
+        calques.run([p], force=True)
+        make((p, card_id(p) in chars, True))
+        print(p.stem, 'fait')
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == '--apercu':
         return apercu(sys.argv[2:])
+    if len(sys.argv) > 2 and sys.argv[1] == '--carte':
+        return carte(sys.argv[2:])
     chars = characters()
     force = '--refaire' in sys.argv
     files = sources()

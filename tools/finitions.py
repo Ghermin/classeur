@@ -3,10 +3,10 @@ zones de l'illustration (tools/zones.py), à reprendre ensuite à la main dans l
 
 - tools/r4-mains/<numéro>.sans-contour.png : ce que le calque du personnage contient sans être lui ni sa tenue (vent,
   pétales, cristaux, flammes, eau, glace, éclats, décor au premier plan) : ni contour, ni lineart, leur propre holo ;
-- tools/r4-mains/<numéro>.brillant.png : les éléments du personnage mis en avant par la lumière ou le contraste (métal,
-  ornements, pierres, pièces claires bien éclairées), en entier : pas des taches au hasard ;
-- les mêmes pour les R3 des personnages, dans tools/r3-finitions/<numéro>.<sorte>.png (pas d'outil pour les reprendre :
+- la même pour les R3 des personnages, dans tools/r3-finitions/<numéro>.sans-contour.png (pas d'outil pour la reprendre :
   les zones, ici).
+Les parties brillantes (tools/r4-mains/<numéro>.brillant.png, R4 seulement) ne sont plus faites d'office : seulement
+peintes à la main dans tools/detourage.py (la règle les proposait encore sur --planche, en magenta).
 
     python tools/finitions.py [<numéro>…] [--refaire]       « <numéro>(3) » pour la R3 ; sans numéro : les cartes
                                                              qui ont leurs zones (tools/zones.py, --r3) ; une finition
@@ -136,7 +136,7 @@ def selection(i, d=None):
 def write(i, again=False):
     d, fx, hl = selection(i)
     done = []
-    for kind, s in (('sans-contour', fx), ('brillant', hl)):
+    for kind, s in (('sans-contour', fx),):  # (le brillant : à la main seulement)
         f = out_file(i, kind)
         if f.exists() and not again:
             continue

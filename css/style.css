@@ -346,7 +346,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    R2 grain scintillant fin et argenté (细闪) sur le fond : des points fixes sur la carte, qui s'allument là où tombe
        la lumière ; le trait doré du cadre, les étoiles des coins et le bord de la carte sont irisés
    R3 fond à texture géométrique (逆向纹, propre à chaque carte : js/textures.js) aux reflets légers et nacrés,
-       personnage mat avec un reflet métallisé sur ses parties brillantes, contour argent et or du personnage et de
+       personnage mat, sans reflet ni holo sur lui ni ses effets (réservés aux R4), contour du personnage et de
        son dessin, dorure à chaud du bandeau du nom et de la goutte des PV ; pas de nuage de points (seulement en R2)
    R4 comme R3, en trois calques (du plus bas au plus haut) : le fond, qui glisse un peu à l'opposé quand on
        l'incline ; le personnage, qui glisse un peu avec ; les textes, le nom et les PV, immobiles par-dessus
@@ -444,11 +444,14 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   --eM: color-mix(in oklab, var(--gM) 20%, color-mix(in oklab, color-mix(in oklab, var(--eC) 65%, var(--eP)) 70%, #fff) 80%);
   --eL: color-mix(in oklab, var(--gL) 20%, color-mix(in oklab, color-mix(in oklab, var(--eC) 65%, var(--eP)) 40%, #fff) 80%);
 }
+/* R4 : le holo bouge moitié moins quand on incline (--hm, force du mouvement des reflets : app.js, holoCss) ; la
+   carte en relief bouge déjà par ses calques. */
+.cf.has-photo.g4 { --hm: .5; }
 .cf.has-photo:is(.g3, .g4) .holo {
   opacity: calc(.02 + var(--hyp) * .15); mix-blend-mode: color-dodge;
   background-image: var(--tx), var(--light), var(--pearl);
   background-size: var(--txs), 100% 100%, 300% 300%;
-  background-position: 0 0, 0 0, var(--bgx) var(--bgy);
+  background-position: 0 0, 0 0, calc(50% + (var(--bgx) - 50%) * var(--hm, 1)) calc(50% + (var(--bgy) - 50%) * var(--hm, 1));
   background-blend-mode: multiply;
 }
 /* R3 et R4 : en plus de la texture, un holo du fond (photos de vraies cartes : le fond devient une feuille métallisée
@@ -457,7 +460,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    et plus contrastée sans la blanchir (le fond turquoise d'Ayaka miroite en turquoise et bleu) ; les paillettes (::before) sont irisées. Le fond
    seulement (--fm) ; le personnage reste mat. */
 .cf.has-photo:is(.g3, .g4) .prism {
-  opacity: calc(.18 + var(--hyp) * .36); mix-blend-mode: overlay;
+  opacity: calc((.18 + var(--hyp) * .36) * var(--hk, 1)); mix-blend-mode: overlay;
   /* la forme est propre à chaque carte, la même en R3 et en R4, tirée du dessin de son décor (js/contours.js, HOLOS ;
      app.js, holoCss) : des bandes le long de ses lignes dominantes, des anneaux autour du point dont ses formes font
      le tour, ou des rayons partant du point où ses lignes convergent ; le pas et le nombre de reflets changent aussi.
@@ -469,7 +472,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 /* … et l'irisé (.iris) : bandes arc-en-ciel en color-dodge, qui allument surtout les fonds sombres (le ciel bleu nuit de
    Diluc devient bleu, violet, cyan), toujours dans leurs couleurs ; sans paillettes (le nuage de points est aux R2). */
 .cf.has-photo:is(.g3, .g4) .iris {
-  opacity: calc(.09 + var(--hyp) * .27); mix-blend-mode: color-dodge;
+  opacity: calc((.09 + var(--hyp) * .27) * var(--hk, 1)); mix-blend-mode: color-dodge;
   background-image: repeating-linear-gradient(108deg, hsl(0 70% 32%) 0%, hsl(45 70% 30%) 4%, hsl(120 60% 28%) 8%, hsl(190 70% 34%) 12%, hsl(250 65% 40%) 16%, hsl(310 60% 34%) 20%, hsl(360 70% 32%) 24%);
   background-size: 260% 260%;
   background-position: calc(100% - var(--bgx) * 1.4) var(--bgy);
@@ -480,10 +483,12 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background-position: var(--hip, calc(100% - var(--bgx) * 1.4) var(--bgy));
 }
 /* R3 et R4 d'une même carte : exactement le même holo du fond (forme, sens, force) ; seul le dessin change. */
-/* Parties brillantes du personnage (--fs, .s.webp : métal, ornements dorés, reflets clairs ; choisies à la main dans
-   tools/detourage.py si l'étape « Finitions » a été peinte) : un reflet holo, nacré et à peine irisé, qui passe dessus
-   quand on incline la carte, dans le sens du holo de la carte (--la), et un éclat là où tombe la lumière. */
-.cf.has-photo:is(.g3, .g4) .spot {
+/* R3 : aucun reflet ni holo sur le personnage (ni parties brillantes, ni holo de ses effets) : c'est réservé aux R4. */
+.cf.has-photo.g3 :is(.spot, .fx) { display: none; }
+/* R4 : parties brillantes du personnage (--fs, .s.webp : métal, ornements, reflets ; seulement celles peintes à la main
+   dans tools/detourage.py, étape « Finitions ») : un reflet holo, nacré et à peine irisé, qui passe dessus quand on
+   incline la carte, dans le sens du holo de la carte (--la), et un éclat là où tombe la lumière. */
+.cf.has-photo.g4 .spot {
   opacity: calc(.22 + var(--hyp) * .72); mix-blend-mode: color-dodge;
   background-image:
     linear-gradient(var(--la, 115deg), #000 30%, #6a6a6a 41%, #fff 47%, #fff 49%, #6a6a6a 55%, #000 66%),
@@ -497,15 +502,35 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask: var(--fs, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fs, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-/* Les effets que le calque du personnage contient sans être lui (--fx, .x.webp : eau, flammes, vent, glace, éclats,
-   décor au premier plan ; tools/masques.py, effects) : pas de contour, mais leur propre holo, un irisé vif qui
-   allume leurs couleurs, avec un large reflet qui passe ; dans le sens du holo de la carte (--la). */
-.cf.has-photo:is(.g3, .g4) .fx {
+/* R4 : les effets que le calque du personnage contient sans être lui (--fx, .x.webp : eau, flammes, vent, glace,
+   éclats, décor au premier plan ; tools/masques.py, effects) : pas de contour, mais leur propre holo aux couleurs de
+   l'élément de la carte (pas d'arc-en-ciel : feu pour les flammes de Diluc, eau pour celle de Mona, métal et cristal
+   pour les cristaux de Noëlle), avec un large reflet qui passe. Sa forme (bandes) peut différer du holo du fond, mais
+   il va à peu près dans le même sens (--la, à ±14° : --xa). Chaque carte a le sien, accordé à sa palette : les
+   couleurs de l'élément (--e1 sombre, --e2 vif, --e3 clair, --e4 entre les deux) mêlées à celle de ses effets
+   mesurée sur l'image (--fh teinte, --fsat saturation, --xw part : js/contours.js), le reflet clair teinté du fond de
+   la carte (--eh) ; le pas (--xp), la phase (--xo) et la place du reflet clair (--xl) changent aussi (app.js). */
+.cf.has-photo.g4 {
+  --e1: hsl(var(--eh, 220) 55% 28%); --e2: hsl(var(--eh, 220) 70% 45%); --e3: hsl(var(--eh, 220) 65% 70%); --e4: hsl(var(--eh, 220) 60% 38%);
+  --x1: color-mix(in oklab, var(--e1), hsl(var(--fh, var(--eh, 220)) var(--fsat, 50%) 28%) var(--xw, 30%));
+  --x2: color-mix(in oklab, var(--e2), hsl(var(--fh, var(--eh, 220)) var(--fsat, 50%) 46%) var(--xw, 30%));
+  --x3: color-mix(in oklab, color-mix(in oklab, var(--e3), hsl(var(--fh, var(--eh, 220)) var(--fsat, 50%) 72%) var(--xw, 30%)), hsl(var(--eh, 220) 55% 76%) 22%);
+  --x4: color-mix(in oklab, var(--e4), hsl(var(--fh, var(--eh, 220)) var(--fsat, 50%) 38%) var(--xw, 30%));
+}
+.cf.has-photo.g4.el-pyro { --e1: hsl(5 80% 30%); --e2: hsl(22 95% 46%); --e3: hsl(42 100% 60%); --e4: hsl(12 90% 40%); }
+.cf.has-photo.g4.el-hydro { --e1: hsl(212 85% 30%); --e2: hsl(194 90% 44%); --e3: hsl(178 80% 64%); --e4: hsl(222 80% 44%); }
+.cf.has-photo.g4.el-cryo { --e1: hsl(205 55% 34%); --e2: hsl(192 70% 52%); --e3: hsl(186 70% 82%); --e4: hsl(214 55% 50%); }
+.cf.has-photo.g4.el-electro { --e1: hsl(268 65% 30%); --e2: hsl(284 80% 50%); --e3: hsl(300 75% 72%); --e4: hsl(255 70% 46%); }
+.cf.has-photo.g4.el-anemo { --e1: hsl(172 60% 26%); --e2: hsl(160 65% 40%); --e3: hsl(150 65% 66%); --e4: hsl(184 60% 38%); }
+.cf.has-photo.g4.el-dendro { --e1: hsl(102 60% 24%); --e2: hsl(86 70% 38%); --e3: hsl(70 80% 60%); --e4: hsl(120 50% 34%); }
+/* Géo : métal et cristal, de l'or sombre à un éclat presque blanc, à fort contraste. */
+.cf.has-photo.g4.el-geo { --e1: hsl(36 55% 16%); --e2: hsl(42 80% 44%); --e3: hsl(48 75% 84%); --e4: hsl(32 60% 28%); }
+.cf.has-photo.g4 .fx {
   opacity: calc(.14 + var(--hyp) * .6); mix-blend-mode: color-dodge;
   background:
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, .12) 26%, transparent 55%),
-    linear-gradient(var(--la, 115deg), transparent 36%, rgba(255, 255, 255, .55) 46%, rgba(255, 255, 255, .55) 49%, transparent 59%) var(--bgx) var(--bgy) / 300% 300%,
-    repeating-linear-gradient(var(--la, 115deg), hsl(190 80% 42%) 0%, hsl(250 70% 50%) 3%, hsl(320 70% 46%) 6%, hsl(40 85% 46%) 9%, hsl(120 60% 40%) 12%, hsl(190 80% 42%) 15%) calc(var(--bgx) * 1.6) var(--bgy) / 300% 300%;
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .45) 0%, rgba(255, 255, 255, .1) 26%, transparent 55%),
+    linear-gradient(calc(var(--la, 115deg) + var(--xa, 0deg)), transparent 36%, rgba(255, 255, 255, .5) 46%, rgba(255, 255, 255, .5) 49%, transparent 59%) calc(50% + (var(--bgx) - 50%) * var(--hm, 1)) calc(50% + (var(--bgy) - 50%) * var(--hm, 1)) / 300% 300%,
+    repeating-linear-gradient(calc(var(--la, 115deg) + var(--xa, 0deg)), var(--x1) 0%, var(--x2) calc(var(--xp, 15%) * .2), var(--x3) calc(var(--xp, 15%) * var(--xl, .37)), var(--x2) calc(var(--xp, 15%) * (var(--xl, .37) + .16)), var(--x4) calc(var(--xp, 15%) * .75), var(--x1) var(--xp, 15%)) calc(var(--xo, 50%) + (var(--bgx) - 50%) * 1.6 * var(--hm, 1)) calc(50% + (var(--bgy) - 50%) * var(--hm, 1)) / 300% 300%;
   -webkit-mask: var(--fx, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fx, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }

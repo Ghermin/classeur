@@ -5,8 +5,8 @@ tourne avec onnxruntime ; l'export ONNX de ce modèle ne redonne pas ses résult
 
     tools/.cache/venv-dml/Scripts/python tools/vitmatte.py image.png zones.png sortie.png
     tools/.cache/venv-dml/Scripts/python tools/vitmatte.py --service
-zones : 0 dehors, 128 à décider, 255 dedans ; sortie : opacité 0 à 255. --service (pour tools/detourage.py, le
-pinceau qui suit les contours) : le modèle reste chargé ; une ligne « image zones sortie » (séparés par des
+zones : 0 dehors, 128 à décider, 255 dedans ; sortie : opacité 0 à 255. --service (servait au pinceau qui suivait
+les contours de tools/detourage.py, retiré) : le modèle reste chargé ; une ligne « image zones sortie » (séparés par des
 tabulations) par demande sur l'entrée, « ok » ou « erreur … » en réponse.
 """
 import sys

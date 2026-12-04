@@ -61,7 +61,9 @@ def load(i):
     if M.needs_segment(p):
         M.segment([p])
     rgb, A = M.subject_layer(p)
-    return dict(lab=Z.load(i), A=_rs(A),
+    # R4 : les zones d'avant (tools/.cache/zones/v1/), celles des numéros de tools/finitions-retouches.json
+    v1 = (Z.V1 / f'{i}.png').exists()
+    return dict(lab=Z.load(i, Z.V1 if v1 else Z.ZONES), A=_rs(A),
                 il=_rs(np.asarray(Image.open(fs['illustration']).convert('RGB'), np.float32) / 255),
                 isn=_rs(M.f32(Image.open(M.person_clean_file(p)).convert('L'))),
                 txt=_rs(M.f32(Image.open(fs['textes']).convert('L'))))
@@ -198,6 +200,6 @@ if __name__ == '__main__':
         planche(args[1], args[2:])
     else:
         names = [a for a in args if not a.startswith('--')]
-        names = names or sorted(f.stem for f in Z.ZONES.glob('*.png'))
+        names = names or sorted({f.stem for f in Z.ZONES.glob('*.png')} | {f.stem for f in Z.V1.glob('*.png')})
         for i in names:
             print(i, write(i, '--refaire' in args) or 'gardé', flush=True)

@@ -10,7 +10,10 @@ Découpage : SAM (le même que tools/r4.py) sur une grille de points, sur la car
 agrandis (un petit élément pâle qui se fond dans le fond, croissant de glace ou flocon, s'y détache), les petits
 morceaux par-dessus les grands ; chaque morceau recoupé là où passe le tracé actuel (ou le calque actuel) et ToonOut
 s'il est là, puis le long des contours nets qui l'enferment (un voile de la couleur du fond, bordé d'un trait fin, se
-détache du fond) ; les miettes et les lisières rejoignent leur voisin, un petit morceau net reste (~2 min par carte).
+détache du fond) ; dans les grandes zones du fond, les traînées que SAM y laisse (ce qui s'écarte de la couleur du
+fond tout autour : croissant de glace, filet de vent, volute pâle) deviennent leurs propres zones ; les miettes et les
+lisières rejoignent leur voisin, un petit morceau net reste. ~2 min par carte, presque tout pour SAM : ses masques
+sont gardés dans tools/.cache/zones/sam/ (refaits si l'illustration change), le reste se refait en quelques secondes.
 Les zones des R4 d'avant le 2026-12-04 sont dans tools/.cache/zones/v1/ (numéros de tools/finitions-retouches.json). Gardées dans tools/.cache/zones/<numéro>.png, à la taille des tracés (860 × 1198) : numéro
 de la zone = rouge + 256 × vert.
 """
@@ -26,6 +29,7 @@ sys.path.insert(0, str(HERE))
 import r4  # noqa: E402
 
 ZONES = r4.ROOT / 'tools' / '.cache' / 'zones'
+SAMC = ZONES / 'sam'  # les masques de SAM de chaque carte (la partie lente), pour refaire le découpage sans lui
 V1 = ZONES / 'v1'  # les zones des R4 d'avant le 2026-12-04 (numéros de tools/finitions-retouches.json)
 TOON = r4.ROOT / 'tools' / '.cache' / 'toonout'
 TW, TH = 860, 1198  # taille des tracés de l'outil
@@ -121,6 +125,24 @@ def _sam_grid(il, nx, ny):
     return found
 
 
+def masks_of(i, il):
+    """Les masques de SAM de la carte, gardés dans tools/.cache/zones/sam/<numéro>.npz (refaits si l'illustration
+    sans texte a changé)."""
+    f = SAMC / f'{i}.npz'
+    src = r4.CACHE / f'{stem(i)}.illustration.webp'
+    t = src.stat().st_mtime_ns
+    if f.exists():
+        d = np.load(f)
+        if int(d['t']) == t:
+            n, shape = int(d['n']), tuple(d['shape'])
+            return list(np.unpackbits(d['bits'], count=n * shape[0] * shape[1]).reshape(n, *shape).astype(bool))
+    ms = sam_masks(il)
+    SAMC.mkdir(parents=True, exist_ok=True)
+    a = np.array(ms, bool).reshape(len(ms), *il.shape[:2])
+    np.savez_compressed(f, bits=np.packbits(a), n=len(ms), shape=np.array(il.shape[:2]), t=t)
+    return ms
+
+
 def split(lab, cut):
     """Chaque zone coupée en morceaux d'un seul tenant selon cut (entiers) ; numéros neufs."""
     import cv2
@@ -168,14 +190,64 @@ def edge_split(lab, il, minA):
     return out
 
 
-def drop_small(lab, minA):
+STRONG, WEAK = .15, .07  # écart de couleur (RGB, 0 à 1) au fond de la zone tout autour : nettement, un peu
+BIG = .015               # une zone de fond : au moins 1,5 % de l'illustration
+
+
+def trails(lab, il, minA, cur):
+    """Les traînées que SAM laisse dans le fond (croissant de glace, filet de vent ou d'eau, volute pâle, étincelle) :
+    dans chaque grande zone du fond (hors du tracé actuel, cur : dans un vêtement, ce seraient ses reflets), la
+    couleur du fond tout autour (moyenne de la zone seule, sur ~3 % de la largeur, refaite sans ce qui s'en écarte) ; les morceaux qui s'en écartent, d'un seul tenant avec un endroit qui s'en écarte
+    nettement, deviennent leurs propres zones, avec leur bord adouci. Une zone toute en détails (plus d'un tiers qui
+    s'écarte : un motif, une étoffe) n'est pas recoupée. Rend les zones et le premier numéro de ces traînées."""
+    import cv2
+    H, W = lab.shape
+    rgb = il.astype(np.float32) / 255
+    blur = lambda a: cv2.GaussianBlur(a, (0, 0), .03 * W)
+    out = lab.copy()
+    top = first = int(lab.max()) + 1
+    ids, cnt = np.unique(lab, return_counts=True)
+    for t in ids[cnt >= BIG * H * W]:
+        z = lab == t
+        if cur[z].mean() > .5:
+            continue
+        ys, xs = np.nonzero(z)
+        y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        z, c = z[y0:y1, x0:x1], rgb[y0:y1, x0:x1]
+        w = z.astype(np.float32)
+        for _ in range(3):  # la couleur du fond, puis sans ce qui s'en écarte
+            bg = blur(c * w[..., None]) / np.maximum(blur(w), 1e-4)[..., None]
+            dev = np.linalg.norm(c - bg, axis=-1)
+            w = (z & (dev < WEAK)).astype(np.float32)
+        weak = z & (dev > WEAK)
+        if weak.sum() > z.sum() / 3:
+            continue
+        n, cl, st, _ = cv2.connectedComponentsWithStats(weak.astype(np.uint8), connectivity=8)
+        hit = np.zeros(n, bool)
+        hit[cl[z & (dev > STRONG)]] = True
+        hit[0] = False
+        hit &= (st[:, 4] >= minA / 32) & (st[:, 4] <= z.sum() / 4)
+        sub = out[y0:y1, x0:x1]
+        for k in np.nonzero(hit)[0]:
+            bx, by, bw, bh = st[k, :4]
+            a0, a1, b0, b1 = max(by - 3, 0), by + bh + 3, max(bx - 3, 0), bx + bw + 3
+            m = cv2.dilate((cl[a0:a1, b0:b1] == k).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+            ss = sub[a0:a1, b0:b1]
+            ss[m & (ss == t)] = top
+            top += 1
+    return out, first
+
+
+def drop_small(lab, minA, keep_from=None):
     """Les morceaux qui ne comptent pas, rendus à leur voisin le plus proche : les tout petits (moins d'un quart de
     minA), et les lisières (le long du tracé ou d'un contour : moins de 5 px d'épaisseur, jusqu'à deux fois minA). Un
-    petit élément net trouvé par SAM (croissant de glace, flocon) reste."""
+    petit élément net trouvé par SAM (croissant de glace, flocon) reste ; une traînée (numéros à partir de
+    keep_from), même fine et petite (un trait de quelques pixels), aussi, à partir d'un seizième de minA."""
     import cv2
     ids, cnt = np.unique(lab, return_counts=True)
-    drop = set(ids[cnt < minA / 4].tolist())
-    for t in ids[(cnt >= minA / 4) & (cnt < 2 * minA)]:
+    tr = ids >= keep_from if keep_from is not None else np.zeros(len(ids), bool)
+    drop = set(ids[cnt < np.where(tr, minA / 16, minA / 4)].tolist())
+    for t in ids[(cnt >= minA / 4) & (cnt < 2 * minA) & ~tr]:
         z = lab == t
         ys, xs = np.nonzero(z)
         zz = np.pad(z[ys.min():ys.max() + 1, xs.min():xs.max() + 1], 1).astype(np.uint8)
@@ -195,16 +267,18 @@ def labels(i, masks=None):
     il = illustration(i)
     H, W = il.shape[:2]
     lab = np.zeros((H, W), np.int32)
-    for n, m in enumerate(sorted(sam_masks(il) if masks is None else masks, key=lambda m: -m.sum())):
+    for n, m in enumerate(sorted(masks_of(i, il) if masks is None else masks, key=lambda m: -m.sum())):
         lab[m] = n + 1  # les petits par-dessus les grands
-    cut = current(i, W, H).astype(np.int32)
+    cur = current(i, W, H)
+    cut = cur.astype(np.int32)
     t = TOON / f'{stem(i)}.png'
     if t.exists():
         cut += 2 * (np.asarray(Image.open(t).convert('L').resize((W, H))) > 127)
     lab = split(lab, cut)
     minA = .0008 * W * H
     lab = edge_split(lab, il, minA)
-    lab = drop_small(lab, minA)
+    lab, first = trails(lab, il, minA, cur)
+    lab = drop_small(lab, minA, first)
     return lab
 
 

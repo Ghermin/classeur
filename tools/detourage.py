@@ -15,6 +15,7 @@ pas de contour brillant (flammes, eau, décor au premier plan : ni le contour du
 tools/r4-mains/<numéro>.sans-contour.png) et les parties brillantes, qui ont leur propre reflet métallisé (métal,
 reflets ; <numéro>.brillant.png). « Aperçu » calcule le contour et le reflet (tools/masques.py, edges), posés sur la
 carte du milieu ; « Valider les finitions » refait les masques de la carte (python tools/masques.py --finitions).
+Tant qu'elles n'ont pas été peintes, l'étape part de celles que tools/masques.py trouve seul (.x.webp, .s.webp).
 """
 import io
 import json
@@ -251,6 +252,13 @@ class Handler(SimpleHTTPRequestHandler):
             if '/' in name or '\\' in name or name.startswith('.'):
                 return self.send_error(400)
             return self.send_file(base / name)
+        if len(parts) == 3 and parts[0] == 'auto' and parts[2] in ('x', 's'):
+            # les finitions trouvées seules (tools/masques.py : effets sans contour, parties brillantes), point de
+            # départ de l'étape « Finitions » quand elle n'a pas encore été peinte
+            try:
+                return self.send_file(r4_path(parts[1]).with_name(f'{parts[1]}(4).{parts[2]}.webp'))
+            except KeyError:
+                return self.send_error(404)
         self.send_error(404)
 
     def do_POST(self):

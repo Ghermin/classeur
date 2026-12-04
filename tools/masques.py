@@ -3,6 +3,7 @@
     python tools/masques.py              # tous les masques, à partir des images de img/
     python tools/masques.py --refaire    # les refait tous, même ceux qui sont à jour
     python tools/masques.py --r4         # refait ceux des R4
+    python tools/masques.py --brillance  # refait ceux des R3 / R4 (pas leurs calques : dorure, contours, effets…)
     python tools/masques.py --detourer   # refait aussi les détourages des personnages (tools/.cache/personnages/)
     python tools/masques.py --calques    # refait aussi la décomposition des R3 / R4 (tools/calques.py)
     python tools/masques.py --carte GCG01B-C001  # refait une R4 seule (calques et images), même à jour
@@ -23,21 +24,25 @@ R3 / R4 : décomposées en calques par tools/calques.py (textes, goutte et bande
 fond sans personnage), gardés dans tools/.cache/calques/.
 - .m.webp (R1 à R4) : où se pose le holo, toujours hors du personnage. R3 / R4 : le fond est métallisé, seuls ses
   blancs francs restent un peu mats ; ni le personnage ni le texte.
-- .f.webp (R3 / R4) : la dorure à chaud du bandeau du nom et, sur les personnages, de la goutte des PV : les pixels
-  dorés de ces deux formes, séparées (relevées sur toutes les cartes du même gabarit) ; jamais le coût des actions ;
-  et la pastille de la rareté, en bas à droite après le numéro.
-- .s.webp (R3 / R4) : les parties brillantes du personnage, qui prennent un reflet métallisé : R4, celles peintes à
-  la main dans tools/detourage.py (étape « Finitions », tools/r4-mains/<numéro>.brillant.png) ; sinon les reflets de
-  ses parties claires et métallisées (armure, plis clairs des vêtements), pas la peau ni les zones sombres.
-- .e.webp (R3 / R4, @2x) : le contour du personnage (son bord même, plein) et, bien plus léger, son lineart intérieur
-  (bords nets du dessin, comme le contour du décor) ; ni sur les textes, ni (R4) là où l'étape « Finitions » de
-  tools/detourage.py dit « sans contour » (tools/r4-mains/<numéro>.sans-contour.png : flammes, eau, décor au
-  premier plan).
+- .f.webp (R3 / R4, @2x) : la dorure à chaud du bandeau du nom (son cadre et le nom) et, sur les personnages, de la
+  goutte des PV (toute, sauf le contour sombre du chiffre) : deux formes séparées (relevées sur toutes les cartes du
+  même gabarit) ; jamais le coût des actions ; et la pastille de la rareté, en bas à droite après le numéro.
+- .s.webp (R3 / R4, 344 px) : les parties brillantes du personnage, qui prennent un reflet holo : R4, celles peintes à
+  la main dans tools/detourage.py (étape « Finitions », tools/r4-mains/<numéro>.brillant.png) ; sinon ses reflets
+  (petites taches plus claires que leur entourage), ses ornements dorés et son métal clair ; pas la peau, ni les
+  aplats clairs, ni ses effets.
+- .x.webp (R3 / R4 personnages, 344 px) : les effets que le calque du personnage contient sans être lui (eau,
+  flammes, vent, glace, éclats, décor au premier plan ; effects) : pas de contour, leur propre holo. R4 : l'étape
+  « Finitions » de tools/detourage.py (tools/r4-mains/<numéro>.sans-contour.png) si elle a été peinte, sinon trouvés
+  seuls (modèle anime et densité du lineart sombre).
+- .e.webp (R3 / R4, @2x) : le contour du personnage (son bord même, fin) et, bien plus léger, son lineart intérieur
+  (bords nets du dessin, comme le contour du décor) ; ni sur les textes, ni sur ses effets (.x.webp).
 - R4, trois calques, @2x, du plus bas au plus haut :
   .b.webp le fond : le décor reconstitué derrière le personnage, l'image ailleurs (glisse un peu à l'opposé) ;
   .p.webp le personnage, sans le texte (rebouché dessous), bord net (glisse un peu avec l'inclinaison) ;
   .t.webp où reposer l'image elle-même, immobile, par-dessus : tous les textes, icônes, numéro, marque, bandeau du
-  nom et goutte des PV, sceau (opacité seule). Au repos, la carte est l'image.
+  nom et goutte des PV (opacité seule ; pas le sceau translucide, ôté des R4 : unseal). Au repos, la carte est
+  l'image, sans le sceau.
 - img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
   moyenne des contours de toutes les R2).
 Masques blancs avec l'effet dans le canal alpha (lu par mask-image). Demande Pillow, numpy, onnxruntime et opencv-python-headless.
@@ -105,6 +110,18 @@ def person_file(path):
     return PERSONS / f'{path.stem}.png'
 
 
+def person_clean_file(path):
+    """R3 / R4 : le détourage du modèle anime sur l'illustration sans texte (tools/calques.py), pas sur la carte."""
+    return PERSONS / f'{path.stem}.sans-texte.png'
+
+
+def seg_source(path):
+    """(image à détourer, fichier du détourage) : R3 / R4, l'illustration sans texte ; sinon la carte."""
+    if grade_of(path) in '34':
+        return calques.cached(path)['illustration'], person_clean_file(path)
+    return path, person_file(path)
+
+
 _sess = None
 
 
@@ -119,7 +136,8 @@ def _seg_init(threads):
 
 def _seg_one(p):
     s = 1024
-    im = Image.open(p).convert('RGB')
+    src, dst = seg_source(p)
+    im = Image.open(src).convert('RGB')
     w0, h0 = im.size
     h, w = (s, int(s * w0 / h0)) if h0 > w0 else (int(s * h0 / w0), s)
     ph, pw = (s - h) // 2, (s - w) // 2
@@ -128,7 +146,7 @@ def _seg_one(p):
     run = lambda x: _sess.run(None, {'img': np.ascontiguousarray(x.transpose(2, 0, 1)[None])})[0][0, 0]
     m = (run(inp) + run(inp[:, ::-1])[:, ::-1]) / 2  # l'image et son miroir : moins de trous et de bavures
     m = m[ph:ph + h, pw:pw + w]
-    Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((w0, h0), Image.BICUBIC).save(person_file(p))
+    Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((w0, h0), Image.BICUBIC).save(dst)
     return p
 
 
@@ -149,8 +167,8 @@ def segment(paths):
 
 
 def needs_segment(p):
-    f = person_file(p)
-    return not f.exists() or f.stat().st_mtime < p.stat().st_mtime
+    src, f = seg_source(p)
+    return not f.exists() or f.stat().st_mtime < src.stat().st_mtime
 
 
 def person(path, size):
@@ -181,14 +199,23 @@ def frame(files):
     alpha_png(np.asarray(img, np.float32) / 255).save(FRAME, 'WEBP', quality=80, method=6)
 
 
-KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's', 'l', 'e'), '4': ('m', 'f', 's', 'p', 'b', 't', 'l', 'e')}
+KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's', 'x', 'l', 'e'), '4': ('m', 'f', 's', 'x', 'p', 'b', 't', 'l', 'e')}
 FINITIONS = ('sans-contour', 'brillant')  # tools/r4-mains/<numéro>.<sorte>.png, peints dans tools/detourage.py
+R3_FINITIONS = ROOT / 'tools' / 'r3-finitions'  # les mêmes pour les R3 (tools/finitions.py)
+
+
+def finition_file(path, kind):
+    """R4 : tools/r4-mains/<numéro>.<sorte>.png (tools/detourage.py, première version par tools/finitions.py) ; R3 :
+    tools/r3-finitions/<numéro>.<sorte>.png (tools/finitions.py)."""
+    if grade_of(path) == '3':
+        return R3_FINITIONS / f'{card_id(path)}.{kind}.png'
+    return ROOT / 'tools' / 'r4-mains' / f'{card_id(path)}.{kind}.png'
 
 
 def finition(path, kind, size):
-    """R4 : une finition peinte à la main dans tools/detourage.py (0 à 1, à la taille donnée), ou None."""
-    f = ROOT / 'tools' / 'r4-mains' / f'{card_id(path)}.{kind}.png'
-    if grade_of(path) != '4' or not f.exists():
+    """R3 / R4 : une finition (0 à 1, à la taille donnée), ou None."""
+    f = finition_file(path, kind)
+    if grade_of(path) not in '34' or not f.exists():
         return None
     return f32(Image.open(f).convert('L').resize(size, Image.BILINEAR))
 TEXT_TOP = .655  # haut du cadre du texte (fraction de la hauteur)
@@ -247,47 +274,83 @@ def masks(path, has_hp):
     matte = smooth(.82, .97, lum) * (1 - smooth(.12, .35, sat))
     holo = np.maximum(1 - matte, .55) * (1 - per) * (1 - txt) * alpha
 
-    # Points brillants du personnage : les reflets du dessin sur ses parties claires et métallisées (zones nettement
-    # plus claires que leur entourage, assez larges : pas le bord clair des traits), pas la peau ni les blancs purs
-    # (plus clairs), ni les zones très colorées, ni le texte. En pleine taille.
-    fa = np.asarray(im.convert('RGB'), np.float32) / 255
+    # En taille @2x : l'image agrandie (dorure : le nom et le chiffre des PV restent nets) et les calques.
+    fa = np.asarray(Image.open(path.with_name(f'{path.stem}@2x.webp')).convert('RGB'), np.float32) / 255
+    H2, W2 = fa.shape[:2]
+    fmx, fmn = fa.max(-1), fa.min(-1)
     flum = fa @ np.array([.2126, .7152, .0722], np.float32)
-    fsat = (fa.max(-1) - fa.min(-1)) / np.maximum(fa.max(-1), 1e-6)
-    loc = flum - f32(L8(flum).filter(ImageFilter.GaussianBlur(6)))
-    if grade == '3' and not has_hp:
-        # R3 qui ne sont pas des personnages : les éléments clairs de toute l'illustration (éclats, reflets, blancs
-        # lumineux), pas seulement ceux du sujet.
-        hl = smooth(.05, .12, loc) * smooth(.55, .7, flum) * (1 - smooth(.45, .6, fsat))
-        hl *= 1 - at(lay['textes'], (w, h))
-    else:
-        hl = smooth(.05, .12, loc) * smooth(.5, .62, flum) * (1 - smooth(.83, .9, flum)) * (1 - smooth(.3, .45, fsat))
-        hl *= smooth(.6, .85, at(lay['personnage'], (w, h))) * (1 - at(lay['textes'], (w, h)))
-    hl = L8(hl).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
-    spots = f32(hl.resize((ww, hh), Image.BILINEAR)) * alpha
-    shiny = finition(path, 'brillant', (ww, hh))  # R4 : les parties brillantes choisies à la main
-    if shiny is not None:
-        spots = smooth(.3, .7, shiny) * smooth(.3, .7, at(lay['personnage'], (ww, hh))) * alpha
+    fsat = (fmx - fmn) / np.maximum(fmx, 1e-6)
+    fd = fmx - fmn + 1e-6
+    fr, fg, fb = fa[..., 0], fa[..., 1], fa[..., 2]
+    fhue = np.where(fmx == fr, ((fg - fb) / fd) % 6, np.where(fmx == fg, (fb - fr) / fd + 2, (fr - fg) / fd + 4)) * 60
+    Y2 = np.arange(H2)[:, None] / H2
+    X2 = np.arange(W2)[None, :] / W2
+    half = (ww * 2, hh * 2)  # .s et .x : à la taille de l'image (344 px)
+    fx = effects(path, has_hp) if grade == '4' or has_hp else np.zeros((H2, W2), np.float32)
 
-    # Dorure : les pixels dorés (jaune-orangé, saturés et clairs) de la goutte des PV (ou du coût) et du bandeau du
-    # nom, deux formes séparées relevées sur toutes les cartes du même gabarit ; pas leur intérieur crème.
-    gold = smooth(16, 28, hue) * (1 - smooth(50, 60, hue)) * smooth(.32, .5, sat) * smooth(.33, .55, mx)
+    # Parties brillantes : les reflets du dessin (zones nettement plus claires que leur entourage), les ornements
+    # dorés, le métal et les parties claires (argent, blancs) du personnage ; pas la peau, ni le texte, ni ses effets
+    # (eau, flammes : ils ont leur propre holo, .x). R3 qui ne sont pas des personnages : les éléments clairs de toute
+    # l'illustration.
+    srgb, sA = subject_layer(path)
+    srgb = srgb * sA[..., None] + fa * (1 - sA[..., None])  # (R4 : sous le calque transparent, l'image : pas de faux bord)
+    slum = srgb @ np.array([.2126, .7152, .0722], np.float32)
+    smx, smn = srgb.max(-1), srgb.min(-1)
+    ssat = (smx - smn) / np.maximum(smx, 1e-6)
+    sd = smx - smn + 1e-6
+    sr, sg, sb = srgb[..., 0], srgb[..., 1], srgb[..., 2]
+    shue = np.where(smx == sr, ((sg - sb) / sd) % 6, np.where(smx == sg, (sb - sr) / sd + 2, (sr - sg) / sd + 4)) * 60
+    loc = slum - f32(L8(slum).filter(ImageFilter.GaussianBlur(10)))
+    if grade == '3' and not has_hp:
+        hl = smooth(.05, .12, loc) * smooth(.55, .7, slum) * (1 - smooth(.45, .6, ssat))
+        sA = np.ones_like(sA)
+    else:
+        # Les reflets : de petites formes plus claires que ce qui les entoure (top-hat : ni les grands aplats clairs
+        # comme la peau, même très pâle, ni le bord des traits) ; le métal (ornements dorés, argent) brille par ses
+        # reflets serrés.
+        import cv2
+        ell = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+        th_s = cv2.morphologyEx(slum, cv2.MORPH_TOPHAT, ell(4))
+        th_l = cv2.morphologyEx(slum, cv2.MORPH_TOPHAT, ell(9))
+        spec = smooth(.07, .15, th_s) * smooth(.5, .65, slum)
+        gold_o = smooth(32, 40, shue) * (1 - smooth(55, 62, shue)) * smooth(.35, .5, ssat) * smooth(.5, .65, smx)
+        silver = smooth(.6, .78, slum) * (1 - smooth(.12, .22, ssat))
+        hl = np.maximum.reduce([spec, gold_o * smooth(.04, .09, th_l), .8 * silver * smooth(.05, .1, th_l)])
+    hl *= f32(L8(smooth(.6, .9, sA)).filter(ImageFilter.MinFilter(7))) * (1 - lay['textes']) * (1 - smooth(.2, .5, fx))
+    hl = L8(hl).filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(7))  # des taches, pas des traits fins
+    spots = f32(hl.resize(half, Image.BOX))
+    shiny = finition(path, 'brillant', half)  # les parties brillantes choisies (tools/finitions.py, puis à la main)
+    if shiny is not None:
+        spots = smooth(.3, .7, shiny) * smooth(.3, .7, f32(L8(sA).resize(half, Image.BILINEAR)))
+    fxs = f32(L8(fx).resize(half, Image.BOX))
+
+    # Dorure, la même sur toutes les cartes (or holo, tools/../css/style.css) : le cadre du bandeau du nom et le nom,
+    # la goutte des PV et son chiffre, la pastille de la rareté ; formes relevées sur toutes les cartes du même
+    # gabarit (calques.py), en taille @2x pour que les caractères restent nets.
+    gold = smooth(16, 28, fhue) * (1 - smooth(50, 60, fhue)) * smooth(.32, .5, fsat) * smooth(.33, .55, fmx)
+    forms = lay['formes']
     # Dans le bandeau, l'intérieur est translucide : sur une carte dorée, il paraît doré lui aussi. Là, seulement les
-    # lettres du nom, plus claires que ce qui les entoure (relevées en pleine taille) ; le cadre, lui, est tout doré.
-    ff = at(lay['formes'], (w, h))
-    inner = f32(L8(ff).filter(ImageFilter.MinFilter(9))) * (np.arange(h)[:, None] / h < .14)
-    letters = smooth(.03, .08, flum - f32(L8(flum).filter(ImageFilter.GaussianBlur(5)))) * smooth(.45, .6, flum)
+    # lettres du nom : plus claires que ce qui les entoure, ou dorées (sur un intérieur crème) ; le cadre est tout doré.
+    inner = f32(L8(forms).filter(ImageFilter.MinFilter(17))) * (Y2 < .14) * (X2 > .2)
+    letters = np.maximum(smooth(.03, .08, flum - f32(L8(flum).filter(ImageFilter.GaussianBlur(10)))) * smooth(.45, .6, flum),
+                         smooth(36, 42, fhue) * (1 - smooth(55, 62, fhue)) * smooth(.4, .55, fsat) * smooth(.5, .65, fmx))
     letters = f32(L8(letters).filter(ImageFilter.MaxFilter(3)))
-    keep = 1 - inner * (1 - letters)
-    keep = f32(L8(keep).resize((ww, hh), Image.BOX))
-    foil = gold * forms * keep * alpha
-    # La pastille de la rareté, en bas à droite juste après le numéro (toujours au même endroit) : dorée elle aussi.
-    box = smooth(.872, .882, x) * (1 - smooth(.915, .925, x)) * smooth(.932, .938, y) * (1 - smooth(.966, .972, y))
-    badge = smooth(12, 22, hue) * (1 - smooth(58, 68, hue)) * smooth(.2, .35, sat) * smooth(.3, .5, mx)
-    foil = np.maximum(foil, badge * box * txt * alpha)
+    foil = gold * forms * (1 - inner * (1 - letters))
+    if has_hp and grade == '4':
+        # R4 : la goutte des PV, en haut à gauche, toute dorée, sauf le contour sombre du chiffre (R3 : son chiffre
+        # crème resterait illisible sur l'or ; seuls ses pixels dorés).
+        foil = np.maximum(foil, forms * (X2 < .2) * (Y2 < .14) * smooth(.3, .45, flum) * (1 - smooth(.85, .95, flum) * (1 - smooth(.1, .2, fsat))))
+    # La pastille de la rareté, en bas à droite juste après le numéro (toujours au même endroit), sans son chiffre.
+    box = smooth(.872, .882, X2) * (1 - smooth(.915, .925, X2)) * smooth(.932, .938, Y2) * (1 - smooth(.966, .972, Y2))
+    badge = smooth(.12, .25, fsat) * smooth(.4, .55, fmx)
+    foil = np.maximum(foil, badge * box * lay['textes'])
+    foil = f32(L8(foil).filter(ImageFilter.GaussianBlur(.6)))
     # La dorure est de l'or, pas du holo : pas d'arc-en-ciel par-dessus.
-    holo *= 1 - np.clip(foil * 1.6, 0, 1)
-    spots *= 1 - np.clip(foil * 1.6, 0, 1)
-    out = {'m': blur(alpha_png(holo), .8), 'f': blur(alpha_png(foil), .5), 's': blur(alpha_png(spots), .5)}
+    fsm = f32(L8(foil).resize((ww, hh), Image.BOX))
+    holo *= 1 - np.clip(fsm * 1.6, 0, 1)
+    spots *= 1 - np.clip(f32(L8(foil).resize(half, Image.BOX)) * 1.6, 0, 1)
+    out = {'m': blur(alpha_png(holo), .8), 'f': alpha_png(foil), 's': blur(alpha_png(spots), .6),
+           'x': blur(alpha_png(fxs), .8)}
     plain = grade == '3' and not has_hp  # R3 action : le lineart sur toute l'illustration, sujet compris
     out['l'] = alpha_png(lineart(path, plain))
     out['e'] = alpha_png(edges(path, plain))
@@ -296,27 +359,116 @@ def masks(path, has_hp):
         # R4, trois calques, @2x, faits par tools/r4.py (gardés dans tools/.cache/calques/). Couleurs à zéro
         # là où le calque est transparent : elles ne se voient pas, et l'image pèse bien moins.
         fs = calques.cached(path)
-        a = np.array(Image.open(fs['couche-p']).convert('RGBA'))
+        if needs_unseal(path):
+            unseal([path])
+        ns = unsealed_files(path)
+        a = np.array(Image.open(ns['p']).convert('RGBA'))
         a[a[..., 3] == 0, :3] = 0
         out['p'] = Image.fromarray(a, 'RGBA')
         # Les textes : leur opacité seule (la page y pose l'image de la carte, déjà chargée) : bien plus léger qu'un
         # calque en couleurs, et la même chose à l'œil.
-        out['t'] = alpha_png(np.asarray(Image.open(fs['couche-t']).convert('RGBA'))[..., 3] / 255)
-        out['b'] = Image.open(fs['couche-b']).convert('RGB')
+        # Le sceau translucide « 闪魂 SHINING SOUL » n'est pas du texte : tools/r4.py le retire du fond et le repose
+        # avec les textes ; ici il en est ôté (seule l'encre des caractères posés dessus reste) : il disparaît, le
+        # décor reconstitué du fond se voit à sa place, et les effets passent dessus comme ailleurs.
+        ta = np.asarray(Image.open(fs['couche-t']).convert('RGBA'))[..., 3] / 255
+        out['t'] = alpha_png(ta * (1 - seal_of(path, ta.shape)))
+        out['b'] = Image.open(ns['b']).convert('RGB')
     return out, small
 
 
+def seal_of(path, shape, strokes=False):
+    """R4 : là où le sceau translucide « 闪魂 SHINING SOUL » est posé (0 à 1, à la taille donnée), sans l'encre plus
+    opaque des caractères qui passent dessus ; zéro si la carte ne l'a pas."""
+    import cv2
+    import r4
+    a4 = np.asarray(Image.open(path.with_name(f'{path.stem}@2x.webp')).convert('RGB'), np.float32) / 255
+    al = r4.seal_on(a4, r4.seal_template(None))[0]
+    if al is None:
+        return np.zeros(shape, np.float32)
+    al = cv2.resize(al.astype(np.float32), shape[::-1])
+    if strokes:  # seulement ses traits nets (à reboucher), à peine grossis
+        return (cv2.dilate((al > .06).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0).astype(np.float32)
+    # Le sceau : sa forme, un peu grossie ; l'encre des textes posés dessus (calque « textes » de tools/r4.py, sans le
+    # sceau ni la marge autour des lignes) reste.
+    zone = np.clip(cv2.dilate(al, np.ones((7, 7), np.uint8)) * 20, 0, 1)
+    ink = f32(Image.open(calques.cached(path)['textes']).convert('L').resize(shape[::-1], Image.BILINEAR))
+    ink = np.clip(cv2.dilate(ink, np.ones((3, 3), np.uint8)) * 2, 0, 1)
+    return zone * (1 - ink)
+
+
+def unsealed_files(path):
+    """R4 : le fond et le personnage sans le sceau, gardés dans tools/.cache/calques/ (unseal)."""
+    return {k: calques.CACHE / f'{path.stem}.sans-sceau-{k}.png' for k in 'bp'}
+
+
+def needs_unseal(path):
+    fs, out = calques.cached(path), unsealed_files(path)
+    t = max(fs[k].stat().st_mtime for k in ('couche-b', 'couche-p', 'couche-t'))
+    return any(not f.exists() or f.stat().st_mtime < t for f in out.values())
+
+
+def unseal(paths):
+    """R4 : le sceau translucide « 闪魂 SHINING SOUL » n'est ni du texte ni du décor : tools/r4.py le retire du fond,
+    mais il en reste une trace ; ici ses traits (seulement eux) sont rebouchés par LaMa sur le fond. Le personnage
+    n'est pas touché (une étoile, une note posée sur le sceau perdraient de la matière). Une carte sans sceau garde
+    ses calques. Les uns après les autres (LaMa, ~200 Mo, une fois)."""
+    import r4
+    for i, path in enumerate(paths, 1):
+        fs, out = calques.cached(path), unsealed_files(path)
+        b = np.asarray(Image.open(fs['couche-b']).convert('RGB'), np.float32) / 255
+        P = np.asarray(Image.open(fs['couche-p']).convert('RGBA'), np.float32) / 255
+        zone = seal_of(path, b.shape[:2], strokes=True) > .5
+        if zone.any():
+            b = r4.inpaint(b, zone)
+        Image.fromarray((b * 255 + .5).astype(np.uint8)).save(out['b'])
+        Image.fromarray((P * 255 + .5).astype(np.uint8), 'RGBA').save(out['p'])
+        print(f'\rsceau retiré {i}/{len(paths)}', end='', flush=True)
+    print()
+
+
+def sharp_lines(rgb, valid, min_len, keep_score):
+    """Les traits nets d'un dessin (0 à 1, même taille) : bords francs et nets (Canny sur l'image lissée en gardant
+    les bords), là où valid ; pas les dégradés doux (un bord qui reste aussi fort une fois l'image floutée n'est pas
+    net), ni les petits bouts isolés (min_len pixels au moins), ni les morceaux trop faibles (keep_score : force
+    moyenne, 0 à 1, du morceau). Un trait doux, plus clair là où le bord est moins franc."""
+    import cv2
+    f = cv2.bilateralFilter(cv2.bilateralFilter(rgb, 9, 30, 5), 9, 30, 5)
+    lab_f = cv2.cvtColor(f, cv2.COLOR_RGB2LAB).astype(np.float32)
+    def grad(img):
+        return np.sqrt(sum((cv2.Sobel(img[..., c], cv2.CV_32F, 1, 0) ** 2 + cv2.Sobel(img[..., c], cv2.CV_32F, 0, 1) ** 2) * w
+                           for c, w in ((0, 1), (1, .5), (2, .5))))
+    fine = grad(lab_f)
+    coarse = cv2.dilate(grad(cv2.GaussianBlur(lab_f, (0, 0), 3)), np.ones((5, 5), np.uint8))
+    sharp = smooth(1.5, 2.4, fine / (coarse + 1e-3))  # net : bien plus fort qu'une fois flouté
+    e = np.maximum(cv2.Canny(f, 70, 150, L2gradient=True),
+                   cv2.Canny(cv2.cvtColor(f, cv2.COLOR_RGB2LAB)[..., 0], 55, 120, L2gradient=True)) > 0
+    e &= valid
+    ref = max(np.percentile(fine[valid], 95) if valid.any() else 1, 1e-6)
+    force = np.clip(fine / ref, 0, 1) * sharp
+    n, lab, st, _ = cv2.connectedComponentsWithStats(e.astype(np.uint8), connectivity=8)
+    if n < 2:
+        return np.zeros(valid.shape, np.float32)
+    score = np.bincount(lab.ravel(), force.ravel(), n) / np.maximum(st[:, 4], 1)
+    ok = (np.maximum(st[:, 2], st[:, 3]) >= min_len) & (score >= keep_score)
+    ok[0] = False
+    m = ok[lab].astype(np.float32) * np.clip(force * 1.4, .5, 1)
+    return np.clip(cv2.GaussianBlur(m, (0, 0), .75) * 1.35, 0, 1)
+
+
 def lineart(path, plain=False):
-    """R3 / R4 : le contour des formes du décor (0 à 1, taille @2x), un trait fin que la page pose en or ou en argent
-    selon la palette de la carte. Sur le décor sans personnage ni texte (R4 : son calque de fond ; R3 : l'illustration
-    sans texte, hors du personnage) : bords nets des formes (Canny sur l'image lissée en gardant les bords), sans les
-    petits bouts isolés, ni autour des textes, ni sur le sceau, ni contre le bord de la carte. plain (R3 qui ne sont pas
-    des personnages) : sur toute l'illustration sans texte, sujet compris."""
+    """R3 / R4 : le contour des formes du décor (0 à 1, taille @2x), un trait fin et discret que la page pose en or ou
+    en argent selon la palette de la carte, seulement sur les traits nets du dessin (sharp_lines) : pas de trait dans le
+    vide sur un dégradé. Sur le décor sans personnage ni texte (R4 : son calque de fond, hors de là où il est rebouché
+    derrière le personnage ; R3 : l'illustration sans texte, hors du personnage), ni autour des textes, ni sur le sceau,
+    ni contre le bord de la carte. plain (R3 qui ne sont pas des personnages) : sur toute l'illustration sans texte,
+    sujet compris."""
     import cv2
     fs = calques.cached(path)
     if grade_of(path) == '4':
-        a = np.asarray(Image.open(fs['couche-b']).convert('RGB'))
-        keep = np.ones(a.shape[:2], np.float32)
+        ns = unsealed_files(path)  # le fond sans le sceau (pas de faux traits sur ses lettres)
+        a = np.asarray(Image.open(ns['b'] if ns['b'].exists() else fs['couche-b']).convert('RGB'))
+        per = np.asarray(Image.open(fs['couche-p']).convert('RGBA'))[..., 3].astype(np.float32) / 255
+        keep = 1 - np.clip(cv2.dilate(per, np.ones((9, 9), np.uint8)) * 3, 0, 1)  # derrière lui, le décor est inventé
     else:
         a = np.asarray(Image.open(fs['illustration']).convert('RGB'))
         per = np.asarray(Image.open(fs['personnage']).convert('L'), np.float32) / 255
@@ -325,62 +477,105 @@ def lineart(path, plain=False):
     txt = np.asarray(Image.open(fs['textes']).convert('L').resize((W, H)), np.float32) / 255
     keep *= 1 - np.clip(cv2.dilate(txt, np.ones((21, 21), np.uint8)) * 2, 0, 1)
     import r4
-    seal = cv2.resize(r4.seal_template(None), (W, H))
-    keep *= 1 - np.clip(cv2.dilate(seal, np.ones((9, 9), np.uint8)) * 30, 0, 1)
+    if grade_of(path) == '3':  # (R4 : le sceau est retiré du fond)
+        seal = cv2.resize(r4.seal_template(None), (W, H))
+        keep *= 1 - np.clip(cv2.dilate(seal, np.ones((9, 9), np.uint8)) * 30, 0, 1)
     b = round(.02 * W)
     keep[:b], keep[-b:], keep[:, :b], keep[:, -b:] = 0, 0, 0, 0
-    f = cv2.bilateralFilter(cv2.bilateralFilter(a, 9, 30, 5), 9, 30, 5)
-    e = np.maximum(cv2.Canny(f, 40, 90, L2gradient=True),
-                   cv2.Canny(cv2.cvtColor(f, cv2.COLOR_RGB2LAB)[..., 0], 30, 70, L2gradient=True)) > 0
-    n, lab, st, _ = cv2.connectedComponentsWithStats(e.astype(np.uint8), connectivity=8)
-    ok = np.zeros(n, bool)
-    ok[1:] = np.maximum(st[1:, 2], st[1:, 3]) >= 14 * W / 688
-    lab_f = cv2.cvtColor(f, cv2.COLOR_RGB2LAB).astype(np.float32)
-    g2 = sum((cv2.Sobel(lab_f[..., c], cv2.CV_32F, 1, 0) ** 2 + cv2.Sobel(lab_f[..., c], cv2.CV_32F, 0, 1) ** 2) * w
-             for c, w in ((0, 1), (1, .5), (2, .5)))
-    mag = np.sqrt(g2)
-    strength = np.clip(mag / max(np.percentile(mag, 93), 1e-6), .45, 1)  # un bord franc, un trait plein
-    m = cv2.GaussianBlur(ok[lab].astype(np.float32) * strength, (0, 0), .6) * 1.9
-    return np.clip(m, 0, 1) * keep
+    return sharp_lines(a, keep > .5, 22 * W / 688, .45) * keep
 
 
-INNER = .38  # opacité du lineart intérieur du personnage, à côté de son contour (1)
+def subject_layer(path):
+    """R3 / R4 : le calque du personnage, (couleurs 0 à 1, opacité 0 à 1), taille @2x. R4 : son calque .p ; R3 :
+    l'illustration sans texte et son détourage."""
+    fs = calques.cached(path)
+    if grade_of(path) == '4':
+        ns = unsealed_files(path)
+        p = np.asarray(Image.open(ns['p'] if ns['p'].exists() else fs['couche-p']).convert('RGBA'), np.float32) / 255
+        return p[..., :3], p[..., 3]
+    rgb = np.asarray(Image.open(fs['illustration']).convert('RGB'), np.float32) / 255
+    A = smooth(.3, .7, f32(Image.open(fs['personnage']).convert('L').resize(rgb.shape[1::-1], Image.BILINEAR)))
+    return rgb, A
+
+
+_fx = {}
+
+
+def effects(path, has_hp):
+    """R3 / R4 personnages : ce que le calque du personnage contient et qui n'est pas lui (0 à 1, taille @2x) : eau,
+    flammes, vent, glace, éclats, décor au premier plan. Ni contour ni lineart dessus ; ils ont leur propre holo
+    (.x.webp). La finition « sans contour » (R4 : tools/r4-mains/, reprise dans tools/detourage.py ; R3 :
+    tools/r3-finitions/ ; première version par tools/finitions.py), si elle existe, fait foi ; sinon, trouvés seuls : là où le modèle anime (isnetis, sur l'illustration sans texte : tools/.cache/personnages/<…>.sans-texte.png) ne voit
+    pas de personnage, et où le dessin n'a pas les traits sombres et serrés d'un personnage dessiné (un effet est
+    peint en dégradés et en traits clairs : son lineart sombre est rare)."""
+    import cv2
+    hand = finition_file(path, 'sans-contour')
+    key = (str(path), hand.stat().st_mtime if hand.exists() else 0, calques.cached(path)['couche-p' if grade_of(path) == '4' else 'personnage'].stat().st_mtime)
+    if key in _fx:
+        return _fx[key]
+    rgb, A = subject_layer(path)
+    H, W = A.shape
+    no = finition(path, 'sans-contour', (W, H))
+    if no is not None:
+        fx = no * A
+    elif not has_hp:
+        fx = np.zeros_like(A)
+    else:
+        if needs_segment(path):
+            segment([path])
+        isn = f32(Image.open(person_clean_file(path)).convert('L').resize((W, H), Image.BILINEAR))
+        lum = rgb @ np.array([.2126, .7152, .0722], np.float32)
+        solid = (A > .5).astype(np.float32)
+        # Le lineart sombre : des traits fins plus sombres que ce qui les entoure (black-hat), et leur densité.
+        bh = cv2.morphologyEx(lum, cv2.MORPH_BLACKHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+        lines = (bh > .12).astype(np.float32) * solid
+        dens = cv2.GaussianBlur(lines, (0, 0), 16) / np.maximum(cv2.GaussianBlur(solid, (0, 0), 16), .05)
+        drawn = np.clip(dens / .12, 0, 1)
+        # Un effet est lumineux, ou coloré et clair (flammes, eau) : pas une fourrure grise ni une étoffe sombre (une
+        # jupe rose foncé, unie, n'est pas un effet).
+        mx = rgb.max(-1)
+        sat = (mx - rgb.min(-1)) / np.maximum(mx, 1e-6)
+        vivid = np.maximum(smooth(.38, .52, lum), smooth(.4, .55, sat) * smooth(.68, .82, mx))
+        fx = A * smooth(.35, .65, 1 - np.maximum(isn, drawn)) * cv2.GaussianBlur(vivid, (0, 0), 4)
+        # Sans les petits bouts : seulement des morceaux d'au moins 0,15 % de la carte.
+        n, lab, st, _ = cv2.connectedComponentsWithStats((fx > .5).astype(np.uint8), connectivity=8)
+        ok = st[:, 4] >= .0015 * W * H
+        ok[0] = False
+        keep = cv2.dilate(ok[lab].astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
+        fx = np.minimum(fx, cv2.GaussianBlur(keep, (0, 0), 1.5)) * A
+    txt = f32(Image.open(calques.cached(path)['textes']).convert('L').resize((W, H)))
+    fx = np.clip(fx, 0, 1) * (1 - txt)
+    _fx[key] = fx
+    return fx
+
+
+INNER = .15  # opacité du lineart intérieur du personnage, bien plus discret que son contour (1)
 
 
 def edges(path, plain=False):
-    """R3 / R4 : le contour brillant du personnage (0 à 1, taille @2x) : son bord même, plein (le calque du personnage
-    moins lui-même rétréci de ~0,25 % de la largeur), et son lineart intérieur, discret (INNER : bords nets du dessin
-    du personnage, loin de son bord, comme le contour du décor). Ni sur les textes ; R4 : ni là où l'étape
+    """R3 / R4 : le contour brillant du personnage (0 à 1, taille @2x) : son bord même, fin et adouci (le calque du
+    personnage moins lui-même rétréci d'un pixel, flouté), et son lineart intérieur, rare et discret (INNER : ses traits
+    les plus nets et les plus longs, loin de son bord, sharp_lines). Ni sur les textes ; R4 : ni là où l'étape
     « Finitions » de tools/detourage.py dit « sans contour » (flammes, eau, décor au premier plan)."""
     import cv2
     fs = calques.cached(path)
-    if grade_of(path) == '4':
-        p = np.asarray(Image.open(fs['couche-p']).convert('RGBA'))
-        rgb, A = np.ascontiguousarray(p[..., :3]), p[..., 3].astype(np.float32) / 255
-    else:
-        rgb = np.asarray(Image.open(fs['illustration']).convert('RGB'))
-        A = smooth(.3, .7, np.asarray(Image.open(fs['personnage']).convert('L').resize(rgb.shape[1::-1]), np.float32) / 255)
+    rgb, A = subject_layer(path)
+    rgb = np.ascontiguousarray((rgb * 255 + .5).astype(np.uint8))
     H, W = A.shape
     disk = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-    r = max(1, round(.0024 * W))
-    outer = np.clip(A - cv2.erode(A, disk(r)), 0, 1)
-    # Le dessin à l'intérieur : bords nets (Canny sur l'image lissée en gardant les bords), sans les petits bouts.
-    f = cv2.bilateralFilter(cv2.bilateralFilter(rgb, 9, 30, 5), 9, 30, 5)
-    e = np.maximum(cv2.Canny(f, 40, 90, L2gradient=True),
-                   cv2.Canny(cv2.cvtColor(f, cv2.COLOR_RGB2LAB)[..., 0], 30, 70, L2gradient=True)) > 0
-    e &= cv2.erode((A > .9).astype(np.uint8), disk(3 * r)) > 0
-    n, lab, st, _ = cv2.connectedComponentsWithStats(e.astype(np.uint8), connectivity=8)
-    ok = np.zeros(n, bool)
-    ok[1:] = np.maximum(st[1:, 2], st[1:, 3]) >= 12 * W / 688
-    inner = np.clip(cv2.GaussianBlur(ok[lab].astype(np.float32), (0, 0), .55) * 1.6, 0, 1) * INNER
-    if plain:  # R3 action : son dessin a déjà le lineart du décor (lineart, plain) ; seulement le contour du sujet
-        inner[:] = 0
+    # Le bord : la pente du calque adouci (flou de 1,1 px) : un trait fin et lisse, sans escaliers même là où le
+    # détourage est crénelé.
+    As = cv2.GaussianBlur(A, (0, 0), 1.1)
+    outer = np.clip(np.hypot(*np.gradient(As)) / .3, 0, 1) ** 1.2
+    # Le dessin à l'intérieur : seulement ses traits les plus nets et les plus longs, loin du bord.
+    valid = cv2.erode((A > .9).astype(np.uint8), disk(max(3, round(.006 * W)))) > 0
+    inner = np.zeros_like(A) if plain else sharp_lines(rgb, valid, 40 * W / 688, .6) * INNER
     m = np.maximum(outer, inner)
     txt = np.asarray(Image.open(fs['textes']).convert('L').resize((W, H)), np.float32) / 255
     m *= 1 - np.clip(cv2.dilate(txt, disk(2)) * 2, 0, 1)
-    no = finition(path, 'sans-contour', (W, H))
-    if no is not None:
-        m *= 1 - np.clip(cv2.dilate(no, disk(r + 1)) * 2, 0, 1)
+    # Ni sur les effets (eau, flammes…) que le calque du personnage contient : ils ont leur propre holo.
+    fx = effects(path, not plain)
+    m *= 1 - smooth(.25, .55, cv2.dilate(fx, disk(3)))
     return m
 
 
@@ -388,9 +583,14 @@ def make(job):
     path, has_hp, force = job
     if not force and up_to_date(path):
         return 'gardé'
+    import os
     for kind, img in masks(path, has_hp)[0].items():
         # R4 : le personnage et le fond comme les images ; les masques (brillance, textes : opacité seule), moins.
-        img.save(outputs(path)[kind], 'WEBP', quality={'p': 90, 'b': 90}.get(kind, 70), method=6)
+        # Écrit à côté puis mis en place : un calcul interrompu ne laisse pas de fichier vide.
+        out = outputs(path)[kind]
+        tmp = out.with_name(out.name + '.tmp')
+        img.save(tmp, 'WEBP', quality={'p': 90, 'b': 90}.get(kind, 70), method=6)
+        os.replace(tmp, out)
     return 'fait'
 
 
@@ -401,7 +601,7 @@ def outputs(path):
 def up_to_date(path):
     if grade_of(path) in '34':
         src = [path] + [f for k, f in calques.cached(path).items() if k != 'fond' or grade_of(path) == '4']
-        src += [ROOT / 'tools' / 'r4-mains' / f'{card_id(path)}.{k}.png' for k in FINITIONS] if grade_of(path) == '4' else []
+        src += [finition_file(path, k) for k in FINITIONS]
     else:
         if needs_segment(path):
             return False
@@ -431,7 +631,7 @@ def apercu(names):
         ms, small = masks(p, card_id(p) in chars)
         base = small.convert('RGB')
         dim = base.point(lambda v: v // 3)
-        colors = {'m': 'white', 'f': 'gold', 's': 'magenta', 't': 'lime', 'l': 'cyan', 'e': 'orange'}
+        colors = {'m': 'white', 'f': 'gold', 's': 'magenta', 'x': 'deepskyblue', 't': 'lime', 'l': 'cyan', 'e': 'orange'}
         tiles.append(base)
         for k, m in ms.items():
             if k in 'pb':
@@ -505,21 +705,31 @@ def palette_perso(path):
 
 
 def holo_design(path):
-    """R4 : la forme de son holo (le holo du fond, .prism et .iris), tirée du dessin de son décor (calque .b.webp),
-    pour qu'aucune R4 n'ait le même : [forme, angle, centre x, centre y (en %), pas (en %), reflets par pas].
+    """La forme du holo d'une carte (le holo du fond, .prism et .iris), la même en R3 et en R4, tirée du dessin de son
+    décor : celui de sa R4 (calque .b.webp) si elle en a une, sinon celui de sa R3 (illustration sans texte, hors du
+    sujet) ; jamais la même sur deux cartes : [forme, angle, centre x, centre y (en %), pas (en %), reflets par pas].
     Forme : « l » des bandes droites le long des lignes dominantes du décor (rayons de lumière, pluie, traits
     obliques) ; « r » des anneaux autour du point dont les formes du décor font le tour (halo, lune, tourbillon) ;
     « c » des rayons partant du point où les lignes du décor convergent (éclat, rayons) ; celle qui suit le mieux
     les bords du décor (orientation de ses gradients). Le pas suit la densité du dessin (fin sur un décor chargé),
     deux reflets par pas sur un décor très structuré, un seul sinon."""
     import cv2
-    g = np.asarray(Image.open(path.with_name(f'{path.stem}.b.webp')).convert('L').resize((172, 240), Image.BILINEAR), np.float32) / 255
+    r4p = path.with_name(f'{card_id(path)}(4).webp')
+    if r4p.with_name(f'{r4p.stem}.b.webp').exists():
+        g = np.asarray(Image.open(r4p.with_name(f'{r4p.stem}.b.webp')).convert('L').resize((172, 240), Image.BILINEAR), np.float32) / 255
+        out = np.zeros((240, 172), bool)
+    else:
+        fs = calques.cached(path)
+        g = np.asarray(Image.open(fs['illustration']).convert('L').resize((172, 240), Image.BILINEAR), np.float32) / 255
+        per = np.asarray(Image.open(fs['personnage']).convert('L').resize((172, 240), Image.BILINEAR), np.float32) / 255
+        out = cv2.dilate((per > .3).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     g = cv2.GaussianBlur(g, (0, 0), 1.5)
     gx, gy = cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)
     mag = np.hypot(gx, gy)
     b = 6  # sans le bord de la carte
     sel = np.zeros_like(mag, bool)
     sel[b:-b, b:-b] = True
+    sel &= ~out
     sel &= mag > np.percentile(mag[sel], 70)
     w, gx, gy, mag = mag[sel], gx[sel], gy[sel], mag[sel]
     Y, X = np.nonzero(sel)
@@ -560,21 +770,29 @@ def palettes():
             holos[card_id(p)] = holo_design(p)
         elif grade_of(p) == '3' and calques.cached(p)['illustration'].exists():
             out[p.stem] = palette(p)
-    # Deux R4 n'ont jamais le même holo : à forme, angle et centre égaux, le pas change.
+            holos.setdefault(card_id(p), holo_design(p))
+    # Deux cartes n'ont jamais le même holo : à forme, angle et centre égaux, le pas change.
+    # (le pas d'abord, de 13 à 30 % ; s'ils sont tous pris, l'angle tourne de 7°)
     seen = set()
+    key = lambda h: (h[0], h[1] // 6, h[2] // 8, h[3] // 8, round(h[4]))
     for k in sorted(holos):
         h = holos[k]
-        while (h[0], h[1] // 6, h[2] // 8, h[3] // 8, round(h[4])) in seen:
-            h[4] = round(h[4] + 1.3 if h[4] < 28 else h[4] - 9.1, 1)
-        seen.add((h[0], h[1] // 6, h[2] // 8, h[3] // 8, round(h[4])))
+        tries = 0
+        while key(h) in seen:
+            tries += 1
+            h[4] = round(13 + (h[4] - 13 + 1.3) % 17, 1)
+            if tries % 14 == 0:
+                h[1] = (h[1] + 7) % (180 if h[0] == 'l' else 360)
+        seen.add(key(h))
     body = ','.join(f'"{k}":[{",".join(map(str, v))}]' for k, v in out.items())
     hbody = ','.join(f'"{k}":{json.dumps(v)}' for k, v in holos.items())
     head = ('// Généré par tools/masques.py : la palette du fond de chaque R3 et R4, [teinte en degrés, chaleur de 0 à 1],',
             '// pour accorder ses contours (personnage, décor) à la carte (or sur une carte chaude, argent sur une froide) ;',
             '// R4 : suivies de la teinte et de la saturation du bord du personnage, que prend son contour.',
             "'use strict';", '', f'const CONTOURS = {{{body}}};', '',
-            '// R4 : la forme du holo du fond, tirée du dessin du décor (holo_design) : [forme (l bandes, r anneaux,',
-            '// c rayons), angle en degrés, centre x et y en %, pas en %, reflets par pas]. Jamais deux fois la même.',
+            '// R3 et R4 : la forme du holo du fond, par carte (la même en R3 et en R4), tirée du dessin du décor',
+            '// (holo_design) : [forme (l bandes, r anneaux, c rayons), angle en degrés, centre x et y en %, pas en %,',
+            '// reflets par pas]. Jamais deux fois la même.',
             f'const HOLOS = {{{hbody}}};', '')
     (ROOT / 'js' / 'contours.js').write_text(chr(10).join(head), encoding='utf-8')
     return out
@@ -633,11 +851,14 @@ def main():
     if missing:
         sys.exit(f'{len(missing)} R3 / R4 sans image @2x : lancer tools/agrandir.py avant.')
     calques.run(files, force='--calques' in sys.argv)
-    jobs = [(p, card_id(p) in chars, force or (grade_of(p) == '4' and '--r4' in sys.argv)) for p in files]
+    segment([p for p in files if grade_of(p) in '34' and needs_segment(p)])  # le modèle anime sur l'illustration sans texte
+    unseal([p for p in files if grade_of(p) == '4' and needs_unseal(p)])  # le sceau ôté des calques des R4
+    jobs = [(p, card_id(p) in chars, force or (grade_of(p) == '4' and '--r4' in sys.argv)
+             or (grade_of(p) in '34' and '--brillance' in sys.argv)) for p in files]
     with ProcessPoolExecutor() as ex:
         res = list(ex.map(make, jobs, chunksize=8))
     palettes()
-    size = sum(p.stat().st_size for p in IMG.rglob('*.[mfspbtle].webp'))
+    size = sum(p.stat().st_size for p in IMG.rglob('*.[mfspxbtle].webp'))
     print(f"{res.count('fait')} cartes faites, {res.count('gardé')} gardées, masques et calques : {size / 1e6:.1f} Mo")
 
 

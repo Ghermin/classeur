@@ -382,9 +382,14 @@ async function openCard(newId) {
   if (mine) maskFrom(mine, { into: mask }); else maskFrom(p, { alpha: true, into: mask });
   const zones = mine && await tryLoad(`/mains/${encodeURIComponent(id)}.ia.png${b}`);
   if (zones) maskFrom(zones, { into: ia }); else ix.clearRect(0, 0, W, H);
-  for (const [c, k] of [[sc, 'sans-contour'], [br, 'brillant']]) {
+  // Finitions : celles peintes ; sinon, pour partir de là, celles trouvées seules (tools/masques.py : effets sans
+  // contour, .x ; parties brillantes, .s).
+  for (const [c, k, a] of [[sc, 'sans-contour', 'x'], [br, 'brillant', 's']]) {
     const img = await tryLoad(`/mains/${encodeURIComponent(id)}.${k}.png${b}`);
-    if (img) maskFrom(img, { into: c }); else c.getContext('2d').clearRect(0, 0, W, H);
+    const auto = !img && await tryLoad(`/auto/${encodeURIComponent(id)}/${a}${b}`);
+    if (img) maskFrom(img, { into: c });
+    else if (auto) maskFrom(auto, { alpha: true, into: c });
+    else c.getContext('2d').clearRect(0, 0, W, H);
   }
   await loadFx();
   undoStack.length = 0;

@@ -1,7 +1,9 @@
 """Zones d'une R4, pour l'outil de détourage (tools/detourage.py) : l'illustration sans texte découpée en morceaux, qu'un
-clic ajoute au tracé du personnage ou en retire d'un coup.
+clic ajoute au tracé du personnage ou en retire d'un coup. Aussi celles d'une R3 (« <numéro>(3) »), pour la première
+version de ses finitions (tools/finitions.py).
 
     python tools/zones.py [<numéro>…] [--refaire]        sans numéro : les R4 qui n'ont pas encore leurs zones
+    python tools/zones.py --r3 [--refaire]                 les R3 des personnages
     python tools/zones.py --planche <numéro> <sortie.jpg>  l'illustration et ses zones numérotées
 
 Découpage : SAM (le même que tools/r4.py) sur une grille de points, les petits morceaux par-dessus les grands ; chaque
@@ -27,12 +29,19 @@ TW, TH = 860, 1198  # taille des tracés de l'outil
 NX, NY = 22, 31     # grille de points posés à SAM
 
 
+def stem(i):
+    """« <numéro> » : la R4 ; « <numéro>(3) » : la R3 (zones pour tools/finitions.py)."""
+    return i if i.endswith(')') else f'{i}(4)'
+
+
 def illustration(i):
-    return np.asarray(Image.open(r4.CACHE / f'{i}(4).illustration.webp').convert('RGB'))
+    return np.asarray(Image.open(r4.CACHE / f'{stem(i)}.illustration.webp').convert('RGB'))
 
 
 def current(i, W, H):
     """Le tracé à la main s'il existe, sinon le calque personnage actuel."""
+    if i.endswith('(3)'):  # R3 : son détourage (tools/calques.py)
+        return np.asarray(Image.open(r4.CACHE / f'{i}.personnage.png').convert('L').resize((W, H))) > 127
     m = r4.MAINS / f'{i}.png'
     if m.exists():
         return np.asarray(Image.open(m).convert('L').resize((W, H), Image.NEAREST)) > 127
@@ -129,7 +138,7 @@ def segment(i):
     for n, m in enumerate(sorted(sam_masks(il), key=lambda m: -m.sum())):
         lab[m] = n + 1  # les petits par-dessus les grands
     cut = current(i, W, H).astype(np.int32)
-    t = TOON / f'{i}(4).png'
+    t = TOON / f'{stem(i)}.png'
     if t.exists():
         cut += 2 * (np.asarray(Image.open(t).convert('L').resize((W, H))) > 127)
     lab = split(lab, cut)
@@ -196,10 +205,13 @@ def planche(i, out):
     sheet.save(out, quality=88)
 
 
-def todo(names, again):
+def todo(names, again, r3=False):
     if names:
         return names
-    ids = sorted(f.name.split('(')[0] for f in r4.CACHE.glob('*(4).illustration.webp'))
+    if r3:
+        ids = sorted(f.name.split('.')[0] for f in r4.CACHE.glob('*-C*(3).illustration.webp'))
+    else:
+        ids = sorted(f.name.split('(')[0] for f in r4.CACHE.glob('*(4).illustration.webp'))
     return [i for i in ids if again or not (ZONES / f'{i}.png').exists()]
 
 
@@ -209,6 +221,6 @@ if __name__ == '__main__':
         planche(args[1], args[2])
     else:
         again = '--refaire' in args
-        for i in todo([a for a in args if not a.startswith('--')], again):
+        for i in todo([a for a in args if not a.startswith('--')], again, '--r3' in args):
             t = time.time()
             print(i, segment(i), 'zones', f'{time.time() - t:.0f} s', flush=True)

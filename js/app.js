@@ -111,10 +111,11 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // ses vêtements (sans texte), qui glisse quand on incline ; --ft (.t.webp) où reposer l'image elle-même, immobile, par-
 // dessus : tous les textes et icônes de la carte (nom, PV, coin en haut à droite, effets, ligne du bas, sceau).
 // --fe (R3 / R4) : le contour du personnage et son lineart intérieur, plus léger (.cf-edge, argent et or) ;
-// --fl (R3 / R4) : le contour des formes du décor (.cf-line).
+// --fl (R3 / R4) : le contour des formes du décor (.cf-line) ; --fx (R3 / R4) : les effets que le calque du personnage
+// contient sans être lui (eau, flammes…), sans contour et avec leur propre holo (.fx).
 // R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's', 'l', 'e'], '4': ['m', 'f', 's', 't', 'l', 'e'] };
+const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's', 'x', 'l', 'e'], '4': ['m', 'f', 's', 'x', 't', 'l', 'e'] };
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js, jamais la même sur deux cartes), en variables.
 function shineAttrs(id, g) {
@@ -130,8 +131,9 @@ function shineAttrs(id, g) {
     vars.push(`--eh:${h}`, `--ew:${Math.min(1, Math.max(0, (w - .3) / .4)).toFixed(2)}`);
     if (ph !== undefined) vars.push(`--ph:${ph}`, `--ps:${ps}`);  // R4 : la couleur du bord du personnage
   }
-  // R4 : la forme de son holo du fond (bandes, anneaux ou rayons), tirée du dessin de son décor (js/contours.js).
-  if (g === '4' && typeof HOLOS !== 'undefined' && HOLOS[id]) vars.push(...holoCss(HOLOS[id]));
+  // R3 / R4 : la forme de son holo du fond (bandes, anneaux ou rayons), la même dans les deux raretés, tirée du dessin
+  // de son décor (js/contours.js) ; et le sens de ses reflets, que suivent tous les autres (dorure, contours).
+  if ((g === '3' || g === '4') && typeof HOLOS !== 'undefined' && HOLOS[id]) vars.push(...holoCss(HOLOS[id]));
   if (g === '3' || g === '4') {
     const t = textureCss(id);
     cls = ` tx-${t.kind}`;
@@ -139,7 +141,7 @@ function shineAttrs(id, g) {
   }
   return { cls, style: vars.length ? ` style="${vars.join(';')}"` : '' };
 }
-// Holo du fond d'une R4 : [forme, angle, centre x, centre y, pas (%), reflets par pas] (tools/masques.py, holo_design).
+// Holo du fond d'une R3 / R4 : [forme, angle, centre x, centre y, pas (%), reflets par pas] (tools/masques.py, holo_design).
 // .prism : reflets gris en overlay (bandes, anneaux ou rayons) ; .iris : l'arc-en-ciel, même forme, décalé.
 const PRISM_STOPS = {
   2: [[0, '#6a6a6a'], [.09, '#5a5e62'], [.197, '#c8d2d8'], [.258, '#ece6f2'], [.318, '#d8d0b8'], [.424, '#6e6a64'], [.515, '#565656'],
@@ -164,7 +166,10 @@ function holoCss([shape, a, cx, cy, period, n]) {
   const [hp, hps, hpp] = one(period, PRISM_STOPS[n] || PRISM_STOPS[2], a, cx, cy, .6);
   // L'arc-en-ciel : même forme, plus serré, de biais (bandes) ou d'un centre un peu à côté (anneaux, rayons).
   const [hi, his, hip] = one(period * .75, IRIS_STOPS, (a + (a % 2 ? 17 : -17) + 360) % 360, cx + (cx < 50 ? 6 : -6), cy + (cy < 50 ? 5 : -5), -.5);
-  return [`--hp:${hp}`, `--hps:${hps}`, `--hpp:${hpp}`, `--hi:${hi}`, `--his:${his}`, `--hip:${hip}`];
+  // Le sens de la lumière (--la) : le long des bandes ; en travers de la direction du centre pour les anneaux ; le
+  // long des rayons. Les reflets des contours, de la dorure et des parties brillantes le suivent.
+  const la = shape === 'c' ? (a + 90) % 360 : a;
+  return [`--hp:${hp}`, `--hps:${hps}`, `--hpp:${hpp}`, `--hi:${hi}`, `--his:${his}`, `--hip:${hip}`, `--la:${la}deg`];
 }
 function imageUrl(id, g) {
   const own = bundled(id, g);
@@ -190,7 +195,7 @@ function faceHtml(card, g, { big = false } = {}) {
       <img class="cf-pop" src="${maskUrl(card.id, g, 'p')}" alt="" draggable="false" decoding="async"${lazy}>
       <i class="cf-edge"><i></i></i>
       <img class="cf-text" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>` : ''}
-      <i class="holo"></i><i class="prism"></i><i class="iris"></i><i class="spot"></i><i class="ink"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>
+      <i class="holo"></i><i class="prism"></i><i class="iris"></i><i class="spot"></i><i class="fx"></i><i class="ink"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>
     </div>`;
   }
   return `
@@ -458,10 +463,26 @@ if ('DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestP
 
 let current = null;
 
+// L'adresse de la fiche : #<numéro>-R<rareté> (ex. #GCG01B-C005-R4), pour y revenir ou la partager.
+const cardHash = (id, g) => `#${id}-R${g}`;
+function parseHash(h = location.hash) {
+  const m = /^#(.+)-R([1-4])$/.exec(decodeURIComponent(h));
+  const c = m && byId.get(m[1]);
+  if (!c) return null;
+  return { id: c.id, g: c.grades.includes(m[2]) ? m[2] : c.grades[0] };
+}
+function setHash(id, g) {
+  if (location.hash === cardHash(id, g)) return;
+  // Ouvrir une fiche ajoute une étape (le retour du navigateur la ferme) ; changer de rareté la remplace.
+  if (history.state?.card) history.replaceState({ card: true }, '', cardHash(id, g));
+  else history.pushState({ card: true }, '', cardHash(id, g));
+}
+
 function openCard(id, g) {
   const c = byId.get(id);
   if (!c) return;
   current = { id, g };
+  setHash(id, g);
   $('#d-num').textContent = `${c.id} · ${TYPES[c.type]}`;
   $('#d-name').textContent = c.name;
   // Étiquettes : série, type, élément et région (avec leur icône), personnage (avec son avatar).
@@ -546,6 +567,7 @@ function pickGrade(g) {
   if (g === current.g) return;
   const dir = stepOf(current.g, g);
   current.g = g;
+  setHash(current.id, g);
   drawGrades();
   drawDetailCard(dir);
   if ($('#dlg-zoom').open) drawZoom(dir);
@@ -636,7 +658,22 @@ function syncGridTile(id) {
 
 // Quand on ferme une fiche après avoir changé des quantités, on redessine (filtre « manquantes »…).
 let dirty = false;
-$('#dlg-card').addEventListener('close', () => { gyroEl = null; if (dirty) { dirty = false; render(); } });
+$('#dlg-card').addEventListener('close', () => {
+  gyroEl = null;
+  if (dirty) { dirty = false; render(); }
+  // Fiche fermée : l'adresse redevient celle du classeur (en revenant sur l'étape ajoutée à l'ouverture) ; sauf si
+  // elle a été rouverte entre-temps (avance du navigateur).
+  if (parseHash() && !$('#dlg-card').open) {
+    if (history.state?.card) history.back();
+    else history.replaceState(null, '', location.pathname + location.search);
+  }
+});
+// Retour ou avance du navigateur, lien collé : la fiche suit l'adresse.
+addEventListener('popstate', () => {
+  const h = parseHash();
+  if (h) { if (!$('#dlg-card').open || h.id !== current?.id) openCard(h.id, h.g); else pickGrade(h.g); }
+  else for (const d of document.querySelectorAll('dialog[open]')) closeDialog(d);
+});
 
 // ------------------------------------------------------------------ grille : clics
 
@@ -840,6 +877,7 @@ addEventListener('storage', (e) => {
 
 rebuild();
 render();
+{ const h = parseHash(); if (h) { history.replaceState(null, '', location.pathname + location.search); openCard(h.id, h.g); } }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

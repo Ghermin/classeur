@@ -362,7 +362,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   /* La lumière : forte au point visé, s'éteint en s'éloignant (les points ne brillent que là). */
   --light: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, #9a9a9a 22%, #3a3a3a 55%, #161616 100%);
 }
-.cf.has-photo :is(.holo, .prism, .iris, .spot, .ink, .rim, .foil) {
+.cf.has-photo :is(.holo, .prism, .iris, .spot, .fx, .ink, .rim, .foil) {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
   transition: none; filter: none;
 }
@@ -370,8 +370,8 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   opacity: calc(var(--hyp) * .55); transition: none;
   background: radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .6) 4%, rgba(255, 255, 255, .14) 28%, rgba(0, 0, 0, .16) 95%);
 }
-.foil, .ink, .spot, .rim, .prism, .iris { opacity: 0; }
-.tile:not(.owned) :is(.foil, .ink, .spot, .rim, .prism, .iris) { display: none; }
+.foil, .ink, .spot, .fx, .rim, .prism, .iris { opacity: 0; }
+.tile:not(.owned) :is(.foil, .ink, .spot, .fx, .rim, .prism, .iris) { display: none; }
 /* Masque du fond : partout sauf le personnage (sans masque : toute la carte) */
 .cf.has-photo :is(.holo, .prism, .iris) {
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
@@ -430,12 +430,19 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo:is(.g3, .g4) {
   --tx: repeating-linear-gradient(45deg, #fff 0 .3cqi, #1c1c1c .3cqi .85cqi);
   --txs: auto;
-  --pearl: linear-gradient(115deg, #b9c4d4 0%, #ffffff 16%, #ffe4ee 30%, #e0f4ff 44%, #fff6dc 58%, #e9e0ff 72%, #ffffff 86%, #b9c4d4 100%);
+  --pearl: linear-gradient(var(--la, 115deg), #b9c4d4 0%, #ffffff 16%, #ffe4ee 30%, #e0f4ff 44%, #fff6dc 58%, #e9e0ff 72%, #ffffff 86%, #b9c4d4 100%);
   /* Couleur des contours (personnage, décor), d'après la palette de la carte (--eh teinte, --ew chaleur, de
      js/contours.js) : or sur une carte chaude, argent teinté de sa couleur sur une froide, entre les deux un mélange. */
   --gD: color-mix(in oklab, #6e5216 calc(var(--ew, .5) * 100%), hsl(var(--eh, 220) 16% 52%));
   --gM: color-mix(in oklab, #dcb458 calc(var(--ew, .5) * 100%), hsl(var(--eh, 220) 26% 82%));
   --gL: color-mix(in oklab, #fff3cc calc(var(--ew, .5) * 100%), hsl(var(--eh, 220) 50% 98%));
+  /* … dont ils ne prennent qu'un peu : surtout la couleur de la carte (--eh), mêlée à celle du bord du personnage
+     (--ph teinte, --ps saturation ; R4) : un reflet de la couleur de la carte, pas un trait doré plaqué. */
+  --eC: hsl(var(--eh, 220) 55% 50%);
+  --eP: hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .3) * 100%) 50%);
+  --eD: color-mix(in oklab, var(--gD) 15%, color-mix(in oklab, var(--eC) 65%, var(--eP)) 85%);
+  --eM: color-mix(in oklab, var(--gM) 20%, color-mix(in oklab, color-mix(in oklab, var(--eC) 65%, var(--eP)) 70%, #fff) 80%);
+  --eL: color-mix(in oklab, var(--gL) 20%, color-mix(in oklab, color-mix(in oklab, var(--eC) 65%, var(--eP)) 40%, #fff) 80%);
 }
 .cf.has-photo:is(.g3, .g4) .holo {
   opacity: calc(.02 + var(--hyp) * .15); mix-blend-mode: color-dodge;
@@ -444,7 +451,6 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background-position: 0 0, 0 0, var(--bgx) var(--bgy);
   background-blend-mode: multiply;
 }
-.cf.has-photo.g3 .holo { opacity: calc(.015 + var(--hyp) * .13); }
 /* R3 et R4 : en plus de la texture, un holo du fond (photos de vraies cartes : le fond devient une feuille métallisée
    vive dans les couleurs de la carte, le vert-or de Collei, le violet de Lisa, avec de larges reflets qui passent et
    des paillettes arc-en-ciel fines). Des gris à peine teintés en overlay renforcent la couleur qui est dessous, plus vive
@@ -452,23 +458,13 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    seulement (--fm) ; le personnage reste mat. */
 .cf.has-photo:is(.g3, .g4) .prism {
   opacity: calc(.18 + var(--hyp) * .36); mix-blend-mode: overlay;
-  background-image:
-    repeating-linear-gradient(62deg, rgba(255, 255, 255, .12) 0 1px, transparent 1px 7%),
-    repeating-linear-gradient(-58deg, rgba(255, 255, 255, .1) 0 1px, transparent 1px 9%),
-    repeating-linear-gradient(112deg, #6a6a6a 0%, #5a5e62 3%, #c8d2d8 6.5%, #ece6f2 8.5%, #d8d0b8 10.5%, #6e6a64 14%, #565656 17%, #5a5a5a 20%, #6a6470 22.5%, #e0d8c4 25.5%, #d0e2ea 27.5%, #747a82 30.5%, #6a6a6a 33%);
-  background-size: 140% 140%, 160% 160%, 250% 250%;
-  background-position: var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy), calc(var(--bgx) * 1.8) calc(var(--bgy) * .6);
-}
-/* R4 : la forme du holo est propre à chaque carte, tirée du dessin de son décor (js/contours.js, HOLOS ; app.js,
-   holoCss) : des bandes le long de ses lignes dominantes, des anneaux autour du point dont ses formes font le tour, ou
-   des rayons partant du point où ses lignes convergent ; le pas et le nombre de reflets changent aussi. */
-.cf.has-photo.g4 .prism {
-  background-image:
-    repeating-linear-gradient(62deg, rgba(255, 255, 255, .12) 0 1px, transparent 1px 7%),
-    repeating-linear-gradient(-58deg, rgba(255, 255, 255, .1) 0 1px, transparent 1px 9%),
-    var(--hp, repeating-linear-gradient(112deg, #6a6a6a 0%, #c8d2d8 6.5%, #ece6f2 8.5%, #6e6a64 14%, #6a6a6a 33%));
-  background-size: 140% 140%, 160% 160%, var(--hps, 250% 250%);
-  background-position: var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy), var(--hpp, calc(var(--bgx) * 1.8) calc(var(--bgy) * .6));
+  /* la forme est propre à chaque carte, la même en R3 et en R4, tirée du dessin de son décor (js/contours.js, HOLOS ;
+     app.js, holoCss) : des bandes le long de ses lignes dominantes, des anneaux autour du point dont ses formes font
+     le tour, ou des rayons partant du point où ses lignes convergent ; le pas et le nombre de reflets changent aussi.
+     Pas de grille commune à toutes les cartes : la seule trame est la texture de la carte (.holo). */
+  background-image: var(--hp, repeating-linear-gradient(112deg, #6a6a6a 0%, #5a5e62 3%, #c8d2d8 6.5%, #ece6f2 8.5%, #d8d0b8 10.5%, #6e6a64 14%, #565656 17%, #5a5a5a 20%, #6a6470 22.5%, #e0d8c4 25.5%, #d0e2ea 27.5%, #747a82 30.5%, #6a6a6a 33%));
+  background-size: var(--hps, 250% 250%);
+  background-position: var(--hpp, calc(var(--bgx) * 1.8) calc(var(--bgy) * .6));
 }
 /* … et l'irisé (.iris) : bandes arc-en-ciel en color-dodge, qui allument surtout les fonds sombres (le ciel bleu nuit de
    Diluc devient bleu, violet, cyan), toujours dans leurs couleurs ; sans paillettes (le nuage de points est aux R2). */
@@ -478,28 +474,40 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background-size: 260% 260%;
   background-position: calc(100% - var(--bgx) * 1.4) var(--bgy);
 }
-.cf.has-photo.g4 .iris {
+.cf.has-photo:is(.g3, .g4) .iris {
   background-image: var(--hi, repeating-linear-gradient(108deg, hsl(0 70% 32%) 0%, hsl(120 60% 28%) 8%, hsl(250 65% 40%) 16%, hsl(360 70% 32%) 24%));
   background-size: var(--his, 260% 260%);
   background-position: var(--hip, calc(100% - var(--bgx) * 1.4) var(--bgy));
 }
-.cf.has-photo.g3 .iris { opacity: calc(.05 + var(--hyp) * .22); }
-.cf.has-photo.g3 .prism { opacity: calc(.1 + var(--hyp) * .32); }
-/* Parties brillantes du personnage (--fs : choisies à la main dans tools/detourage.py, sinon ses reflets clairs et
-   métallisés) : un reflet de métal poli, nacré, qui passe dessus quand on incline la carte, et un éclat là où tombe
-   la lumière. Pas de paillettes. */
+/* R3 et R4 d'une même carte : exactement le même holo du fond (forme, sens, force) ; seul le dessin change. */
+/* Parties brillantes du personnage (--fs, .s.webp : métal, ornements dorés, reflets clairs ; choisies à la main dans
+   tools/detourage.py si l'étape « Finitions » a été peinte) : un reflet holo, nacré et à peine irisé, qui passe dessus
+   quand on incline la carte, dans le sens du holo de la carte (--la), et un éclat là où tombe la lumière. */
 .cf.has-photo:is(.g3, .g4) .spot {
-  opacity: calc(.18 + var(--hyp) * .75); mix-blend-mode: color-dodge;
+  opacity: calc(.22 + var(--hyp) * .72); mix-blend-mode: color-dodge;
   background-image:
-    linear-gradient(115deg, #000 30%, #6a6a6a 41%, #fff 47%, #fff 49%, #6a6a6a 55%, #000 66%),
-    linear-gradient(115deg, #000 58%, #555 64%, #000 70%),
+    linear-gradient(var(--la, 115deg), #000 30%, #6a6a6a 41%, #fff 47%, #fff 49%, #6a6a6a 55%, #000 66%),
+    linear-gradient(var(--la, 115deg), #000 58%, #555 64%, #000 70%),
     radial-gradient(farthest-corner circle at var(--mx) var(--my), #9a9a9a 0%, #3a3a3a 30%, #000 60%),
+    repeating-linear-gradient(var(--la, 115deg), #ffd6e6 0%, #d8f0ff 5%, #fff4cc 10%, #e2d8ff 15%, #ffd6e6 20%),
     var(--pearl);
-  background-size: 300% 300%, 300% 300%, 100% 100%, 220% 220%;
-  background-position: var(--bgx) var(--bgy), calc(var(--bgx) * 1.3) var(--bgy), 0 0, var(--bgx) var(--bgy);
-  background-blend-mode: screen, screen, multiply;
+  background-size: 300% 300%, 300% 300%, 100% 100%, 240% 240%, 220% 220%;
+  background-position: var(--bgx) var(--bgy), calc(var(--bgx) * 1.3) var(--bgy), 0 0, calc(var(--bgx) * 1.5) var(--bgy), var(--bgx) var(--bgy);
+  background-blend-mode: screen, screen, multiply, multiply;
   -webkit-mask: var(--fs, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fs, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+}
+/* Les effets que le calque du personnage contient sans être lui (--fx, .x.webp : eau, flammes, vent, glace, éclats,
+   décor au premier plan ; tools/masques.py, effects) : pas de contour, mais leur propre holo, un irisé vif qui
+   allume leurs couleurs, avec un large reflet qui passe ; dans le sens du holo de la carte (--la). */
+.cf.has-photo:is(.g3, .g4) .fx {
+  opacity: calc(.14 + var(--hyp) * .6); mix-blend-mode: color-dodge;
+  background:
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, .12) 26%, transparent 55%),
+    linear-gradient(var(--la, 115deg), transparent 36%, rgba(255, 255, 255, .55) 46%, rgba(255, 255, 255, .55) 49%, transparent 59%) var(--bgx) var(--bgy) / 300% 300%,
+    repeating-linear-gradient(var(--la, 115deg), hsl(190 80% 42%) 0%, hsl(250 70% 50%) 3%, hsl(320 70% 46%) 6%, hsl(40 85% 46%) 9%, hsl(120 60% 40%) 12%, hsl(190 80% 42%) 15%) calc(var(--bgx) * 1.6) var(--bgy) / 300% 300%;
+  -webkit-mask: var(--fx, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  mask: var(--fx, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
 /* Dorure à chaud, or holo : uniquement là où la carte est dorée (cadre et nom du bandeau, goutte et chiffre des PV,
    pastille de la rareté en bas à droite), d'après le masque --ff de chaque carte. De l'or vif, avec un reflet blanc
@@ -507,22 +515,24 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo:is(.g3, .g4) .foil {
   opacity: calc(.5 + var(--hyp) * .35); mix-blend-mode: hard-light;
   background:
-    linear-gradient(115deg, transparent 38%, rgba(255, 250, 230, .55) 46%, rgba(255, 250, 230, .55) 49%, transparent 57%) var(--bgx) var(--bgy) / 300% 300%,
-    repeating-linear-gradient(115deg, hsl(45 95% 60% / .45) 0%, hsl(150 70% 60% / .32) 4%, hsl(210 80% 68% / .32) 8%, hsl(310 70% 66% / .32) 12%, hsl(45 95% 60% / .45) 16%) calc(var(--bgx) * 1.4) var(--bgy) / 300% 300%,
-    linear-gradient(115deg, #6e4c12 0%, #c4963a 20%, #f0d488 38%, #e2bc62 46%, #a47624 60%, #e4c474 76%, #6e4c12 100%) var(--bgx) var(--bgy) / 300% 300%;
+    linear-gradient(var(--la, 115deg), transparent 38%, rgba(255, 250, 230, .55) 46%, rgba(255, 250, 230, .55) 49%, transparent 57%) var(--bgx) var(--bgy) / 300% 300%,
+    repeating-linear-gradient(var(--la, 115deg), hsl(45 95% 60% / .45) 0%, hsl(150 70% 60% / .32) 4%, hsl(210 80% 68% / .32) 8%, hsl(310 70% 66% / .32) 12%, hsl(45 95% 60% / .45) 16%) calc(var(--bgx) * 1.4) var(--bgy) / 300% 300%,
+    linear-gradient(var(--la, 115deg), #6e4c12 0%, #c4963a 20%, #f0d488 38%, #e2bc62 46%, #a47624 60%, #e4c474 76%, #6e4c12 100%) var(--bgx) var(--bgy) / 300% 300%;
   -webkit-mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-/* R4 : la dorure encore plus vive : un or plus clair, un reflet blanc net et un second qui le suit, et l'éclat de la
-   lumière là où elle tombe. */
+/* R4 : la dorure en or holo, la même sur toutes les R4 (nom et cadre du bandeau, goutte et chiffre des PV, pastille
+   de la rareté ; masque @2x, net) : un or plus clair, un reflet blanc net et un second qui le suit, de fines stries
+   de diffraction qui s'irisent, l'éclat de la lumière là où elle tombe ; tout dans le sens du holo de la carte. */
 .cf.has-photo.g4 .foil {
-  opacity: calc(.72 + var(--hyp) * .28);
+  opacity: calc(.78 + var(--hyp) * .22);
   background:
+    repeating-linear-gradient(calc(var(--la, 115deg) + 90deg), rgba(255, 255, 255, 0) 0 .45cqi, rgba(255, 248, 225, .28) .6cqi, rgba(255, 255, 255, 0) .75cqi),
     radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 252, 235, .75) 0%, rgba(255, 238, 190, .25) 22%, transparent 48%),
-    linear-gradient(115deg, transparent 41%, rgba(255, 253, 240, .95) 47%, rgba(255, 253, 240, .95) 49%, transparent 55%) var(--bgx) var(--bgy) / 300% 300%,
-    linear-gradient(115deg, transparent 58%, rgba(255, 248, 215, .6) 62%, transparent 66%) calc(var(--bgx) * 1.3) var(--bgy) / 300% 300%,
-    repeating-linear-gradient(115deg, hsl(45 95% 62% / .5) 0%, hsl(150 70% 62% / .35) 4%, hsl(210 80% 70% / .35) 8%, hsl(310 70% 68% / .35) 12%, hsl(45 95% 62% / .5) 16%) calc(var(--bgx) * 1.4) var(--bgy) / 300% 300%,
-    linear-gradient(115deg, #7a5410 0%, #d6a640 18%, #ffeaa4 34%, #f6d274 44%, #b8862a 58%, #f8dc8c 74%, #7a5410 100%) var(--bgx) var(--bgy) / 300% 300%;
+    linear-gradient(var(--la, 115deg), transparent 41%, rgba(255, 253, 240, .95) 47%, rgba(255, 253, 240, .95) 49%, transparent 55%) var(--bgx) var(--bgy) / 300% 300%,
+    linear-gradient(var(--la, 115deg), transparent 58%, rgba(255, 248, 215, .6) 62%, transparent 66%) calc(var(--bgx) * 1.3) var(--bgy) / 300% 300%,
+    repeating-linear-gradient(var(--la, 115deg), hsl(45 95% 62% / .5) 0%, hsl(150 70% 62% / .35) 4%, hsl(210 80% 70% / .35) 8%, hsl(310 70% 68% / .35) 12%, hsl(45 95% 62% / .5) 16%) calc(var(--bgx) * 1.4) var(--bgy) / 300% 300%,
+    linear-gradient(var(--la, 115deg), #7a5410 0%, #d6a640 18%, #ffeaa4 34%, #f6d274 44%, #b8862a 58%, #f8dc8c 74%, #7a5410 100%) var(--bgx) var(--bgy) / 300% 300%;
   -webkit-mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
@@ -553,53 +563,53 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 }
 /* En inclinant : le personnage (et ses points brillants) glisse vers le côté qui se rapproche, le fond un peu vers
    l'autre ; le texte, le nom et les PV restent fixes, à la surface de la carte. */
-.cf.has-photo.g4 :is(.cf-pop, .cf-edge, .spot) {
+.cf.has-photo.g4 :is(.cf-pop, .cf-edge, .spot, .fx) {
   translate: calc((var(--bgx) - 50%) * .01) calc((var(--bgy) - 50%) * .01);
 }
 .cf.has-photo.g4 .cf-plate {
   translate: calc((var(--bgx) - 50%) * -.005) calc((var(--bgy) - 50%) * -.005);
 }
-/* Contour du personnage, en argent froid ou en or (冷烫镭射银) : son bord même, un trait fin qui le délimite, et, bien
-   plus léger, le lineart de son dessin (--fe, .e.webp, tools/masques.py : ni sur les textes, ni sur ce que l'étape
-   « Finitions » de tools/detourage.py dit « sans contour », comme des flammes ou de l'eau). Par-dessus les effets du
-   fond (texture, holo) : rien ne passe dessus, seulement son reflet d'argent et d'or, qui court quand on incline la
-   carte. R4 : il suit le calque du personnage. Ni sur les textes (--ft), ni contre le bord de la carte. */
+/* Contour du personnage (冷烫镭射银) : son bord même, un trait fin qui le délimite, et, bien plus léger, le lineart
+   de son dessin (--fe, .e.webp, tools/masques.py : ni sur les textes, ni sur ses effets, eau ou flammes, qui ont leur
+   propre holo). Par-dessus les effets du fond (texture, holo), fondu dans le décor (un peu transparent, aux
+   couleurs de la carte), avec un reflet qui court quand on incline la carte. R4 : il suit le calque du
+   personnage. Ni sur les textes (--ft), ni contre le bord de la carte. */
 .cf-edge {
   --m: .6cqi;
   position: absolute; inset: 0; z-index: 3; pointer-events: none;
-  /* gravé : ombre sur le bord haut-gauche du trait, lumière sur le bord bas-droit */
-  filter: drop-shadow(-.09cqi -.09cqi .04cqi rgba(0, 0, 0, .45)) drop-shadow(.07cqi .07cqi .04cqi rgba(255, 250, 235, .4));
   -webkit-mask: linear-gradient(#000 0 0) center / calc(100% - 2 * var(--m)) calc(100% - 2 * var(--m)) no-repeat, var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   -webkit-mask-composite: source-out;
   mask: linear-gradient(#000 0 0) center / calc(100% - 2 * var(--m)) calc(100% - 2 * var(--m)) no-repeat subtract, var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-/* Sa couleur : l'or ou l'argent de la carte (--gD, --gM, --gL) mêlé à la couleur du bord du personnage (--ph teinte,
-   --ps saturation, de js/contours.js) : un reflet métallisé de sa propre couleur, pas un trait plaqué ; un éclat
-   blanc là où tombe la lumière, et deux reflets qui le parcourent quand on incline. */
+/* Sa couleur : surtout celle de la carte (--eh, teinte de son fond, js/contours.js), mêlée à celle du bord du
+   personnage (--ph teinte, --ps saturation) et, à peine, à l'or ou l'argent de la carte (--gD, --gM, --gL) : un
+   reflet de la couleur de la carte, pas un trait doré plaqué ; un éclat clair là où tombe la lumière, et deux reflets
+   qui le parcourent quand on incline. Comme la dorure, le reflet des parties brillantes, les effets et le contour du
+   décor, ses reflets vont dans le sens du holo de la carte (--la, app.js : holoCss) : une seule source de lumière. */
+/* Un peu holo, subtil mais présent : un irisé fin (arc-en-ciel pastel, dans le sens du holo) qui défile plus vite que
+   la carte et s'avive quand on l'incline (--hyp) ; le trait, lui, reste aussi fin. */
 .cf-edge > i {
-  --eD: color-mix(in oklab, var(--gD) 50%, hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .2) * 80%) 32%));
-  --eM: color-mix(in oklab, var(--gM) 45%, hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .2) * 85%) 66%));
-  --eL: color-mix(in oklab, var(--gL) 65%, hsl(var(--ph, var(--eh, 220)) calc(var(--ps, .2) * 90%) 92%));
+  --ia: calc(.12 + var(--hyp) * .5);
   position: absolute; inset: 0;
-  opacity: calc(.75 + var(--hyp) * .25);
+  opacity: calc(.4 + var(--hyp) * .5);
   background:
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .45) 20%, transparent 46%),
-    linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, .85) 47%, transparent 54%) var(--bgx) var(--bgy) / 300% 300%,
-    linear-gradient(115deg, var(--eD) 0%, var(--eM) 9%, var(--eL) 15%, var(--eM) 24%, var(--eL) 30%, var(--eD) 38%, var(--eM) 48%, var(--eL) 54%, var(--eD) 62%, var(--eL) 70%, var(--eM) 80%, var(--eL) 86%, var(--eD) 100%) var(--bgx) var(--bgy) / 300% 300%;
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, .25) 20%, transparent 46%),
+    linear-gradient(var(--la, 115deg), transparent 40%, rgba(255, 255, 255, .6) 47%, transparent 54%) var(--bgx) var(--bgy) / 300% 300%,
+    repeating-linear-gradient(var(--la, 115deg), hsl(330 90% 78% / var(--ia)) 0%, hsl(45 95% 72% / var(--ia)) 3%, hsl(150 80% 70% / var(--ia)) 6%, hsl(200 95% 74% / var(--ia)) 9%, hsl(265 85% 78% / var(--ia)) 12%, hsl(330 90% 78% / var(--ia)) 15%) calc(var(--bgx) * 1.8) calc(var(--bgy) * 1.2) / 300% 300%,
+    linear-gradient(var(--la, 115deg), var(--eD) 0%, var(--eM) 9%, var(--eL) 15%, var(--eM) 24%, var(--eL) 30%, var(--eD) 38%, var(--eM) 48%, var(--eL) 54%, var(--eD) 62%, var(--eL) 70%, var(--eM) 80%, var(--eL) 86%, var(--eD) 100%) var(--bgx) var(--bgy) / 300% 300%;
   -webkit-mask: var(--fe, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fe, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-.cf.has-photo.g3 .cf-edge > i { opacity: calc(.62 + var(--hyp) * .3); }
 /* R3 et R4 : le contour des formes du décor (--fl, .l.webp, tools/masques.py), un trait fin aux couleurs du contour du
    personnage, bien plus discret ; sur le décor seulement. R4 : sur le calque du fond (sous le personnage et les
    textes), qu'il suit en inclinant ; R3 : hors du personnage et du texte (--fm). */
 .cf-line {
   position: absolute; inset: 0; pointer-events: none;
-  opacity: calc(.6 + var(--hyp) * .4);
+  opacity: calc(.3 + var(--hyp) * .32);
   background:
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .35) 20%, transparent 46%),
-    linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, .6) 48%, transparent 54%) calc(var(--bgx) * 1.2) var(--bgy) / 300% 300%,
-    linear-gradient(115deg, var(--gD) 0%, var(--gM) 12%, var(--gL) 20%, var(--gM) 32%, var(--gD) 45%, var(--gM) 58%, var(--gL) 66%, var(--gM) 78%, var(--gD) 100%) var(--bgx) var(--bgy) / 300% 300%;
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, .25) 20%, transparent 46%),
+    linear-gradient(var(--la, 115deg), transparent 42%, rgba(255, 255, 255, .6) 48%, transparent 54%) calc(var(--bgx) * 1.2) var(--bgy) / 300% 300%,
+    linear-gradient(var(--la, 115deg), var(--eD) 0%, var(--eM) 12%, var(--eL) 20%, var(--eM) 32%, var(--eD) 45%, var(--eM) 58%, var(--eL) 66%, var(--eM) 78%, var(--eD) 100%) var(--bgx) var(--bgy) / 300% 300%;
   -webkit-mask: var(--fl, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fl, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }

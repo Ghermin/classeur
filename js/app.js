@@ -173,13 +173,14 @@ function holoCss([shape, a, cx, cy, period, n]) {
       return [`repeating-linear-gradient(${a2}deg, ${list.map(([f, c]) => `${c} ${(f * p).toFixed(2)}%`).join(', ')})`, '250% 250%',
         `calc(50% + (var(--bgx) - 50%) * ${kx} * var(--hm, 1)) calc(50% + (var(--bgy) - 50%) * ${ky} * var(--hm, 1))`];
     }
-    // Anneaux larges (deux ou trois sur la carte au plus) : serrés, ils faisaient des ondes criardes.
-    if (shape === 'r') return [`repeating-radial-gradient(circle at ${x}% ${y}%, ${stops(list, Math.max(24, p) * 1.7, '%', .9 * k)})`, '100% 100%', '0 0'];
+    // Anneaux larges et espacés (deux sur la carte au plus) : serrés, ils faisaient des ondes criardes.
+    if (shape === 'r') return [`repeating-radial-gradient(circle at ${x}% ${y}%, ${stops(list, Math.max(24, p) * 2.3 * (list === IRIS_STOPS ? 1.7 : 1), '%', .9 * k)})`, '100% 100%', '0 0'];
     // Rayons : un nombre entier de pas sur le tour, sinon le dernier est coupé net (une ligne droite depuis le centre).
     const turn = 360 / Math.max(1, Math.round(360 / (p * 1.1)));
     return [`repeating-conic-gradient(from ${a2}deg at ${x}% ${y}%, ${stops(list, turn, 'deg', .14 * k)})`, '100% 100%', '0 0'];
   };
-  const [hp, hps, hpp] = one(period, PRISM_STOPS[n] || PRISM_STOPS[2], a, cx, cy, 1);
+  // (anneaux : un seul reflet par pas, deux les rapprochaient de moitié)
+  const [hp, hps, hpp] = one(period, PRISM_STOPS[shape === 'r' ? 1 : n] || PRISM_STOPS[2], a, cx, cy, 1);
   // L'arc-en-ciel : même forme, plus serré, de biais (bandes) ou d'un centre un peu à côté (anneaux, rayons) ; il
   // tourne ou s'ouvre à l'opposé.
   const [hi, his, hip] = one(shape === 'r' ? period : period * .75, IRIS_STOPS, (a + (a % 2 ? 17 : -17) + 360) % 360, cx + (cx < 50 ? 6 : -6), cy + (cy < 50 ? 5 : -5), -.8);
@@ -430,16 +431,27 @@ function tilt(el, x, y, gain = 1) {
   el.style.setProperty('--bgy', `${(30 + y * 40).toFixed(1)}%`);
 }
 function untilt(el) {
+  pointerAt.delete(el);
   for (const p of ['--mx', '--my', '--rx', '--ry', '--hyp', '--bgx', '--bgy']) el.style.removeProperty(p);
   el.classList.remove('active');
 }
 // La position du pointeur se lit sur le cadre qui porte la carte, jamais sur la carte inclinée : ses bords bougent avec
-// l'inclinaison, et au bord la carte échapperait au pointeur puis reviendrait dessous (effet saccadé).
+// l'inclinaison, et au bord la carte échapperait au pointeur puis reviendrait dessous (effet saccadé). Une seule mise à
+// jour par image affichée (la souris envoie souvent plusieurs mouvements par image) : la dernière position.
+const pointerAt = new Map();
 function tiltAt(el, e) {
-  const r = el.parentElement.getBoundingClientRect();
-  const c = (v) => Math.max(0, Math.min(1, v));
-  tilt(el, c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height));
-  el.classList.add('active');
+  const first = !pointerAt.has(el);
+  pointerAt.set(el, [e.clientX, e.clientY]);
+  if (!first) return;
+  requestAnimationFrame(() => {
+    const p = pointerAt.get(el);
+    if (!p) return;  // (relâchée entre-temps : untilt)
+    pointerAt.delete(el);
+    const r = el.parentElement.getBoundingClientRect();
+    const c = (v) => Math.max(0, Math.min(1, v));
+    tilt(el, c((p[0] - r.left) / r.width), c((p[1] - r.top) / r.height));
+    el.classList.add('active');
+  });
 }
 // Souris ou stylet seulement : au doigt, la carte ne bouge pas (le doigt sert à changer de rareté en glissant).
 function bindTilt(el) {

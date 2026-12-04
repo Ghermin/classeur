@@ -166,7 +166,7 @@ function holoCss([shape, a, cx, cy, period, n]) {
   // s'ouvrent ou se resserrent et les rayons tournent autour de lui (tous les arrêts décalés d'autant, --hm : force du
   // mouvement, moindre en R4) ; les bandes glissent en travers d'elles-mêmes.
   const shift = (k) => `((var(--bgx) - 50%) + (var(--bgy) - 50%) * .5) * ${k} * var(--hm, 1)`;
-  const stops = (list, p, u, k) => list.map(([f, c]) => `${c} calc(${(f * p).toFixed(2)}${u} + ${shift(k)})`).join(', ');
+  const stops = (list, p, u, k) => list.map(([f, c]) => `${c} calc(${+(f * p).toFixed(4)}${u} + ${shift(k)})`).join(', ');
   const one = (p, list, a2, x, y, k) => {
     if (shape === 'l') {
       const r = a2 * Math.PI / 180, kx = (.4 + 1.6 * Math.abs(Math.sin(r))).toFixed(2), ky = (.4 + 1.6 * Math.abs(Math.cos(r))).toFixed(2);
@@ -175,7 +175,9 @@ function holoCss([shape, a, cx, cy, period, n]) {
     }
     // Anneaux larges (deux ou trois sur la carte au plus) : serrés, ils faisaient des ondes criardes.
     if (shape === 'r') return [`repeating-radial-gradient(circle at ${x}% ${y}%, ${stops(list, Math.max(24, p) * 1.7, '%', .9 * k)})`, '100% 100%', '0 0'];
-    return [`repeating-conic-gradient(from ${a2}deg at ${x}% ${y}%, ${stops(list, p * 1.1, 'deg', .14 * k)})`, '100% 100%', '0 0'];
+    // Rayons : un nombre entier de pas sur le tour, sinon le dernier est coupé net (une ligne droite depuis le centre).
+    const turn = 360 / Math.max(1, Math.round(360 / (p * 1.1)));
+    return [`repeating-conic-gradient(from ${a2}deg at ${x}% ${y}%, ${stops(list, turn, 'deg', .14 * k)})`, '100% 100%', '0 0'];
   };
   const [hp, hps, hpp] = one(period, PRISM_STOPS[n] || PRISM_STOPS[2], a, cx, cy, 1);
   // L'arc-en-ciel : même forme, plus serré, de biais (bandes) ou d'un centre un peu à côté (anneaux, rayons) ; il

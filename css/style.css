@@ -572,6 +572,25 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo:is(.g3, .g4) .foil::before { --bv: .45cqi; background: rgba(30, 16, 0, .9); }
 .cf.has-photo.g4 .foil::before { background: rgba(24, 12, 0, .95); }
 .cf.has-photo:is(.g3, .g4) .foil::after { --bv: -.45cqi; background: rgba(255, 250, 232, .95); }
+/* Le nom reste lisible : sous sa dorure (.ink est sous .foil), un liseré sombre très fin autour de ses lettres (le
+   masque de la dorure, seulement entre les deux traits du cadre du bandeau), qui les détache d'un fond pâle (Ganyu,
+   Kujou Sara) sans changer leur or ; sur un fond sombre il ne se voit pas. */
+.cf.has-photo:is(.g3, .g4) .ink {
+  opacity: 1;
+  filter: drop-shadow(0 0 .18cqi rgba(34, 18, 0, .8)) drop-shadow(0 0 .45cqi rgba(34, 18, 0, .3));
+  /* seulement le liseré : les lettres elles-mêmes sont découpées (rien de sombre sous leur or) */
+  -webkit-mask: linear-gradient(#000 0 0), var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  -webkit-mask-composite: source-out;
+  mask: linear-gradient(#000 0 0) subtract, var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+}
+.cf.has-photo:is(.g3, .g4) .ink::before {
+  content: ""; position: absolute; inset: 0; background: rgb(34, 18, 0);
+  -webkit-mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat,
+    linear-gradient(transparent 6.2%, #000 6.2% 9.8%, transparent 9.8%), linear-gradient(90deg, transparent 13%, #000 13% 71%, transparent 71%);
+  -webkit-mask-composite: source-in, source-in;
+  mask: var(--ff, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat intersect,
+    linear-gradient(transparent 6.2%, #000 6.2% 9.8%, transparent 9.8%) intersect, linear-gradient(90deg, transparent 13%, #000 13% 71%, transparent 71%);
+}
 /* R4 : trois calques, du plus bas au plus haut (tools/r4.py). Le fond (.b.webp) : le décor, reconstitué derrière le
    personnage, sans aucun texte ; le personnage (.p.webp), avec son arme et ses vêtements, sans le texte (rebouché
    dessous) ; les textes : l'image de la carte elle-même (déjà chargée), seulement là où le masque --ft (.t.webp,
@@ -630,7 +649,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    textes), qu'il suit en inclinant ; R3 : hors du personnage et du texte (--fm). */
 .cf-line {
   position: absolute; inset: 0; pointer-events: none;
-  opacity: calc(.3 + var(--hyp) * .32);
+  opacity: calc(.36 + var(--hyp) * .38);  /* (ses plus longs traits : les petits sont plus pâles dans le masque) */
   background:
     radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, .25) 20%, transparent 46%),
     linear-gradient(var(--la, 115deg), transparent 42%, rgba(255, 255, 255, .6) 48%, transparent 54%) calc(var(--bgx) * 1.2) var(--bgy) / 300% 300%,

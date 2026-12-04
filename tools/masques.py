@@ -337,6 +337,13 @@ def masks(path, has_hp):
                          smooth(36, 42, fhue) * (1 - smooth(55, 62, fhue)) * smooth(.4, .55, fsat) * smooth(.5, .65, fmx))
     letters = f32(L8(letters).filter(ImageFilter.MaxFilter(3)))
     foil = gold * forms * (1 - inner * (1 - letters))
+    r3f = path.with_name(f'{card_id(path)}(3).f.webp')
+    if grade == '4' and r3f.exists():
+        # R4 : son bandeau translucide laisse voir le dessin (or sur une carte dorée comme Zhongli, décor chargé comme
+        # le Lawachurl) et les lettres s'y perdent ; la R3, au même nom au même endroit sur un bandeau crème, les a
+        # nettes : dans le bandeau, ses lettres à elle.
+        l3 = f32(Image.open(r3f).getchannel('A').resize((W2, H2), Image.BILINEAR))
+        foil = foil * (1 - inner) + l3 * inner
     if has_hp and grade == '4':
         # R4 : la goutte des PV, en haut à gauche, toute dorée, sauf le contour sombre du chiffre (R3 : son chiffre
         # crème resterait illisible sur l'or ; seuls ses pixels dorés).
@@ -427,11 +434,12 @@ def unseal(paths):
     print()
 
 
-def sharp_lines(rgb, valid, min_len, keep_score):
+def sharp_lines(rgb, valid, min_len, keep_score, by_length=False):
     """Les traits nets d'un dessin (0 à 1, même taille) : bords francs et nets (Canny sur l'image lissée en gardant
     les bords), là où valid ; pas les dégradés doux (un bord qui reste aussi fort une fois l'image floutée n'est pas
     net), ni les petits bouts isolés (min_len pixels au moins), ni les morceaux trop faibles (keep_score : force
-    moyenne, 0 à 1, du morceau). Un trait doux, plus clair là où le bord est moins franc."""
+    moyenne, 0 à 1, du morceau). Un trait doux, plus clair là où le bord est moins franc. by_length : chaque trait
+    d'autant plus marqué qu'il est long (les grands traits du dessin d'abord, les petits à peine)."""
     import cv2
     f = cv2.bilateralFilter(cv2.bilateralFilter(rgb, 9, 30, 5), 9, 30, 5)
     lab_f = cv2.cvtColor(f, cv2.COLOR_RGB2LAB).astype(np.float32)
@@ -453,6 +461,9 @@ def sharp_lines(rgb, valid, min_len, keep_score):
     ok = (np.maximum(st[:, 2], st[:, 3]) >= min_len) & (score >= keep_score)
     ok[0] = False
     m = ok[lab].astype(np.float32) * np.clip(force * 1.4, .5, 1)
+    if by_length:
+        size = np.maximum(st[:, 2], st[:, 3]).astype(np.float32)
+        m *= (.45 + .55 * smooth(min_len, 4 * min_len, size))[lab]
     return np.clip(cv2.GaussianBlur(m, (0, 0), .75) * 1.35, 0, 1)
 
 
@@ -483,7 +494,8 @@ def lineart(path, plain=False):
         keep *= 1 - np.clip(cv2.dilate(seal, np.ones((9, 9), np.uint8)) * 30, 0, 1)
     b = round(.02 * W)
     keep[:b], keep[-b:], keep[:, :b], keep[:, -b:] = 0, 0, 0, 0
-    return sharp_lines(a, keep > .5, 22 * W / 688, .45) * keep
+    # (les plus longs traits du décor marqués, les petits plus discrets : by_length)
+    return sharp_lines(a, keep > .5, 22 * W / 688, .45, by_length=True) * keep
 
 
 def subject_layer(path):
@@ -550,13 +562,13 @@ def effects(path, has_hp):
     return fx
 
 
-INNER = .15  # opacité du lineart intérieur du personnage, bien plus discret que son contour (1)
+INNER = .32  # opacité du lineart intérieur du personnage (ses plus longs traits), bien plus discret que son contour (1)
 
 
 def edges(path, plain=False):
     """R3 / R4 : le contour brillant du personnage (0 à 1, taille @2x) : son bord même, fin et adouci (le calque du
     personnage moins lui-même rétréci d'un pixel, flouté), et son lineart intérieur, rare et discret (INNER : ses traits
-    les plus nets et les plus longs, loin de son bord, sharp_lines). Ni sur les textes ; R4 : ni là où l'étape
+    les plus nets et les plus longs, loin de son bord, d'autant plus marqués qu'ils sont longs : sharp_lines). Ni sur les textes ; R4 : ni là où l'étape
     « Finitions » de tools/detourage.py dit « sans contour » (flammes, eau, décor au premier plan)."""
     import cv2
     fs = calques.cached(path)
@@ -570,7 +582,7 @@ def edges(path, plain=False):
     outer = np.clip(np.hypot(*np.gradient(As)) / .3, 0, 1) ** 1.2
     # Le dessin à l'intérieur : seulement ses traits les plus nets et les plus longs, loin du bord.
     valid = cv2.erode((A > .9).astype(np.uint8), disk(max(3, round(.006 * W)))) > 0
-    inner = np.zeros_like(A) if plain else sharp_lines(rgb, valid, 40 * W / 688, .6) * INNER
+    inner = np.zeros_like(A) if plain else sharp_lines(rgb, valid, 40 * W / 688, .6, by_length=True) * INNER
     m = np.maximum(outer, inner)
     txt = np.asarray(Image.open(fs['textes']).convert('L').resize((W, H)), np.float32) / 255
     m *= 1 - np.clip(cv2.dilate(txt, disk(2)) * 2, 0, 1)
@@ -782,6 +794,13 @@ def holo_design(path):
     return [shape, round(angle), round(cx), round(cy), round(period, 1), 2 if score > .35 else 1]
 
 
+# Holo du fond posé à la main, quand le dessin a un point de fuite évident que holo_design rate : {numéro: [forme,
+# centre x, centre y]} (en %, centre des anneaux ou départ des rayons).
+HOLO_FIXES = {
+    'GCG01B-C009': ['r', 59, 21],  # Kujou Sara : anneaux autour de la lune, derrière sa tête
+}
+
+
 def palettes():
     """js/contours.js : la palette de chaque R3 et R4 (palette()), pour la couleur de ses contours ; R4 : en plus,
     celle du bord de son personnage (palette_perso()), celle de ses effets (palette_fx()), et la forme de son holo (holo_design(), jamais la même)."""
@@ -793,6 +812,9 @@ def palettes():
         elif grade_of(p) == '3' and calques.cached(p)['illustration'].exists():
             out[p.stem] = palette(p)
             holos.setdefault(card_id(p), holo_design(p))
+    for k, (shape, cx, cy) in HOLO_FIXES.items():
+        if k in holos:
+            holos[k][0], holos[k][2], holos[k][3] = shape, cx, cy
     # Deux cartes n'ont jamais le même holo : à forme, angle et centre égaux, le pas change.
     # (le pas d'abord, de 13 à 30 % ; s'ils sont tous pris, l'angle tourne de 7°)
     seen = set()
@@ -836,9 +858,36 @@ def dorure():
                 import time
                 time.sleep(.5)
     from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(6) as ex:  # les R3 d'abord : les R4 reprennent les lettres du nom de leur R3
+        list(ex.map(one, [p for p in files if grade_of(p) == '3']))
+        list(ex.map(one, [p for p in files if grade_of(p) == '4']))
+    print(len(files), 'dorures refaites')
+
+
+def contours(names=(), kind='e'):
+    """Refait seulement le contour du personnage et son lineart intérieur (.e.webp, kind 'e') ou le contour du décor
+    (.l.webp, kind 'l') des R3 et R4 (ou des cartes données, « <numéro>(<rareté>) »)."""
+    files = [p for p in sources() if grade_of(p) in '34' and (not names or p.stem in names)]
+    def one(p):
+        out = outputs(p)[kind]
+        plain = grade_of(p) == '3' and card_id(p) not in chars
+        img = alpha_png((edges if kind == 'e' else lineart)(p, plain))
+        tmp = out.with_name(out.name + '.tmp')
+        img.save(tmp, 'WEBP', quality=70, method=6)
+        import os
+        for k in range(5):  # sous Windows, un fichier lu au même moment refuse parfois l'écriture
+            try:
+                return os.replace(tmp, out)
+            except OSError:
+                if k == 4:
+                    raise
+                import time
+                time.sleep(.5)
+    chars = characters()
+    from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(6) as ex:
         list(ex.map(one, files))
-    print(len(files), 'dorures refaites')
+    print(len(files), 'contours refaits' if kind == 'e' else 'contours du décor refaits')
 
 
 def finitions(names):
@@ -855,6 +904,10 @@ def finitions(names):
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == '--finitions':
         return finitions(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == '--contours':
+        return contours(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == '--lignes':
+        return contours(sys.argv[2:], 'l')
     if len(sys.argv) > 1 and sys.argv[1] == '--dorure':
         return dorure()
     if len(sys.argv) > 1 and sys.argv[1] == '--palettes':

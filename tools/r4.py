@@ -11,8 +11,9 @@ Une R4 existe toujours aussi en R1 et en R3 : même texte, mêmes icônes, au m�
 2. le sceau translucide « 闪魂 SHINING SOUL » de certaines cartes, en bas à gauche : estimé une fois pour toutes sur
    toutes les cartes qui l'ont (même forme, même place), retiré de l'illustration et reposé avec les textes ;
 3. l'illustration sans les textes : effacés (avec une marge, pour ne laisser aucun liseré) et rebouchés par LaMa ;
-4. le personnage (avec son arme, ses vêtements) détouré sur cette illustration : BiRefNet léger, étendu là où le modèle
-   anime (isnetis) est sûr de lui ; trous intérieurs bouchés ;
+4. le personnage (avec son arme, ses vêtements) détouré sur cette illustration : le tracé à la main s'il y en a un
+   (tools/detourage.py ; rien n'est ajouté hors de lui, sauf dans les zones « l'IA décide »), sinon BiRefNet léger,
+   étendu là où le modèle anime (isnetis) est sûr de lui ; trous intérieurs bouchés ;
 5. le fond : l'illustration sans le personnage (grossi, pour qu'aucun bord ne reste) ni les textes, rebouchée par LaMa
    en une fois.
 Tout tourne sur le processeur (onnxruntime), avec les modèles de tools/masques.py et tools/calques.py.
@@ -514,15 +515,21 @@ def decompose(p, tpl, debug=None):
 
 def person(p, clean, occ=None):
     """Le personnage (0 à 1) sur l'illustration sans texte : le tracé à la main s'il y en a un (tools/r4-mains/, fait
-    avec tools/detourage.py), recollé aux contours ; sinon les détoureurs et les indices SAM ; trous intérieurs
-    bouchés."""
+    avec tools/detourage.py), son bord recollé aux contours (refine) ; sinon les détoureurs et les indices SAM ; trous
+    intérieurs bouchés (avec un tracé, seulement ceux dans le tracé ou dans une zone « l'IA décide »)."""
     H, W = clean.shape[:2]
     main = hand(p, (W, H))
-    per = refine(main, clean, ia=decide(p, (W, H))) if main is not None else auto_person(p, clean)
+    if main is not None:
+        ia = decide(p, (W, H))
+        per = refine(main, clean, ia=ia)
+        # rien n'est ajouté hors du tracé (un morceau retiré reste retiré), sauf dans les zones « l'IA décide »
+        allow = (main > .5) | (ia if ia is not None else False)
+    else:
+        per, allow = auto_person(p, clean), True
     if occ is not None:
-        per = np.maximum(per, occ.astype(np.float32))
-    solid = fill_holes(per > .5, .002 * W * H)
-    holes = solid & (per <= .5)
+        per = np.maximum(per, (occ & allow).astype(np.float32))
+    holes = fill_holes(per > .5, .002 * W * H) & (per <= .5) & allow
+    solid = (per > .5) | holes
     # le trou bouché et son pourtour à demi transparent (sinon un trait fin reste autour, visible en inclinant)
     return np.where(holes | (dil(holes, 2) & solid), 1, per).astype(np.float32)
 
@@ -629,16 +636,17 @@ def ia_seeds(clean, ia, m):
 
 
 def refine(main, clean, band=BAND, ia=None):
-    """Le tracé à la main est grossier : bien à l'intérieur, c'est le personnage ; bien à l'extérieur, le décor ; dans
-    la bande entre les deux, ViTMatte (tools/vitmatte.py) recolle le bord sur les vrais contours de l'image. Les
-    détoureurs n'y ont plus leur mot : le tracé fait foi (ToonOut, essayé, y ajoutait le halo des flammes). Une bande
-    plus large abîme les effets translucides (traînées de glace) : là où il faut plus de marge, la zone est peinte à
-    la main (ia, pinceau « l'IA décide »)."""
+    """Le tracé fait foi : hors de lui, c'est le décor (un morceau retiré n'est jamais rajouté) ; bien à l'intérieur,
+    c'est le personnage ; dans une bande le long de son bord, à l'intérieur, ViTMatte (tools/vitmatte.py) recolle le
+    bord sur les vrais contours de l'image (il peut rogner un coup de pinceau qui déborde, pas l'agrandir). Les
+    détoureurs n'y ont plus leur mot (ToonOut, essayé, y ajoutait le halo des flammes). Là où il faut que l'IA
+    tranche, dedans comme dehors (un rond grossier autour d'un flocon), la zone est peinte à la main (ia, pinceau
+    « l'IA décide »)."""
     import subprocess
     import tempfile
     W = main.shape[1]
     m = main > .5
-    tri = np.where(ero(m, band * W), 255, np.where(dil(m, band * W), 128, 0)).astype(np.uint8)
+    tri = np.where(ero(m, band * W), 255, np.where(m, 128, 0)).astype(np.uint8)
     if ia is not None:
         tri[ia] = 128
         tri[ia_seeds(clean, ia, m)] = 255

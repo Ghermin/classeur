@@ -2,20 +2,21 @@
 tools/detourage.html).
 
 Trois cartes : à gauche le personnage tel qu'il est aujourd'hui (calques de tools/.cache/calques/) ; au milieu la R4,
-qu'on incline à la souris, avec le personnage coché ; à droite un tracé grossier, au pinceau. Le tracé est enregistré
-dans tools/r4-mains/<numéro>.png (et les zones peintes « l'IA décide », où ViTMatte tranche seul, dans
-<numéro>.ia.png) ; « Calculer » le recolle aux vrais contours (tools/r4.py, refine : ViTMatte dans
-une bande d'incertitude autour du tracé) et refait le fond derrière (LaMa), pour l'essai.
+qu'on incline à la souris, avec le personnage coché ; à droite un tracé, au pinceau ou par zones. Le tracé est
+enregistré dans tools/r4-mains/<numéro>.png (et les zones peintes « l'IA décide », où ViTMatte tranche seul, dans
+<numéro>.ia.png) ; « Calculer » adoucit son bord sur les vrais contours (tools/r4.py, refine : ViTMatte dans une
+bande le long du bord, à l'intérieur : rien n'est ajouté hors du tracé, sauf dans les zones « l'IA décide ») et
+refait le fond derrière (LaMa), pour l'essai.
 Zones (tools/zones.py, calculées à la demande) : un clic gauche ajoute un morceau entier au tracé, un clic droit
 l'en retire.
 « Valider » envoie le tracé sur la vraie carte (python tools/masques.py --carte <numéro> : calques et images de img/)
 et change IMG dans sw.js, une fois par commit.
-Étape 2, « Finitions », une fois le calque du personnage validé : sur ce calque, au pinceau ou par zones, ce qui n'a
-pas de contour brillant (flammes, eau, décor au premier plan : ni le contour du personnage, ni son lineart intérieur ;
-tools/r4-mains/<numéro>.sans-contour.png) et les parties brillantes, qui ont leur propre reflet métallisé (métal,
-reflets ; <numéro>.brillant.png). « Aperçu » calcule le contour et le reflet (tools/masques.py, edges), posés sur la
-carte du milieu ; « Valider les finitions » refait les masques de la carte (python tools/masques.py --finitions).
-Tant qu'elles n'ont pas été peintes, l'étape part de celles que tools/masques.py trouve seul (.x.webp, .s.webp).
+Étape 2, « Finitions », une fois le calque du personnage validé : sur ce calque, au pinceau ou par zones (celles du
+calque seul), deux modes : « Contour », le personnage, qui a le contour brillant et son lineart ; « Sans contour », le
+décor du calque (flammes, eau, décor au premier plan : ni le contour du personnage, ni son lineart intérieur ;
+tools/r4-mains/<numéro>.sans-contour.png). « Aperçu » calcule le contour (tools/masques.py, edges), posé sur la carte
+du milieu ; « Valider les finitions » refait les masques de la carte (python tools/masques.py --finitions). Tant
+qu'elle n'a pas été peinte, l'étape part des effets que tools/masques.py trouve seul (.x.webp).
 """
 import io
 import json
@@ -27,7 +28,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlparse, unquote, parse_qs
+from urllib.parse import urlparse, unquote
 
 import numpy as np
 from PIL import Image
@@ -96,62 +97,6 @@ def compute(i):
     r4.rgb8(lay['b']).save(ESSAI / f'{stem}.b.png')
 
 
-class Contours:
-    """Le pinceau qui suit les contours : ViTMatte (tools/vitmatte.py --service, modèle gardé chargé) sur le seul
-    morceau peint, à la fin de chaque coup de pinceau. Zones envoyées par la page, à sa taille (W × H)."""
-    W, H = 860, 1198
-
-    def __init__(self):
-        self.proc = None
-        self.lock = threading.Lock()
-        self.illus = {}
-        self.dir = ESSAI / 'contours'
-
-    def illu(self, i):
-        if i not in self.illus:
-            im = Image.open(CALQUES / f'{i}(4).illustration.webp').convert('RGB')
-            self.illus = {i: np.asarray(im.resize((self.W, self.H), Image.BICUBIC))}
-        return self.illus[i]
-
-    def ask(self, line):
-        if self.proc is None or self.proc.poll() is not None:
-            self.proc = subprocess.Popen([str(r4.VENV), str(HERE / 'vitmatte.py'), '--service'], cwd=ROOT, text=True,
-                                         encoding='utf-8', stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        self.proc.stdin.write(line + '\n')
-        self.proc.stdin.flush()
-        return self.proc.stdout.readline().strip()
-
-    def warm(self):
-        """Charge le modèle d'avance (torch et ViTMatte : quelques secondes), sur une petite image."""
-        try:
-            with self.lock:
-                self.dir.mkdir(parents=True, exist_ok=True)
-                Image.new('RGB', (32, 32)).save(self.dir / 'image.png')
-                Image.fromarray(np.full((32, 32), 128, np.uint8)).save(self.dir / 'zones.png')
-                self.ask('\t'.join(str(self.dir / k) for k in ('image.png', 'zones.png', 'alpha.png')))
-        except Exception as e:  # noqa: BLE001
-            print('ViTMatte pas prêt :', e, flush=True)
-
-    def run(self, i, x, y, zones):
-        """zones : PNG (0 dehors, 128 à décider, 255 dedans) posé en (x, y) ; renvoie l'opacité, en PNG."""
-        z = np.asarray(Image.open(io.BytesIO(zones)).convert('L'))
-        h, w = z.shape
-        if not (0 <= x and 0 <= y and x + w <= self.W and y + h <= self.H and w * h <= 1200 * 1200):
-            raise ValueError('zone hors de la carte')
-        rgb = self.illu(i)[y:y + h, x:x + w]
-        with self.lock:
-            self.dir.mkdir(parents=True, exist_ok=True)
-            Image.fromarray(rgb).save(self.dir / 'image.png')
-            Image.fromarray(z).save(self.dir / 'zones.png')
-            r = self.ask('\t'.join(str(self.dir / k) for k in ('image.png', 'zones.png', 'alpha.png')))
-            if r != 'ok':
-                raise RuntimeError(r or 'ViTMatte arrêté')
-            return (self.dir / 'alpha.png').read_bytes()
-
-
-contours = Contours()
-
-
 def bump_img():
     """IMG de sw.js changé une fois depuis le dernier commit (les images d'une carte ont changé) ; le nouveau nom."""
     f = ROOT / 'sw.js'
@@ -170,20 +115,12 @@ def bump_img():
 
 
 def apercu(i):
-    """Étape « Finitions » : le contour du personnage et son lineart (avec les zones « sans contour »), et ses parties
-    brillantes, à la taille de l'outil, dans tools/.cache/detourage/<numéro>(4).e.png et .s.png (opacité en gris)."""
+    """Étape « Finitions » : le contour du personnage et son lineart (sans les zones « sans contour »), à la taille de
+    l'outil, dans tools/.cache/detourage/<numéro>(4).e.png (opacité en gris)."""
     p = r4_path(i)
-    size = (Contours.W, Contours.H)
     e = masques.edges(p)
     ESSAI.mkdir(parents=True, exist_ok=True)
-    r4.L8(r4.f32(r4.L8(e).resize(size, Image.BILINEAR))).save(ESSAI / f'{i}(4).e.png')
-    shiny = masques.finition(p, 'brillant', size)
-    if shiny is not None:
-        per = r4.f32(Image.open(CALQUES / f'{i}(4).couche-p.png').getchannel('A').resize(size, Image.BILINEAR))
-        s = masques.smooth(.3, .7, shiny) * masques.smooth(.3, .7, per)
-    else:  # les reflets trouvés tout seuls, ceux de la vraie carte
-        s = r4.f32(Image.open(p.with_name(f'{p.stem}.s.webp')).getchannel('A').resize(size, Image.BILINEAR))
-    r4.L8(s).save(ESSAI / f'{i}(4).s.png')
+    r4.L8(r4.f32(r4.L8(e).resize((zones.TW, zones.TH), Image.BILINEAR))).save(ESSAI / f'{i}(4).e.png')
 
 
 def validate_finitions(i):
@@ -203,11 +140,10 @@ def validate(i):
                          text=True, encoding='utf-8', errors='replace')
     if out.returncode:
         raise RuntimeError((out.stderr or out.stdout).strip().splitlines()[-1])
-    contours.illus = {}  # l'illustration sans texte est refaite avec
     return bump_img()
 
 
-FILES = {'main': '', 'ia': '.ia', 'sans-contour': '.sans-contour', 'brillant': '.brillant'}  # tools/r4-mains/<numéro><…>.png
+FILES = {'main': '', 'ia': '.ia', 'sans-contour': '.sans-contour'}  # tools/r4-mains/<numéro><…>.png
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -252,9 +188,9 @@ class Handler(SimpleHTTPRequestHandler):
             if '/' in name or '\\' in name or name.startswith('.'):
                 return self.send_error(400)
             return self.send_file(base / name)
-        if len(parts) == 3 and parts[0] == 'auto' and parts[2] in ('x', 's'):
-            # les finitions trouvées seules (tools/masques.py : effets sans contour, parties brillantes), point de
-            # départ de l'étape « Finitions » quand elle n'a pas encore été peinte
+        if len(parts) == 3 and parts[0] == 'auto' and parts[2] == 'x':
+            # les effets trouvés seuls (tools/masques.py, sans contour), point de départ de l'étape « Finitions » quand
+            # elle n'a pas encore été peinte
             try:
                 return self.send_file(r4_path(parts[1]).with_name(f'{parts[1]}(4).{parts[2]}.webp'))
             except KeyError:
@@ -265,8 +201,8 @@ class Handler(SimpleHTTPRequestHandler):
         path, parts = self.route()
         try:
             if len(parts) == 3 and parts[0] == 'api' and parts[1] in FILES:
-                # le tracé (<numéro>.png), les zones « l'IA décide » (<numéro>.ia.png) ou les finitions (sans contour,
-                # brillant) ; un fichier de zones ou de finitions vide est retiré
+                # le tracé (<numéro>.png), les zones « l'IA décide » (<numéro>.ia.png) ou la finition « sans contour » ;
+                # un fichier de zones ou de finitions vide est retiré
                 i = parts[2]
                 r4_path(i)
                 n = int(self.headers.get('Content-Length', 0))
@@ -292,20 +228,6 @@ class Handler(SimpleHTTPRequestHandler):
                 with lock:
                     compute(i)
                 return self.send_json({'ok': True, 's': round(time.time() - t, 1)})
-            if len(parts) == 3 and parts[:2] == ['api', 'contours']:
-                i = parts[2]
-                r4_path(i)
-                q = parse_qs(urlparse(self.path).query)
-                n = int(self.headers.get('Content-Length', 0))
-                if not 0 < n < 5_000_000:
-                    return self.send_error(400)
-                png = contours.run(i, int(q['x'][0]), int(q['y'][0]), self.rfile.read(n))
-                self.send_response(200)
-                self.send_header('Content-Type', 'image/png')
-                self.send_header('Content-Length', str(len(png)))
-                self.end_headers()
-                self.wfile.write(png)
-                return
             if len(parts) == 3 and parts[:2] == ['api', 'zones']:
                 i = parts[2]
                 r4_path(i)
@@ -355,5 +277,4 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     print(f'Détourage : http://127.0.0.1:{PORT}/', flush=True)
-    threading.Thread(target=contours.warm, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()

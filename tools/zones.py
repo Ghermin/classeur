@@ -6,10 +6,12 @@ version de ses finitions (tools/finitions.py).
     python tools/zones.py --r3 [--refaire]                 les R3 des personnages
     python tools/zones.py --planche <numéro> <sortie.jpg>  l'illustration et ses zones numérotées
 
-Découpage : SAM (le même que tools/r4.py) sur une grille de points, les petits morceaux par-dessus les grands ; chaque
-morceau recoupé là où passe le tracé actuel (ou le calque actuel) et ToonOut s'il est là, puis le long des contours
-nets qui l'enferment (un voile de la couleur du fond, bordé d'un trait fin, se détache du fond) ; les trop petits
-rejoignent leur voisin. Gardées dans tools/.cache/zones/<numéro>.png, à la taille des tracés (860 × 1198) : numéro
+Découpage : SAM (le même que tools/r4.py) sur une grille de points, sur la carte entière puis sur ses quatre quarts
+agrandis (un petit élément pâle qui se fond dans le fond, croissant de glace ou flocon, s'y détache), les petits
+morceaux par-dessus les grands ; chaque morceau recoupé là où passe le tracé actuel (ou le calque actuel) et ToonOut
+s'il est là, puis le long des contours nets qui l'enferment (un voile de la couleur du fond, bordé d'un trait fin, se
+détache du fond) ; les miettes et les lisières rejoignent leur voisin, un petit morceau net reste (~2 min par carte).
+Les zones des R4 d'avant le 2026-12-04 sont dans tools/.cache/zones/v1/ (numéros de tools/finitions-retouches.json). Gardées dans tools/.cache/zones/<numéro>.png, à la taille des tracés (860 × 1198) : numéro
 de la zone = rouge + 256 × vert.
 """
 import sys
@@ -24,9 +26,11 @@ sys.path.insert(0, str(HERE))
 import r4  # noqa: E402
 
 ZONES = r4.ROOT / 'tools' / '.cache' / 'zones'
+V1 = ZONES / 'v1'  # les zones des R4 d'avant le 2026-12-04 (numéros de tools/finitions-retouches.json)
 TOON = r4.ROOT / 'tools' / '.cache' / 'toonout'
 TW, TH = 860, 1198  # taille des tracés de l'outil
-NX, NY = 22, 31     # grille de points posés à SAM
+NX, NY = 22, 31     # grille de points posés à SAM, sur la carte entière
+NXC, NYC = 14, 20   # et sur chacun des quatre quarts agrandis
 
 
 def stem(i):
@@ -48,8 +52,47 @@ def current(i, W, H):
     return np.asarray(Image.open(r4.CACHE / f'{i}(4).couche-p.png').convert('RGBA').resize((W, H)))[..., 3] > 127
 
 
-def sam_masks(il):
-    """Un masque par point de la grille (ceux dont SAM est sûr), sans doublons, les meilleurs d'abord."""
+def sam_masks(il, crops=True):
+    """Les masques de SAM sur la carte entière, puis sur quatre quarts agrandis (chacun un peu plus d'un quart : ce
+    qui se fond un peu dans le fond, trop petit à l'échelle de la carte, s'y détache) ; sans doublons."""
+    H, W = il.shape[:2]
+    found = _sam_grid(il, NX, NY)
+    if crops:
+        ch, cw = round(H * .58), round(W * .58)
+        for y0 in (0, H - ch):
+            for x0 in (0, W - cw):
+                # un masque coupé par le bord du morceau (pas celui de la carte) n'est qu'un bout : écarté
+                inner = [b for b, on in ((0, y0 > 0), (1, y0 + ch < H), (2, x0 > 0), (3, x0 + cw < W)) if on]
+                for s, m in _sam_grid(il[y0:y0 + ch, x0:x0 + cw], NXC, NYC):
+                    if any((m[0].any(), m[-1].any(), m[:, 0].any(), m[:, -1].any())[b] for b in inner):
+                        continue
+                    full = np.zeros((H, W), bool)
+                    full[y0:y0 + ch, x0:x0 + cw] = m
+                    found.append((s, full))
+    found.sort(key=lambda t: -t[0])
+    kept = []  # (masque, cadre)
+    for _, m in found:
+        ys, xs = np.nonzero(m.any(1))[0], np.nonzero(m.any(0))[0]
+        if not len(ys):
+            continue
+        b = (ys[0], ys[-1] + 1, xs[0], xs[-1] + 1)
+        same = False
+        for o, c in kept:
+            y0, y1, x0, x1 = max(b[0], c[0]), min(b[1], c[1]), max(b[2], c[2]), min(b[3], c[3])
+            if y0 >= y1 or x0 >= x1:
+                continue
+            y0, y1, x0, x1 = min(b[0], c[0]), max(b[1], c[1]), min(b[2], c[2]), max(b[3], c[3])
+            mm, oo = m[y0:y1, x0:x1], o[y0:y1, x0:x1]
+            if (mm & oo).sum() / (mm | oo).sum() >= .7:
+                same = True
+                break
+        if not same:
+            kept.append((m, b))
+    return [m for m, _ in kept]
+
+
+def _sam_grid(il, nx, ny):
+    """Un masque par point de la grille (ceux dont SAM est sûr), avec sa note."""
     import cv2
     H, W = il.shape[:2]
     enc = r4.session(r4.SAM / 'sam_vit_b_01ec64.encoder.onnx', gpu=False)
@@ -61,9 +104,9 @@ def sam_masks(il):
     canvas[:small.shape[0], :small.shape[1]] = small
     e = enc.run(None, {'input_image': canvas})[0]
     found = []
-    for gy in range(NY):
-        for gx in range(NX):
-            x, y = (gx + .5) / NX, (gy + .5) / NY
+    for gy in range(ny):
+        for gx in range(nx):
+            x, y = (gx + .5) / nx, (gy + .5) / ny
             m, iou, _ = dec.run(None, {'image_embeddings': e,
                                        'point_coords': np.array([[[y * H * k, (W - 1 - x * W) * k], [0, 0]]], np.float32),
                                        'point_labels': np.array([[1, -1]], np.float32),
@@ -75,12 +118,7 @@ def sam_masks(il):
             area = (m > 0).mean()
             if iou[0, 0] >= .8 and stab >= .85 and .0006 < area < .4:
                 found.append((float(iou[0, 0]) * stab, m > 0))
-    found.sort(key=lambda t: -t[0])
-    kept = []
-    for _, m in found:
-        if all((m & o).sum() / (m | o).sum() < .7 for o in kept):
-            kept.append(m)
-    return kept
+    return found
 
 
 def split(lab, cut):
@@ -130,12 +168,34 @@ def edge_split(lab, il, minA):
     return out
 
 
-def segment(i):
+def drop_small(lab, minA):
+    """Les morceaux qui ne comptent pas, rendus à leur voisin le plus proche : les tout petits (moins d'un quart de
+    minA), et les lisières (le long du tracé ou d'un contour : moins de 5 px d'épaisseur, jusqu'à deux fois minA). Un
+    petit élément net trouvé par SAM (croissant de glace, flocon) reste."""
     import cv2
+    ids, cnt = np.unique(lab, return_counts=True)
+    drop = set(ids[cnt < minA / 4].tolist())
+    for t in ids[(cnt >= minA / 4) & (cnt < 2 * minA)]:
+        z = lab == t
+        ys, xs = np.nonzero(z)
+        zz = np.pad(z[ys.min():ys.max() + 1, xs.min():xs.max() + 1], 1).astype(np.uint8)
+        if cv2.distanceTransform(zz, cv2.DIST_L2, 3).max() < 2.5:
+            drop.add(int(t))
+    lab = lab.copy()
+    lab[np.isin(lab, list(drop))] = 0
+    if (lab == 0).any():
+        _, near = cv2.distanceTransformWithLabels((lab == 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        zy, zx = np.nonzero(lab)
+        lab[lab == 0] = lab[zy, zx][near[lab == 0] - 1]
+    return lab
+
+
+def labels(i, masks=None):
+    """Les zones à la taille de l'illustration (avant d'être numérotées dans l'ordre de lecture)."""
     il = illustration(i)
     H, W = il.shape[:2]
     lab = np.zeros((H, W), np.int32)
-    for n, m in enumerate(sorted(sam_masks(il), key=lambda m: -m.sum())):
+    for n, m in enumerate(sorted(sam_masks(il) if masks is None else masks, key=lambda m: -m.sum())):
         lab[m] = n + 1  # les petits par-dessus les grands
     cut = current(i, W, H).astype(np.int32)
     t = TOON / f'{stem(i)}.png'
@@ -144,13 +204,14 @@ def segment(i):
     lab = split(lab, cut)
     minA = .0008 * W * H
     lab = edge_split(lab, il, minA)
-    # les trop petits rejoignent leur voisin le plus proche
-    ids, cnt = np.unique(lab, return_counts=True)
-    lab[np.isin(lab, ids[cnt < minA])] = 0
-    if (lab == 0).any():
-        _, near = cv2.distanceTransformWithLabels((lab == 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
-        zy, zx = np.nonzero(lab)
-        lab[lab == 0] = lab[zy, zx][near[lab == 0] - 1]
+    lab = drop_small(lab, minA)
+    return lab
+
+
+def segment(i, masks=None):
+    import cv2
+    lab = labels(i, masks)
+    H, W = lab.shape
     # numéros dans l'ordre de lecture : bandes d'un dixième de la hauteur, de gauche à droite
     ids = np.unique(lab)
     cy = np.bincount(lab.ravel(), np.indices((H, W))[0].ravel()) / np.maximum(np.bincount(lab.ravel()), 1)
@@ -165,8 +226,8 @@ def segment(i):
     return len(order)
 
 
-def load(i):
-    a = np.asarray(Image.open(ZONES / f'{i}.png').convert('RGB')).astype(np.int32)
+def load(i, base=ZONES):
+    a = np.asarray(Image.open(base / f'{i}.png').convert('RGB')).astype(np.int32)
     return a[..., 0] + 256 * a[..., 1]
 
 

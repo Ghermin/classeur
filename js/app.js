@@ -115,7 +115,8 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // contient sans être lui (eau, flammes…), sans contour et avec leur propre holo (.fx).
 // R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 's', 'x', 'l', 'e'], '4': ['m', 'f', 's', 'x', 't', 'l', 'e'] };
+// (R3 : ni parties brillantes ni effets du personnage, réservés aux R4 : pas de --fs ni de --fx)
+const MASKS = { '1': ['m'], '2': ['m'], '3': ['m', 'f', 'l', 'e'], '4': ['m', 'f', 's', 'x', 't', 'l', 'e'] };
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // Lv3 / Lv4 : texture du pelliculage propre à la carte (js/textures.js, jamais la même sur deux cartes), en variables.
 function shineAttrs(id, g) {
@@ -127,9 +128,19 @@ function shineAttrs(id, g) {
   // teinte, chaleur) : or sur une carte chaude, argent teinté de sa couleur sur une froide.
   const pal = typeof CONTOURS !== 'undefined' && CONTOURS[`${id}(${g})`];
   if ((g === '3' || g === '4') && pal) {
-    const [h, w, ph, ps] = pal;
+    const [h, w, ph, ps, fh, fs] = pal;
     vars.push(`--eh:${h}`, `--ew:${Math.min(1, Math.max(0, (w - .3) / .4)).toFixed(2)}`);
     if (ph !== undefined) vars.push(`--ph:${ph}`, `--ps:${ps}`);  // R4 : la couleur du bord du personnage
+    // R4 : la couleur de ses effets (flammes, eau…), mêlée à la palette de l'élément pour leur holo, d'autant plus
+    // qu'elle est franche (--xw) : des effets pâles gardent surtout la couleur de l'élément.
+    if (fh >= 0) vars.push(`--fh:${fh}`, `--fsat:${Math.round(35 + 55 * Math.min(1, fs / .6))}%`, `--xw:${Math.round(65 * Math.min(1, fs / .35))}%`);
+  }
+  // R4 : le holo des effets varie d'une carte à l'autre (pas, angle à ±14° du sens du holo du fond, phase, place du
+  // reflet clair), tiré de son numéro : jamais tout à fait le même.
+  if (g === '4') {
+    const rnd = (salt) => { let x = 2166136261 ^ salt; for (const c of id) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return ((x >>> 0) % 1000) / 1000; };
+    vars.push(`--xp:${(10 + 10 * rnd(1)).toFixed(1)}%`, `--xa:${Math.round(-14 + 28 * rnd(2))}deg`, `--xo:${Math.round(100 * rnd(3))}%`,
+      `--xl:${(.28 + .2 * rnd(4)).toFixed(2)}`);
   }
   // R3 / R4 : la forme de son holo du fond (bandes, anneaux ou rayons), la même dans les deux raretés, tirée du dessin
   // de son décor (js/contours.js) ; et le sens de ses reflets, que suivent tous les autres (dorure, contours).
@@ -151,25 +162,30 @@ const PRISM_STOPS = {
 const IRIS_STOPS = [[0, 'hsl(0 70% 32%)'], [1 / 6, 'hsl(45 70% 30%)'], [2 / 6, 'hsl(120 60% 28%)'], [3 / 6, 'hsl(190 70% 34%)'],
   [4 / 6, 'hsl(250 65% 40%)'], [5 / 6, 'hsl(310 60% 34%)'], [1, 'hsl(360 70% 32%)']];
 function holoCss([shape, a, cx, cy, period, n]) {
-  const stops = (list, p, u) => list.map(([f, c]) => `${c} ${(f * p).toFixed(2)}${u}`).join(', ');
-  // Le centre (anneaux, rayons) suit l'inclinaison ; les bandes glissent en travers d'elles-mêmes.
-  const at = (x, y, k) => `at calc(${x}% + (var(--bgx) - 50%) * ${k}) calc(${y}% + (var(--bgy) - 50%) * ${k})`;
+  // Le centre des anneaux et des rayons (leur point de fuite) reste fixe sur la carte : en inclinant, les anneaux
+  // s'ouvrent ou se resserrent et les rayons tournent autour de lui (tous les arrêts décalés d'autant, --hm : force du
+  // mouvement, moindre en R4) ; les bandes glissent en travers d'elles-mêmes.
+  const shift = (k) => `((var(--bgx) - 50%) + (var(--bgy) - 50%) * .5) * ${k} * var(--hm, 1)`;
+  const stops = (list, p, u, k) => list.map(([f, c]) => `${c} calc(${(f * p).toFixed(2)}${u} + ${shift(k)})`).join(', ');
   const one = (p, list, a2, x, y, k) => {
     if (shape === 'l') {
       const r = a2 * Math.PI / 180, kx = (.4 + 1.6 * Math.abs(Math.sin(r))).toFixed(2), ky = (.4 + 1.6 * Math.abs(Math.cos(r))).toFixed(2);
-      return [`repeating-linear-gradient(${a2}deg, ${stops(list, p, '%')})`, '250% 250%',
-        `calc(50% + (var(--bgx) - 50%) * ${kx}) calc(50% + (var(--bgy) - 50%) * ${ky})`];
+      return [`repeating-linear-gradient(${a2}deg, ${list.map(([f, c]) => `${c} ${(f * p).toFixed(2)}%`).join(', ')})`, '250% 250%',
+        `calc(50% + (var(--bgx) - 50%) * ${kx} * var(--hm, 1)) calc(50% + (var(--bgy) - 50%) * ${ky} * var(--hm, 1))`];
     }
-    if (shape === 'r') return [`repeating-radial-gradient(circle ${at(x, y, k)}, ${stops(list, p * .8, '%')})`, '100% 100%', '0 0'];
-    return [`repeating-conic-gradient(from ${a2}deg ${at(x, y, k)}, ${stops(list, p * 1.1, 'deg')})`, '100% 100%', '0 0'];
+    // Anneaux larges (deux ou trois sur la carte au plus) : serrés, ils faisaient des ondes criardes.
+    if (shape === 'r') return [`repeating-radial-gradient(circle at ${x}% ${y}%, ${stops(list, Math.max(24, p) * 1.7, '%', .9 * k)})`, '100% 100%', '0 0'];
+    return [`repeating-conic-gradient(from ${a2}deg at ${x}% ${y}%, ${stops(list, p * 1.1, 'deg', .14 * k)})`, '100% 100%', '0 0'];
   };
-  const [hp, hps, hpp] = one(period, PRISM_STOPS[n] || PRISM_STOPS[2], a, cx, cy, .6);
-  // L'arc-en-ciel : même forme, plus serré, de biais (bandes) ou d'un centre un peu à côté (anneaux, rayons).
-  const [hi, his, hip] = one(period * .75, IRIS_STOPS, (a + (a % 2 ? 17 : -17) + 360) % 360, cx + (cx < 50 ? 6 : -6), cy + (cy < 50 ? 5 : -5), -.5);
+  const [hp, hps, hpp] = one(period, PRISM_STOPS[n] || PRISM_STOPS[2], a, cx, cy, 1);
+  // L'arc-en-ciel : même forme, plus serré, de biais (bandes) ou d'un centre un peu à côté (anneaux, rayons) ; il
+  // tourne ou s'ouvre à l'opposé.
+  const [hi, his, hip] = one(shape === 'r' ? period : period * .75, IRIS_STOPS, (a + (a % 2 ? 17 : -17) + 360) % 360, cx + (cx < 50 ? 6 : -6), cy + (cy < 50 ? 5 : -5), -.8);
   // Le sens de la lumière (--la) : le long des bandes ; en travers de la direction du centre pour les anneaux ; le
-  // long des rayons. Les reflets des contours, de la dorure et des parties brillantes le suivent.
+  // long des rayons. Les reflets des contours, de la dorure et des effets le suivent. --hk : force des anneaux, plus
+  // discrète (larges cercles concentriques, vite voyants).
   const la = shape === 'c' ? (a + 90) % 360 : a;
-  return [`--hp:${hp}`, `--hps:${hps}`, `--hpp:${hpp}`, `--hi:${hi}`, `--his:${his}`, `--hip:${hip}`, `--la:${la}deg`];
+  return [`--hp:${hp}`, `--hps:${hps}`, `--hpp:${hpp}`, `--hi:${hi}`, `--his:${his}`, `--hip:${hip}`, `--la:${la}deg`, `--hk:${shape === 'r' ? .6 : 1}`];
 }
 function imageUrl(id, g) {
   const own = bundled(id, g);
@@ -188,7 +204,7 @@ function faceHtml(card, g, { big = false } = {}) {
     const shine = shineAttrs(card.id, g);
     const lazy = big ? '' : ' loading="lazy"';
     return `
-    <div class="cf g${g} t-${card.type} has-photo${shine.cls}${big ? ' big' : ''}"${shine.style}>
+    <div class="cf g${g} t-${card.type}${card.element ? ` el-${card.element}` : ''} has-photo${shine.cls}${big ? ' big' : ''}"${shine.style}>
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>${g === '3' ? '<i class="cf-line"></i><i class="cf-edge"><i></i></i>' : ''}
       ${g === '4' && IMAGES.has(`${card.id}#4`) ? `<img class="cf-plate" src="${maskUrl(card.id, g, 'b')}" alt="" draggable="false" decoding="async"${lazy}>
       <i class="cf-line"></i>
@@ -446,12 +462,12 @@ $('#grid').addEventListener('pointerout', (e) => {
 });
 
 // Gyroscope dans la fiche (Android ; iOS demande une autorisation, on s'en passe) : la carte suit le téléphone, en
-// douceur (il faut l'incliner de 30° pour aller au bout), et l'effet un peu plus fort qu'à la souris.
+// douceur (il faut l'incliner de 40° pour aller au bout), et l'effet un peu plus fort qu'à la souris.
 let gyroEl = null;
 function onOrient(e) {
   if (!gyroEl || !gyroEl.isConnected || gyroEl.matches(':hover') || e.beta == null) return;
-  const x = Math.max(0, Math.min(1, 0.5 + (e.gamma || 0) / 60));
-  const y = Math.max(0, Math.min(1, 0.5 + ((e.beta || 0) - 45) / 60));
+  const x = Math.max(0, Math.min(1, 0.5 + (e.gamma || 0) / 80));
+  const y = Math.max(0, Math.min(1, 0.5 + ((e.beta || 0) - 45) / 80));
   tilt(gyroEl, x, y, 1.2);
   gyroEl.classList.add('active');
 }

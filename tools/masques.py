@@ -27,10 +27,9 @@ fond sans personnage), gardés dans tools/.cache/calques/.
 - .f.webp (R3 / R4, @2x) : la dorure à chaud du bandeau du nom (son cadre et le nom) et, sur les personnages, de la
   goutte des PV (toute, sauf le contour sombre du chiffre) : deux formes séparées (relevées sur toutes les cartes du
   même gabarit) ; jamais le coût des actions ; et la pastille de la rareté, en bas à droite après le numéro.
-- .s.webp (R3 / R4, 344 px) : les parties brillantes du personnage, qui prennent un reflet holo : R4, celles peintes à
-  la main dans tools/detourage.py (étape « Finitions », tools/r4-mains/<numéro>.brillant.png) ; sinon ses reflets
-  (petites taches plus claires que leur entourage), ses ornements dorés et son métal clair ; pas la peau, ni les
-  aplats clairs, ni ses effets.
+- .s.webp (R3 / R4, 344 px) : les parties brillantes du personnage, qui prennent un reflet holo : seulement sur les
+  R4, et seulement celles peintes à la main dans tools/detourage.py (étape « Finitions »,
+  tools/r4-mains/<numéro>.brillant.png) ; sinon vide (R3 : toujours vide, le reflet du personnage est réservé aux R4).
 - .x.webp (R3 / R4 personnages, 344 px) : les effets que le calque du personnage contient sans être lui (eau,
   flammes, vent, glace, éclats, décor au premier plan ; effects) : pas de contour, leur propre holo. R4 : l'étape
   « Finitions » de tools/detourage.py (tools/r4-mains/<numéro>.sans-contour.png) si elle a été peinte, sinon trouvés
@@ -318,8 +317,10 @@ def masks(path, has_hp):
         hl = np.maximum.reduce([spec, gold_o * smooth(.04, .09, th_l), .8 * silver * smooth(.05, .1, th_l)])
     hl *= f32(L8(smooth(.6, .9, sA)).filter(ImageFilter.MinFilter(7))) * (1 - lay['textes']) * (1 - smooth(.2, .5, fx))
     hl = L8(hl).filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(7))  # des taches, pas des traits fins
-    spots = f32(hl.resize(half, Image.BOX))
-    shiny = finition(path, 'brillant', half)  # les parties brillantes choisies (tools/finitions.py, puis à la main)
+    # Sur la page, seules comptent les parties brillantes peintes à la main dans tools/detourage.py (R4 seulement :
+    # le reflet du calque du personnage est réservé aux R4) ; celles trouvées seules (hl) ne sont plus posées.
+    spots = np.zeros_like(f32(hl.resize(half, Image.BOX)))
+    shiny = finition(path, 'brillant', half) if grade == '4' else None
     if shiny is not None:
         spots = smooth(.3, .7, shiny) * smooth(.3, .7, f32(L8(sA).resize(half, Image.BILINEAR)))
     fxs = f32(L8(fx).resize(half, Image.BOX))
@@ -704,6 +705,27 @@ def palette_perso(path):
     return round(float(h)), round(float((w * sat).sum() / max(w.sum(), 1e-6)), 2)
 
 
+def palette_fx(path):
+    """R4 : teinte (degrés) et saturation (0 à 1) des effets du calque du personnage (.x.webp : flammes, eau,
+    cristaux…), mesurées sur l'image, pour que leur holo prenne leur couleur, mêlée à celle de l'élément de la carte.
+    Sans effets : [-1, 0]."""
+    rgb = np.asarray(Image.open(path).convert('RGB'), np.float32) / 255
+    m = np.asarray(Image.open(path.with_name(f'{path.stem}.x.webp')).convert('RGBA').getchannel('A').resize(
+        (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), np.float32) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = (mx - mn) / np.maximum(mx, 1e-6)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    d = mx - mn + 1e-6
+    hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    w = m * (m > .3) * mx
+    if w.sum() < 30:
+        return -1, 0
+    ws = w * sat
+    t = np.radians(hue)
+    h = np.degrees(np.arctan2((ws * np.sin(t)).sum(), (ws * np.cos(t)).sum())) % 360
+    return round(float(h)), round(float(ws.sum() / w.sum()), 2)
+
+
 def holo_design(path):
     """La forme du holo d'une carte (le holo du fond, .prism et .iris), la même en R3 et en R4, tirée du dessin de son
     décor : celui de sa R4 (calque .b.webp) si elle en a une, sinon celui de sa R3 (illustration sans texte, hors du
@@ -762,11 +784,11 @@ def holo_design(path):
 
 def palettes():
     """js/contours.js : la palette de chaque R3 et R4 (palette()), pour la couleur de ses contours ; R4 : en plus,
-    celle du bord de son personnage (palette_perso()), et la forme de son holo (holo_design(), jamais la même)."""
+    celle du bord de son personnage (palette_perso()), celle de ses effets (palette_fx()), et la forme de son holo (holo_design(), jamais la même)."""
     out, holos = {}, {}
     for p in sorted(sources()):
         if grade_of(p) == '4' and p.with_name(f'{p.stem}.b.webp').exists():
-            out[p.stem] = palette(p) + palette_perso(p)
+            out[p.stem] = palette(p) + palette_perso(p) + palette_fx(p)
             holos[card_id(p)] = holo_design(p)
         elif grade_of(p) == '3' and calques.cached(p)['illustration'].exists():
             out[p.stem] = palette(p)
@@ -788,7 +810,8 @@ def palettes():
     hbody = ','.join(f'"{k}":{json.dumps(v)}' for k, v in holos.items())
     head = ('// Généré par tools/masques.py : la palette du fond de chaque R3 et R4, [teinte en degrés, chaleur de 0 à 1],',
             '// pour accorder ses contours (personnage, décor) à la carte (or sur une carte chaude, argent sur une froide) ;',
-            '// R4 : suivies de la teinte et de la saturation du bord du personnage, que prend son contour.',
+            '// R4 : suivies de la teinte et de la saturation du bord du personnage, que prend son contour, puis de celles',
+            '// de ses effets (flammes, eau…), que prend leur holo (-1 : sans effets).',
             "'use strict';", '', f'const CONTOURS = {{{body}}};', '',
             '// R3 et R4 : la forme du holo du fond, par carte (la même en R3 et en R4), tirée du dessin du décor',
             '// (holo_design) : [forme (l bandes, r anneaux, c rayons), angle en degrés, centre x et y en %, pas en %,',

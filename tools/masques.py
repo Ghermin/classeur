@@ -27,15 +27,17 @@ fond sans personnage), gardés dans tools/.cache/calques/.
 - .f.webp (R3 / R4, @2x) : la dorure à chaud du bandeau du nom (son cadre et le nom) et, sur les personnages, de la
   goutte des PV (toute, sauf le contour sombre du chiffre) : deux formes séparées (relevées sur toutes les cartes du
   même gabarit) ; jamais le coût des actions ; et la pastille de la rareté, en bas à droite après le numéro.
-- .s.webp (R3 / R4, 344 px) : les parties brillantes du personnage, qui prennent un reflet holo : seulement sur les
-  R4, et seulement celles peintes à la main dans tools/detourage.py (étape « Finitions »,
-  tools/.cache/r4-mains/<numéro>.brillant.png) ; sinon vide (R3 : toujours vide, le reflet du personnage est réservé aux R4).
-- .x.webp (R3 / R4 personnages, 344 px) : les effets que le calque du personnage contient sans être lui (eau,
+- .s.webp (R4, 344 px) : les parties brillantes du personnage, qui prennent un reflet holo : seulement celles
+  peintes à la main dans tools/detourage.py (étape « Finitions », tools/.cache/r4-mains/<numéro>.brillant.png) ;
+  sinon vide.
+- .x.webp (R4 personnages, 344 px) : les effets que le calque du personnage contient sans être lui (eau,
   flammes, vent, glace, éclats, décor au premier plan ; effects) : pas de contour, leur propre holo. R4 : l'étape
   « Finitions » de tools/detourage.py (tools/.cache/r4-mains/<numéro>.sans-contour.png) si elle a été peinte, sinon trouvés
   seuls (modèle anime et densité du lineart sombre).
 - .e.webp (R3 / R4, @2x) : le contour du personnage (son bord même, fin) et, bien plus léger, son lineart intérieur
-  (bords nets du dessin, comme le contour du décor) ; ni sur les textes, ni sur ses effets (.x.webp).
+  (bords nets du dessin, comme le contour du décor) ; ni sur les textes ; R4 : ni sur ses effets (.x.webp). R3 : sur
+  tout le calque du personnage (les R3 n'ont que ce calque, le contour et son lineart, le holo : ni 3D, ni parties
+  brillantes, ni « sans contour »).
 - R4, trois calques, @2x, du plus bas au plus haut :
   .b.webp le fond : le décor reconstitué derrière le personnage, l'image ailleurs (glisse un peu à l'opposé) ;
   .p.webp le personnage, sans le texte (rebouché dessous), bord net (glisse un peu avec l'inclinaison) ;
@@ -198,23 +200,22 @@ def frame(files):
     alpha_png(np.asarray(img, np.float32) / 255).save(FRAME, 'WEBP', quality=80, method=6)
 
 
-KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's', 'x', 'l', 'e'), '4': ('m', 'f', 's', 'x', 'p', 'b', 't', 'l', 'e')}
+KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 'l', 'e'), '4': ('m', 'f', 's', 'x', 'p', 'b', 't', 'l', 'e')}
 FINITIONS = ('sans-contour', 'brillant')  # tools/.cache/r4-mains/<numéro>.<sorte>.png, peints dans tools/detourage.py
-R3_FINITIONS = ROOT / 'tools' / '.cache' / 'r3-finitions'  # les mêmes pour les R3 (tools/finitions.py)
 
 
 def finition_file(path, kind):
-    """R4 : tools/.cache/r4-mains/<numéro>.<sorte>.png (tools/detourage.py, première version par tools/finitions.py) ; R3 :
-    tools/.cache/r3-finitions/<numéro>.<sorte>.png (tools/finitions.py)."""
-    if grade_of(path) == '3':
-        return R3_FINITIONS / f'{card_id(path)}.{kind}.png'
+    """R4 : tools/.cache/r4-mains/<numéro>.<sorte>.png (tools/detourage.py, première version par tools/finitions.py).
+    Les R3 n'ont pas de finitions."""
     return ROOT / 'tools' / '.cache' / 'r4-mains' / f'{card_id(path)}.{kind}.png'
 
 
 def finition(path, kind, size):
-    """R3 / R4 : une finition (0 à 1, à la taille donnée), ou None."""
+    """R4 : une finition (0 à 1, à la taille donnée), ou None (toujours pour les R1 à R3)."""
+    if grade_of(path) != '4':
+        return None
     f = finition_file(path, kind)
-    if grade_of(path) not in '34' or not f.exists():
+    if not f.exists():
         return None
     return f32(Image.open(f).convert('L').resize(size, Image.BILINEAR))
 TEXT_TOP = .655  # haut du cadre du texte (fraction de la hauteur)
@@ -285,12 +286,12 @@ def masks(path, has_hp):
     Y2 = np.arange(H2)[:, None] / H2
     X2 = np.arange(W2)[None, :] / W2
     half = (ww * 2, hh * 2)  # .s et .x : à la taille de l'image (344 px)
-    fx = effects(path, has_hp) if grade == '4' or has_hp else np.zeros((H2, W2), np.float32)
+    fx = effects(path, has_hp) if grade == '4' else np.zeros((H2, W2), np.float32)  # R3 : pas d'effets à part
 
     # Parties brillantes : les reflets du dessin (zones nettement plus claires que leur entourage), les ornements
     # dorés, le métal et les parties claires (argent, blancs) du personnage ; pas la peau, ni le texte, ni ses effets
-    # (eau, flammes : ils ont leur propre holo, .x). R3 qui ne sont pas des personnages : les éléments clairs de toute
-    # l'illustration.
+    # (eau, flammes : ils ont leur propre holo, .x). (Calculées seules mais plus posées : seules comptent celles peintes
+    # à la main sur une R4, plus bas ; les R3 n'en ont pas.)
     srgb, sA = subject_layer(path)
     srgb = srgb * sA[..., None] + fa * (1 - sA[..., None])  # (R4 : sous le calque transparent, l'image : pas de faux bord)
     slum = srgb @ np.array([.2126, .7152, .0722], np.float32)
@@ -515,10 +516,10 @@ _fx = {}
 
 
 def effects(path, has_hp):
-    """R3 / R4 personnages : ce que le calque du personnage contient et qui n'est pas lui (0 à 1, taille @2x) : eau,
+    """R4 personnages : ce que le calque du personnage contient et qui n'est pas lui (0 à 1, taille @2x) : eau,
     flammes, vent, glace, éclats, décor au premier plan. Ni contour ni lineart dessus ; ils ont leur propre holo
-    (.x.webp). La finition « sans contour » (R4 : tools/.cache/r4-mains/, reprise dans tools/detourage.py ; R3 :
-    tools/.cache/r3-finitions/ ; première version par tools/finitions.py), si elle existe, fait foi ; sinon, trouvés seuls : là où le modèle anime (isnetis, sur l'illustration sans texte : tools/.cache/personnages/<…>.sans-texte.png) ne voit
+    (.x.webp). (Les R3 n'en ont pas : leur contour couvre tout le calque du personnage.) La finition « sans contour »
+    (tools/.cache/r4-mains/, reprise dans tools/detourage.py ; première version par tools/finitions.py), si elle existe, fait foi ; sinon, trouvés seuls : là où le modèle anime (isnetis, sur l'illustration sans texte : tools/.cache/personnages/<…>.sans-texte.png) ne voit
     pas de personnage, et où le dessin n'a pas les traits sombres et serrés d'un personnage dessiné (un effet est
     peint en dégradés et en traits clairs : son lineart sombre est rare)."""
     import cv2
@@ -586,9 +587,11 @@ def edges(path, plain=False):
     m = np.maximum(outer, inner)
     txt = np.asarray(Image.open(fs['textes']).convert('L').resize((W, H)), np.float32) / 255
     m *= 1 - np.clip(cv2.dilate(txt, disk(2)) * 2, 0, 1)
-    # Ni sur les effets (eau, flammes…) que le calque du personnage contient : ils ont leur propre holo.
-    fx = effects(path, not plain)
-    m *= 1 - smooth(.25, .55, cv2.dilate(fx, disk(3)))
+    # R4 : ni sur les effets (eau, flammes…) que le calque du personnage contient : ils ont leur propre holo. R3 : sur
+    # tout le calque du personnage.
+    if grade_of(path) == '4':
+        fx = effects(path, not plain)
+        m *= 1 - smooth(.25, .55, cv2.dilate(fx, disk(3)))
     return m
 
 
@@ -614,7 +617,7 @@ def outputs(path):
 def up_to_date(path):
     if grade_of(path) in '34':
         src = [path] + [f for k, f in calques.cached(path).items() if k != 'fond' or grade_of(path) == '4']
-        src += [finition_file(path, k) for k in FINITIONS]
+        src += [finition_file(path, k) for k in FINITIONS] if grade_of(path) == '4' else []
     else:
         if needs_segment(path):
             return False

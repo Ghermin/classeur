@@ -1,6 +1,6 @@
 """Zones d'une R4, pour l'outil de détourage (tools/detourage.py) : l'illustration sans texte découpée en morceaux, qu'un
-clic ajoute au tracé du personnage ou en retire d'un coup. Aussi celles d'une R3 (« <numéro>(3) »), pour la première
-version de ses finitions (tools/finitions.py).
+clic ajoute au tracé du personnage ou en retire d'un coup. Aussi celles d'une R3 (« <numéro>(3) »), pour
+le tracé de son calque du personnage dans le même outil.
 
     python tools/zones.py [<numéro>…] [--refaire]        sans numéro : les R4 qui n'ont pas encore leurs zones
     python tools/zones.py --r3 [--refaire]                 les R3 des personnages
@@ -38,7 +38,7 @@ NXC, NYC = 14, 20   # et sur chacun des quatre quarts agrandis
 
 
 def stem(i):
-    """« <numéro> » : la R4 ; « <numéro>(3) » : la R3 (zones pour tools/finitions.py)."""
+    """« <numéro> » : la R4 ; « <numéro>(3) » : la R3 (zones pour son tracé)."""
     return i if i.endswith(')') else f'{i}(4)'
 
 

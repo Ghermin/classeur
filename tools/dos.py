@@ -1,4 +1,5 @@
-"""Dos des cartes des personnages : la carte sans aucun texte (étape 1 du nouveau process R3 / R4, tools/sans_texte.py),
+"""Dos des cartes des personnages : la carte sans aucun texte (étape 1 du nouveau process R3 / R4 : son image de base,
+tools/base.py, ou à défaut la carte sans texte de tools/sans_texte.py),
 la R3 pour les R1 à R3, la R4 pour la R4 (le dos d'une vraie R4 montre son illustration sans texte). Pas d'effet ni de
 calque sur le dos. Les autres cartes (actions, personnages sans dos à eux) : le dos commun img/dos-commun.webp, fait
 à partir du scan d'une vraie carte (1200 dpi), redressé une fois pour toutes dans tools/.cache/dos/dos-scan.png :
@@ -18,6 +19,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'tools' / '.cache' / 'etapes' / '1-sans-texte'
+BASE = ROOT / 'tools' / '.cache' / 'base'
 SIZE = (688, 960)
 
 
@@ -66,12 +68,15 @@ def generic():
 
 
 def main():
-    keys, outs = [], []
+    keys, outs, version = [], [], 0
     for p in sorted(SRC.glob('*-C*(*).png')):
         stem = p.stem  # numéro(rareté)
         if stem[-2] not in '34':
             continue
-        out = ROOT / 'img' / stem.split('-')[0] / f'{stem}.dos.webp'
+        if (BASE / f'{stem}.png').exists():  # l'image de base de l'étape 1 (tools/base.py), si elle est faite
+            p = BASE / f'{stem}.png'
+        version = max(version, int(p.stat().st_mtime))
+        out =ROOT / 'img' / stem.split('-')[0] / f'{stem}.dos.webp'
         if not out.exists() or out.stat().st_mtime < p.stat().st_mtime:
             im = Image.open(p).convert('RGB')
             if im.size != SIZE:
@@ -83,7 +88,9 @@ def main():
         "// Généré par tools/dos.py : les dos des personnages (clé « numéro#rareté », 3 : dos des R1 à R3, 4 : de la R4),\n"
         "// images img/<série>/<numéro>(<rareté>).dos.webp.\n"
         "'use strict';\n\n"
-        f"const DOS = new Set({json.dumps(keys)});\n", encoding='utf-8')
+        f"const DOS = new Set({json.dumps(keys)});\n"
+        "// Change quand les dos changent : leur adresse aussi, pour que le cache des images ne garde pas les anciens.\n"
+        f"const DOS_V = '{version:x}';\n", encoding='utf-8')
     if SCAN.exists():
         generic()
     print(f'{len(keys)} dos, {sum(o.stat().st_size for o in outs) / 1e6:.1f} Mo ; dos commun : img/dos-commun.webp')

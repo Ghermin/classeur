@@ -585,8 +585,10 @@ def edges(path, plain=False):
     valid = cv2.erode((A > .9).astype(np.uint8), disk(max(3, round(.006 * W)))) > 0
     inner = np.zeros_like(A) if plain else sharp_lines(rgb, valid, 40 * W / 688, .6, by_length=True) * INNER
     m = np.maximum(outer, inner)
+    # Ni sur les lettres (et leur liseré) : seulement elles, sans marge, pour que le contour d'un personnage qui passe
+    # sous le texte se voie entre les lettres.
     txt = np.asarray(Image.open(fs['textes']).convert('L').resize((W, H)), np.float32) / 255
-    m *= 1 - np.clip(cv2.dilate(txt, disk(2)) * 2, 0, 1)
+    m *= 1 - np.clip(txt * 2, 0, 1)
     # R4 : ni sur les effets (eau, flammes…) que le calque du personnage contient : ils ont leur propre holo. R3 : sur
     # tout le calque du personnage.
     if grade_of(path) == '4':

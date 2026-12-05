@@ -502,11 +502,16 @@ def decompose(p, tpl, debug=None):
     # L'illustration sans les textes (marge : aucun liseré ne doit rester), puis le personnage.
     hide = dil(t, 4 * s)
     clean = inpaint(art, hide)
+    # Retouche de couleur à la main (tools/.cache/r4-mains/<numéro>.repeint.png) : un morceau du personnage que l'image
+    # ne montre pas tel qu'il est (une jambe voilée par le cadre du texte), repeint d'après le dos de la carte.
+    rp = repaint(p, clean.shape[1::-1])
+    if rp is not None:
+        clean = clean * (1 - rp[..., 3:]) + rp[..., :3] * rp[..., 3:]
     per = person(p, clean, occ)
 
     # Calque du dessus : les textes, et le sceau (blanc translucide).
     ta = talpha + (1 - talpha) * seal if seal is not None else talpha
-    out = finish(a4, art, clean, per, hide, ta)
+    out = finish(a4, art, clean, per, hide, ta, None if rp is None else rp[..., 3] > .02)
     out.update(per=per, txt=talpha, forms=((drop | banner) & ~occ).astype(np.float32), clean=clean)
     if debug is not None:
         debug.update(hide=hide, seal=seal)
@@ -541,8 +546,9 @@ def auto_person(p, clean):
     return sam_hints(clean, per, hints) if hints else per
 
 
-def finish(a4, art, clean, per, hide, ta):
-    """Les trois calques à partir du personnage (per, 0 à 1) et de l'opacité du calque texte (ta)."""
+def finish(a4, art, clean, per, hide, ta, repainted=None):
+    """Les trois calques à partir du personnage (per, 0 à 1) et de l'opacité du calque texte (ta). repainted : là où
+    l'illustration a été repeinte à la main (repaint) : le calque texte n'y reprend pas l'original, seulement ses lettres."""
     W = a4.shape[1]
     # Le fond : sans le personnage (grossi : son bord flou part avec lui) ni les textes, rebouché en une fois.
     behind = dil(per > .08, .014 * W) | hide
@@ -562,7 +568,10 @@ def finish(a4, art, clean, per, hide, ta):
     # qu'il faut d'opacité pour redonner l'original (sur le personnage, seulement autour des textes : son contour
     # gravé passe sur son bord).
     gap = np.abs(a4 - under).max(-1)
-    ta = np.maximum(ta, np.where(hide | (behind & (pa < .02)), np.clip(1 - REST / np.maximum(gap, 1e-6), 0, 1), 0))
+    redo = hide | (behind & (pa < .02))
+    if repainted is not None:
+        redo &= ~dil(repainted, 2)
+    ta = np.maximum(ta, np.where(redo, np.clip(1 - REST / np.maximum(gap, 1e-6), 0, 1), 0))
     t_ = ta[..., None]
     trgb = np.where(t_ > .03, np.clip((a4 - (1 - t_) * under) / np.maximum(t_, .03), 0, 1), a4)
     return {'t': np.dstack([trgb, ta]), 'p': np.dstack([pc, pa]), 'b': bg}
@@ -578,6 +587,14 @@ def hand_file(p, suffix=''):
     """Le tracé à la main d'une carte (suffix '' : le tracé, '.ia' : les zones « l'IA décide ») : tools/.cache/r4-mains/ pour
     une R4, tools/.cache/r3-mains/ pour une R3."""
     return (R3_MAINS if p.stem.endswith('(3)') else MAINS) / f'{card_id(p)}{suffix}.png'
+
+
+def repaint(p, size):
+    """La retouche de couleur à la main d'une R4 (RGBA, 0 à 1, à la taille donnée), ou None."""
+    f = hand_file(p, '.repeint')
+    if p.stem.endswith('(3)') or not f.exists():
+        return None
+    return f32(Image.open(f).convert('RGBA').resize(size, Image.BILINEAR))
 
 
 def hand(p, size):
@@ -600,14 +617,39 @@ BAND = .012  # demi-largeur de la bande d'incertitude autour du tracé, en fract
 VENV = ROOT / 'tools' / '.cache' / 'venv-dml' / 'Scripts' / 'python.exe'  # torch et transformers, pour ViTMatte
 
 
-SEED = .2  # écart de couleur (RGB, 0 à 1) au pourtour d'une zone « l'IA décide » au-delà duquel c'est l'objet
+SEED = .2  # écart de couleur (sur le relief, 0 à 1) au pourtour d'une zone « l'IA décide » au-delà duquel c'est l'objet
+RELIEF_L, RELIEF_C = 4., 6.  # gain du relief sur la luminosité et sur la teinte (a*, b*)
 
 
-def ia_seeds(clean, ia, m):
+def relief(clean):
+    """L'illustration en relief : chaque pixel moins la couleur du fond tout autour (médiane sur ~6 % de la carte, en
+    Lab), l'écart amplifié (la teinte plus que la luminosité) autour d'un gris neutre. Un fond uni devient gris ; ce qui
+    s'en distingue, même à peine (traînée de glace un peu rosée sur un ciel vert-gris, à 3 % de lui), ressort net."""
+    import cv2
+    W = clean.shape[1]
+    sm = cv2.bilateralFilter(np.asarray(rgb8(clean)), 7, 20, 5)  # calme les blocs du webp sans fondre les traits
+    lab = cv2.cvtColor(sm, cv2.COLOR_RGB2LAB).astype(np.float32)
+    k = round(.06 * W) | 1
+    bg = np.dstack([cv2.medianBlur(lab[..., i].astype(np.uint8), k) for i in range(3)]).astype(np.float32)
+    out = 128 + (lab - bg) * np.float32([RELIEF_L, RELIEF_C, RELIEF_C])
+    rgb = cv2.cvtColor(np.clip(out, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
+    return cv2.GaussianBlur(rgb.astype(np.float32) / 255, (0, 0), 1)
+
+
+def relief_dev(rel):
+    """Combien chaque pixel du relief s'écarte du gris neutre (le fond) : 0 sur un fond uni."""
+    import cv2
+    grey = cv2.cvtColor(np.full((1, 1, 3), 128, np.uint8), cv2.COLOR_LAB2RGB)[0, 0].astype(np.float32) / 255
+    return np.linalg.norm(rel - grey, axis=-1)
+
+
+def ia_seeds(clean, ia, m, rel=None):
     """Dans une zone « l'IA décide », ViTMatte n'a aucun point de départ et penche pour le fond (un petit flocon peint en
     jaune restait dans le décor). Le pourtour de la zone, hors du tracé, c'est le fond qu'on a entouré : ce qui, dedans,
-    s'en écarte nettement par la couleur est l'objet (sûr), et ViTMatte n'en affine que le bord."""
+    s'en écarte nettement par la couleur est l'objet (sûr), et ViTMatte n'en affine que le bord. Les couleurs sont lues
+    sur le relief (relief) : sur l'image, une traînée pâle n'avait que son contour de sûr (16 %), sur le relief 73 %."""
     import cv2
+    clean = relief(clean) if rel is None else rel
     H, W = ia.shape
     strong = np.zeros((H, W), bool)
     weak = np.zeros((H, W), bool)
@@ -642,6 +684,46 @@ def ia_seeds(clean, ia, m):
     return ero(drop_small(out, (.004 * W) ** 2), 1)
 
 
+THIN = .6  # sur une forme fine, la bande n'en prend que cette part de la demi-largeur (le reste, au milieu, est sûr)
+THIN_DEV = .08  # ... et seulement là où le relief s'écarte du fond d'au moins ça (sinon c'est du ciel peint en trop)
+
+
+def sure_core(m, r, dev=None):
+    """Le cœur sûr du tracé : à plus de r px de son bord ; mais là où le tracé est plus fin que 2 r / THIN (traînée de
+    glace, filet de vent), à plus de THIN × sa demi-largeur. Sinon la bande couvre toute la largeur d'une forme fine,
+    ViTMatte y décide seul et la rend à demi transparente quand elle est pâle sur un fond proche (traînées de Ganyu).
+    Ce milieu d'une forme fine n'est sûr que là où le relief (dev, relief_dev) montre quelque chose : un trait peint
+    trop large sur du ciel (la lueur autour d'une traînée) reste à ViTMatte, qui peut le rogner."""
+    import cv2
+    d = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
+    # demi-largeur locale : la plus grande distance au bord à moins de 2 r (un bord de grande forme y voit plus de r / THIN)
+    half = cv2.dilate(d, disk(2 * r)) * m
+    thin = d > np.minimum(r, THIN * half)
+    if dev is None:
+        return thin
+    return (d > r) | (thin & (dev > THIN_DEV))
+
+
+def thin_parts(m, r):
+    """Les parties du tracé plus fines que 2 r / THIN (là où sure_core resserre la bande)."""
+    import cv2
+    d = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
+    return m & (cv2.dilate(d, disk(2 * r)) * THIN < r)
+
+
+DEV_LO, DEV_HI = .05, .17  # relief : en dessous, le fond (opacité 0) ; au-dessus, l'objet (opacité 1)
+
+
+def relief_alpha(dev):
+    """L'opacité que montre le relief, ses creux bouchés : l'intérieur uni d'une traînée, où le relief retombe par
+    endroits, reste plein (sinon des rayures s'y creusaient)."""
+    import cv2
+    a = np.clip((dev - DEV_LO) / (DEV_HI - DEV_LO), 0, 1).astype(np.float32)
+    # creux de quelques pixels (fermeture, rayon ~0,6 % de la carte) et trous bouchés : pleins
+    on = cv2.morphologyEx((a > .5).astype(np.uint8), cv2.MORPH_CLOSE, disk(.006 * dev.shape[1])) > 0
+    return np.maximum(a, fill_holes(on, (.02 * dev.shape[1]) ** 2).astype(np.float32))
+
+
 def refine(main, clean, band=BAND, ia=None):
     """Le tracé fait foi : hors de lui, c'est le décor (un morceau retiré n'est jamais rajouté) ; bien à l'intérieur,
     c'est le personnage ; dans une bande le long de son bord, à l'intérieur, ViTMatte (tools/vitmatte.py) recolle le
@@ -653,10 +735,12 @@ def refine(main, clean, band=BAND, ia=None):
     import tempfile
     W = main.shape[1]
     m = main > .5
-    tri = np.where(ero(m, band * W), 255, np.where(m, 128, 0)).astype(np.uint8)
+    rel = relief(clean)
+    dev = relief_dev(rel)
+    tri = np.where(sure_core(m, band * W, dev), 255, np.where(m, 128, 0)).astype(np.uint8)
     if ia is not None:
         tri[ia] = 128
-        tri[ia_seeds(clean, ia, m)] = 255
+        tri[ia_seeds(clean, ia, m, rel)] = 255
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         rgb8(clean).save(d / 'image.png')
@@ -664,6 +748,10 @@ def refine(main, clean, band=BAND, ia=None):
         subprocess.run([str(VENV), str(ROOT / 'tools' / 'vitmatte.py'), str(d / 'image.png'), str(d / 'zones.png'),
                         str(d / 'alpha.png')], check=True, capture_output=True)
         a = f32(Image.open(d / 'alpha.png'))
+    # Sur une forme fine, ViTMatte prend la lueur autour d'un trait pâle (un rond de ciel peint autour de filets de vent
+    # devenait une tache pleine) : il n'y dépasse pas ce que montre le relief, qui suit le trait lui-même.
+    thin = thin_parts(m, band * W) & (tri == 128)
+    a = np.where(thin, np.minimum(a, relief_alpha(dev)), a)
     return np.where(tri == 255, 1, np.where(tri == 0, 0, a)).astype(np.float32)
 
 

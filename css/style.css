@@ -606,12 +606,15 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--ft, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
 /* En inclinant : le personnage (et ses points brillants) glisse vers le côté qui se rapproche, le fond un peu vers
-   l'autre ; le texte, le nom et les PV restent fixes, à la surface de la carte. */
+   l'autre ; le texte, le nom et les PV restent fixes, à la surface de la carte. --depth : 1 avec la profondeur, 0 sans.
+   Coupée le 2026-12-05 le temps de refaire proprement les calques du personnage (un trait oublié dans le fond se
+   voyait en double en inclinant) : remettre 1 quand ils seront tous propres. */
+.cf.has-photo.g4 { --depth: 0; }
 .cf.has-photo.g4 :is(.cf-pop, .cf-edge, .spot, .fx) {
-  translate: calc((var(--bgx) - 50%) * .01) calc((var(--bgy) - 50%) * .01);
+  translate: calc((var(--bgx) - 50%) * .01 * var(--depth)) calc((var(--bgy) - 50%) * .01 * var(--depth));
 }
 .cf.has-photo.g4 .cf-plate {
-  translate: calc((var(--bgx) - 50%) * -.005) calc((var(--bgy) - 50%) * -.005);
+  translate: calc((var(--bgx) - 50%) * -.005 * var(--depth)) calc((var(--bgy) - 50%) * -.005 * var(--depth));
 }
 /* Contour du personnage (冷烫镭射银) : son bord même, un trait fin qui le délimite, et, bien plus léger, le lineart
    de son dessin (--fe, .e.webp, tools/masques.py : ni sur les textes, ni sur ses effets, eau ou flammes, qui ont leur

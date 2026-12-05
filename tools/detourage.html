@@ -78,7 +78,7 @@
       <label><input type="checkbox" id="bgOnly"> fond seul</label>
     </h2>
     <div class="tools">Décalage
-      <select id="gain"><option value="1">×1 (comme la page)</option><option value="3">×3</option><option value="6">×6</option></select>
+      <select id="gain" title="La page n'a plus de profondeur pour le moment (--depth dans css/style.css) : ×1, ×3, ×6 pour vérifier les calques"><option value="0">aucun (comme la page)</option><option value="1">×1 (profondeur)</option><option value="3">×3</option><option value="6">×6</option></select>
       <span id="mixInfo"></span>
     </div>
     <div class="box stage" id="stage">
@@ -397,15 +397,10 @@ async function openCard(newId) {
   if (mine) maskFrom(mine, { into: mask }); else maskFrom(p, { alpha: true, into: mask });
   const zones = mine && await tryLoad(`/main/${e}/ia${b}`);
   if (zones) maskFrom(zones, { into: ia }); else ix.clearRect(0, 0, W, H);
-  // Finitions (R4) : celle peinte ; sinon, pour partir de là, les effets trouvés seuls (tools/masques.py, .x).
-  if (isR3()) scx.clearRect(0, 0, W, H);
-  else {
-    const img = await tryLoad(`/main/${e}/sans-contour${b}`);
-    const auto = !img && await tryLoad(`/auto/${e}/x${b}`);
-    if (img) maskFrom(img, { into: sc });
-    else if (auto) maskFrom(auto, { alpha: true, into: sc });
-    else scx.clearRect(0, 0, W, H);
-  }
+  // Finitions (R4) : celle peinte ici ; sinon tout le calque avec contour (on retire ensuite, zone par zone, ce qui
+  // n'en veut pas). Les premières versions de tools/finitions.py ne sont pas reprises (le serveur répond 404).
+  const img = !isR3() && await tryLoad(`/main/${e}/sans-contour${b}`);
+  if (img) maskFrom(img, { into: sc }); else scx.clearRect(0, 0, W, H);
   await loadFx();
   undoStack.length = 0;
   if (mine) await loadEssai(true);

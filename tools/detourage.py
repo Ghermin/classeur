@@ -17,7 +17,11 @@ calque seul), deux modes : « Contour », le personnage, qui a le contour brilla
 décor du calque (flammes, eau, décor au premier plan : ni le contour du personnage, ni son lineart intérieur ;
 tools/.cache/r4-mains/<numéro>.sans-contour.png). « Aperçu » calcule le contour (tools/masques.py, edges), posé sur la carte
 du milieu ; « Valider les finitions » refait les masques de la carte (python tools/masques.py --finitions). Tant
-qu'elle n'a pas été peinte, l'étape part des effets que tools/masques.py trouve seul (.x.webp).
+qu'elle n'a pas été peinte ici, l'étape part de tout le calque « avec contour » : on retire ensuite, zone par zone, ce
+qui n'en veut pas. Les premières versions faites d'office par tools/finitions.py (listées dans
+tools/.cache/r4-mains/finitions-auto.txt) servent à la page tant qu'on n'y a pas touché, mais l'outil ne les reprend
+pas. Une finition vide (tout avec contour) est gardée en fichier vide : sans fichier, tools/masques.py prendrait les
+effets trouvés seuls.
 """
 import io
 import json
@@ -53,6 +57,21 @@ lock_zones = threading.Lock()
 
 def is_r3(i):
     return i.endswith('(3)')
+
+
+AUTO = r4.MAINS / 'finitions-auto.txt'  # les finitions « sans contour » encore telles que tools/finitions.py les a faites
+
+
+def auto_finitions():
+    return set(AUTO.read_text('utf-8').split()) if AUTO.exists() else set()
+
+
+def drop_auto(i):
+    """La finition de la carte a été peinte ici : elle n'est plus une première version automatique."""
+    s = auto_finitions()
+    if i in s:
+        s.discard(i)
+        AUTO.write_text(''.join(f'{k}\n' for k in sorted(s)), 'utf-8')
 
 
 def cards():
@@ -250,6 +269,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_file(f) if isinstance(f, Path) else self.send_bytes(f, '.png')
         if len(parts) == 3 and parts[0] == 'main' and parts[2] in FILES:
             # le tracé d'une carte (R4 : tools/.cache/r4-mains/, R3 : tools/.cache/r3-mains/)
+            if parts[2] == 'sans-contour' and parts[1] in auto_finitions():
+                return self.send_error(404)  # première version automatique : l'outil part de tout « avec contour »
             try:
                 return self.send_file(r4.hand_file(card_path(parts[1]), FILES[parts[2]]))
             except KeyError:
@@ -274,7 +295,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if len(parts) == 3 and parts[0] == 'api' and parts[1] in FILES:
                 # le tracé (<numéro>.png), les zones « l'IA décide » (<numéro>.ia.png) ou la finition « sans contour » ;
-                # un fichier de zones ou de finitions vide est retiré
+                # un fichier de zones vide est retiré, une finition vide gardée (tout avec contour)
                 i = parts[2]
                 p = r4_path(i) if parts[1] == 'sans-contour' else card_path(i)
                 n = int(self.headers.get('Content-Length', 0))
@@ -285,7 +306,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_error(400)
                 a = np.asarray(im.convert('RGBA'))[..., 3] > 127
                 f = r4.hand_file(p, FILES[parts[1]])
-                if parts[1] != 'main' and not a.any():
+                if parts[1] == 'sans-contour':
+                    drop_auto(i)
+                if parts[1] == 'ia' and not a.any():
                     f.unlink(missing_ok=True)
                 else:
                     f.parent.mkdir(parents=True, exist_ok=True)

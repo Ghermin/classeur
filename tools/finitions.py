@@ -145,10 +145,24 @@ def write(i, again=False):
         if m.any():
             f.parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray((m * 255).astype(np.uint8)).save(f, optimize=True)
+            mark_auto(i, True)
             done.append(kind)
         elif f.exists():
             f.unlink()
+            mark_auto(i, False)
     return done
+
+
+AUTO = Path(__file__).resolve().parent / '.cache' / 'r4-mains' / 'finitions-auto.txt'
+
+
+def mark_auto(i, on):
+    """tools/.cache/r4-mains/finitions-auto.txt : les finitions encore telles qu'écrites ici. La page s'en sert ;
+    tools/detourage.py ne les reprend pas (la première fois, tout le calque y est avec contour) et retire la carte de
+    la liste dès qu'on y peint sa finition."""
+    s = set(AUTO.read_text('utf-8').split()) if AUTO.exists() else set()
+    (s.add if on else s.discard)(i)
+    AUTO.write_text(''.join(f'{k}\n' for k in sorted(s)), 'utf-8')
 
 
 def planche(out, ids, scale=.7):

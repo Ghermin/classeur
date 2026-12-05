@@ -161,7 +161,7 @@ function faceHtml(card, g, { big = false } = {}) {
 function dosUrl(id, g) {
   const k = g === '4' ? '4' : '3';
   if (['1', '2', '3', '4'].includes(g) && DOS.has(`${id}#${k}`)) return `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${k})`)}.dos.webp`;
-  return 'img/dos.webp';
+  return 'img/dos-commun.webp';
 }
 const backHtml = (card, g) => `
     <div class="cf dos big">

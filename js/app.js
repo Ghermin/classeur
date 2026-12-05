@@ -155,12 +155,16 @@ function faceHtml(card, g, { big = false } = {}) {
     </div>`;
 }
 
-// Dos d'un personnage (tools/dos.py) : l'illustration de sa R4 sans aucun texte, le même pour R1 à R4 pour le moment ;
-// montré seulement dans la vue en grand, sans holo ni calque.
-const dosUrl = (id) => `img/${id.split('-')[0]}/${encodeURIComponent(id)}.dos.webp`;
-const backHtml = (card) => `
+// Dos d'un personnage (tools/dos.py) : sa carte sans aucun texte, la R3 pour les R1 à R3, la R4 pour la R4 ; montré
+// seulement dans la vue en grand, sans holo ni calque. null : pas de dos pour cette rareté.
+function dosUrl(id, g) {
+  const k = g === '4' ? '4' : '3';
+  if (!['1', '2', '3', '4'].includes(g) || !DOS.has(`${id}#${k}`)) return null;
+  return `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${k})`)}.dos.webp`;
+}
+const backHtml = (card, g) => `
     <div class="cf dos big">
-      <img class="cf-photo" src="${dosUrl(card.id)}" alt="Dos de la carte" draggable="false" decoding="async">
+      <img class="cf-photo" src="${dosUrl(card.id, g)}" alt="Dos de la carte" draggable="false" decoding="async">
     </div>`;
 
 // ------------------------------------------------------------------ filtres
@@ -481,15 +485,23 @@ function showFace(stage, g, { dir = 0, back = false, flip = false } = {}) {
   const n = (stage._n = (stage._n || 0) + 1);
   const olds = [...stage.querySelectorAll('.cf')];
   const card = byId.get(current.id);
-  stage.insertAdjacentHTML('beforeend', back ? backHtml(card) : faceHtml(card, g, { big: true }));
+  stage.insertAdjacentHTML('beforeend', back ? backHtml(card, g) : faceHtml(card, g, { big: true }));
   const cf = stage.lastElementChild;
-  if (flip) {
-    cf.classList.add('flip');
-    setTimeout(() => cf.classList.remove('flip'), 700);
-  }
+  if (flip) cf.classList.add('flip');
   fallback1x(cf);
   cf.style.setProperty('--dir', dir);
   cf.classList.add('enter');
+  const leave = () => {
+    for (const o of olds) {
+      if (!o.isConnected || o.classList.contains('leave')) continue;
+      untilt(o);
+      o.classList.toggle('flip', flip);
+      o.style.setProperty('--dir', -dir);
+      o.classList.add('leave');
+      setTimeout(() => o.remove(), reduceMotion.matches ? 0 : 420);
+    }
+  };
+  if (flip) leave(); // on retourne la carte : l'ancienne face tourne tout de suite, la nouvelle suit une fois prête
   const slow = setTimeout(() => { if (n === stage._n) stage.classList.add('loading'); }, 120);
   Promise.all([...cf.querySelectorAll('img')].map(loaded)).then(() => {
     clearTimeout(slow);
@@ -497,14 +509,8 @@ function showFace(stage, g, { dir = 0, back = false, flip = false } = {}) {
     stage.classList.remove('loading');
     requestAnimationFrame(() => {
       cf.classList.remove('enter');
-      for (const o of olds) {
-        if (!o.isConnected) continue;
-        untilt(o);
-        o.classList.toggle('flip', flip);
-        o.style.setProperty('--dir', -dir);
-        o.classList.add('leave');
-        setTimeout(() => o.remove(), reduceMotion.matches ? 0 : 420);
-      }
+      if (flip) setTimeout(() => cf.classList.remove('flip'), 500);
+      leave();
     });
   });
   bindTilt(cf);
@@ -536,19 +542,22 @@ function pickGrade(g) {
   setHash(current.id, g);
   drawGrades();
   drawDetailCard(dir);
-  if ($('#dlg-zoom').open) { zoomBack = false; drawZoom(dir); }
+  if ($('#dlg-zoom').open) drawZoom(dir);
 }
 
 // La carte en grand, par-dessus la fiche, toujours en couleurs (même une rareté qu'on n'a pas encore) ; un appui
-// dessus la referme, un glissé rapide vers la gauche ou la droite passe à la rareté suivante ou précédente (et remet
-// la face). « Retourner » montre le dos des personnages qui en ont un.
+// dessus la referme, un glissé rapide vers la gauche ou la droite passe à la rareté suivante ou précédente (côté
+// face ou côté dos, celui qu'on regarde). « Retourner » montre le dos des personnages qui en ont un.
 let zoomBack = false;
 function drawZoom(dir = 0, flip = false) {
+  const c = byId.get(current.id);
+  const dos = dosUrl(c.id, current.g);
+  if (!dos) zoomBack = false;
+  else if (!zoomBack) new Image().src = dos; // (préchargé : retourner la carte ne fait pas attendre)
   const cf = showFace($('#z-stage'), current.g, { dir, back: zoomBack, flip });
   onTap(cf, () => closeDialog($('#dlg-zoom')));
-  const c = byId.get(current.id);
   const flipBtn = $('#z-flip');
-  flipBtn.hidden = !DOS.has(c.id);
+  flipBtn.hidden = !dos;
   flipBtn.setAttribute('aria-pressed', zoomBack);
   flipBtn.setAttribute('aria-label', zoomBack ? 'Voir la face de la carte' : 'Voir le dos de la carte');
   $('#z-dots').innerHTML = c.grades.length < 2 ? '' : c.grades.map((g) =>

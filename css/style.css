@@ -395,8 +395,8 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
 
-/* Fiche : grande carte ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
-.cf.big { border-radius: 4.5% / 3.2%; touch-action: pan-y; }
+/* Carte en grand ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
+.cf.big { border-radius: 4.5% / 3.2%; }
 @media (hover: hover) and (pointer: fine) { .cf.big { cursor: grab; } }
 .cf.big.has-photo:not(.active) { animation: sway 7s ease-in-out infinite alternate; }
 @keyframes sway {
@@ -456,67 +456,11 @@ dialog.sheet.closing::backdrop { animation: fade-out .18s ease-in forwards; }
   dialog.sheet[open], dialog.sheet.closing, dialog.sheet[open]::backdrop, dialog.sheet.closing::backdrop { animation-duration: 1ms; }
 }
 
-.detail { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }
-/* La carte inclinée déborde un peu de son cadre : ce débord reste visible (marge) mais ne fait plus défiler la fiche */
-.detail-card { perspective: 900px; padding: 8px; overflow: clip; overflow-clip-margin: 24px; }
-.d-rv { margin-top: 18px; }
-
-/* Changement de carte (rareté) : les deux cartes se superposent le temps du fondu ou du glissement. --dir : 1, la
-   nouvelle arrive par la droite (rareté suivante) ; -1 par la gauche ; 0, simple fondu. */
-.detail-card, .zoom-card { display: grid; }
-:is(.detail-card, .zoom-card) > * { grid-area: 1 / 1; }
-:is(.detail-card, .zoom-card) > .cf { transition-property: --rx, --ry, --mx, --my, --bgx, --bgy, --hyp, box-shadow, filter, opacity, translate, scale; }
-:is(.detail-card, .zoom-card) > .cf:is(.enter, .leave) { opacity: 0; scale: .96; pointer-events: none; }
-:is(.detail-card, .zoom-card) > .cf.enter { translate: calc(var(--dir, 0) * 28%) 0; transition-duration: 0s; }
-:is(.detail-card, .zoom-card) > .cf.leave { translate: calc(var(--dir, 0) * 28%) 0; z-index: -1; transition-duration: .4s; transition-timing-function: ease-in; }
-:is(.detail-card, .zoom-card) > .cf:not(.enter, .leave) { transition-duration: .7s, .7s, .7s, .7s, .7s, .7s, .7s, .3s, .3s, .42s, .42s, .42s; transition-timing-function: cubic-bezier(.2, .8, .3, 1); }
-:is(.detail-card, .zoom-card) > .cf.active:not(.enter, .leave) { transition-duration: .12s, .12s, .12s, .12s, .12s, .12s, .12s, .3s, .3s, .42s, .42s, .42s; }
-/* Image encore en route : une carte vide aux couleurs du projet, parcourue d'un reflet */
-:is(.detail-card, .zoom-card)::before {
-  content: ""; grid-area: 1 / 1; align-self: start; aspect-ratio: 63 / 88; border-radius: 4.5% / 3.2%;
-  background:
-    linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--pg-accent-2) 40%, transparent) 48%, color-mix(in srgb, var(--pg-accent) 45%, transparent) 54%, transparent 66%) 0 0 / 260% 100%,
-    linear-gradient(160deg, color-mix(in srgb, var(--pg-accent) 22%, var(--pg-surface-2)), var(--pg-surface-2) 60%, color-mix(in srgb, var(--pg-accent-2) 18%, var(--pg-surface-2)));
-  box-shadow: inset 0 0 0 1px var(--pg-line);
-  opacity: 0; transition: opacity .25s; pointer-events: none;
-}
-.zoom-card::before { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
-:is(.detail-card, .zoom-card).loading::before { opacity: 1; animation: wait 1.3s linear infinite; }
-:is(.detail-card, .zoom-card) > .cf.leave ~ .cf.enter { z-index: 1; }
-@keyframes wait { from { background-position: 100% 0, 0 0; } to { background-position: -60% 0, 0 0; } }
-@media (prefers-reduced-motion: reduce) {
-  :is(.detail-card, .zoom-card) > .cf { transition-duration: 0s !important; }
-  :is(.detail-card, .zoom-card).loading::before { animation: none; }
-}
-.detail-card .cf { cursor: zoom-in; }
-#dlg-card { width: min(1240px, 100% - 48px); }
-@media (min-width: 1000px) {
-  /* La carte prend toute la hauteur de la fenêtre (sans dépasser l'écran) */
-  .detail { grid-template-columns: min(52%, calc((min(92dvh, 960px) - 60px) * 63 / 88)) minmax(0, 1fr); gap: 36px; }
-  #dlg-card .sheet-in { padding: 26px 30px; }
-  #dlg-card h2 { font-size: 30px; }
-}
-.kicker { font: 500 12.5px var(--pg-mono); color: var(--pg-accent); margin: 4px 0 6px !important; }
-@media (max-width: 640px) {
-  .detail { grid-template-columns: 1fr; gap: 10px; }
-  /* Raretés collées en bas de la fiche : on change de rareté sans redescendre */
-  .d-rv {
-    position: sticky; bottom: 0; z-index: 3; margin: 6px -22px 0; padding: 8px 22px max(12px, env(safe-area-inset-bottom));
-    background: var(--pg-surface); border-top: 1px solid var(--pg-line); box-shadow: 0 -10px 18px -14px rgba(0, 0, 0, .35);
-  }
-  #dlg-card { padding-bottom: 0; } /* la marge du bas passe dans le bloc collé : rien ne défile sous lui */
-  #dlg-card .sheet-in { padding-bottom: 0; }
-  .d-rv .rvs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-  .d-rv .rv { gap: 5px; }
-  .d-rv .rv-pick { width: min(100%, 54px); }
-  .d-rv .rv-check { min-height: 30px; padding: 0 8px 0 4px; font-size: 12px; }
-  .detail-card { width: min(80vw, 360px, calc((92vh - 260px) * 63 / 88)); width: min(80vw, 360px, calc((94dvh - 260px) * 63 / 88)); margin: 4px auto 0; }
-}
-
-/* Carte en grand : par-dessus la fiche, aussi grande que l'écran le permet */
+/* Carte en grand : ouverte directement depuis le classeur, aussi grande que l'écran le permet. À gauche, les raretés
+   et la coche « je l'ai » ; flèches sur les côtés (souris) pour la carte suivante ou précédente. */
 dialog.zoom {
   width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
-  background: none; overflow: hidden; overscroll-behavior: contain;
+  background: none; overflow: hidden; overscroll-behavior: contain; --side: 84px;
 }
 dialog.zoom[open] { display: grid; place-items: center; animation: zoom-in .26s cubic-bezier(.2, .8, .3, 1); }
 dialog.zoom::backdrop { background: rgba(5, 10, 12, .86); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
@@ -525,17 +469,85 @@ dialog.zoom.closing { animation: zoom-out .18s ease-in forwards; }
 dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 @keyframes zoom-in { from { opacity: 0; transform: scale(.9); } }
 @keyframes zoom-out { to { opacity: 0; transform: scale(.94); } }
-.zoom-card { width: min(94vw, calc((94dvh - 60px) * 63 / 88)); perspective: 1400px; overflow: clip; overflow-clip-margin: 40px; }
-.zoom-card .cf { cursor: zoom-out; }
-/* Raretés sous la carte en grand : un appui, ou un glissé sur la carte, passe de l'une à l'autre */
-.z-dots { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; gap: 6px; }
-.z-dots button {
-  min-width: 44px; min-height: 34px; padding: 0 10px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .22);
-  background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .75); font: 600 13px var(--pg-mono);
-  transition: background .2s, color .2s, border-color .2s;
+@media (hover: hover) and (pointer: fine) { dialog.zoom { --side: 200px; } }
+.z-main { display: flex; align-items: center; gap: 12px; margin-left: calc(-1 * (52px + 12px)); }
+.zoom-card {
+  display: grid; width: min(calc(100vw - var(--side)), calc((100dvh - 128px) * 63 / 88));
+  perspective: 1400px; overflow: clip; overflow-clip-margin: 40px;
 }
-.z-dots button[aria-pressed="true"] { background: var(--pg-grad); border-color: transparent; color: #fff; }
+@media (max-width: 640px) { .z-main { margin-left: 0; } }
+
+/* Changement de carte : les deux cartes se superposent le temps du fondu ou du glissement. --dir : 1, la nouvelle
+   arrive par la droite (carte suivante) ou, avec .vert, par le bas (rareté suivante) ; -1 de l'autre côté. */
+.zoom-card > * { grid-area: 1 / 1; }
+.zoom-card > .cf { transition-property: --rx, --ry, --mx, --my, --bgx, --bgy, --hyp, box-shadow, filter, opacity, translate, scale; cursor: zoom-out; touch-action: none; }
+.zoom-card > .cf:is(.enter, .leave) { opacity: 0; scale: .96; pointer-events: none; }
+.zoom-card > .cf.enter { translate: calc(var(--dir, 0) * 28%) 0; transition-duration: 0s; }
+.zoom-card > .cf.leave { translate: calc(var(--dir, 0) * 28%) 0; z-index: -1; transition-duration: .4s; transition-timing-function: ease-in; }
+.zoom-card > .cf.vert:is(.enter, .leave) { translate: 0 calc(var(--dir, 0) * 20%); }
+.zoom-card > .cf:not(.enter, .leave) { transition-duration: .7s, .7s, .7s, .7s, .7s, .7s, .7s, .3s, .3s, .42s, .42s, .42s; transition-timing-function: cubic-bezier(.2, .8, .3, 1); }
+.zoom-card > .cf.active:not(.enter, .leave) { transition-duration: .12s, .12s, .12s, .12s, .12s, .12s, .12s, .3s, .3s, .42s, .42s, .42s; }
+/* Image encore en route : une carte vide aux couleurs du projet, parcourue d'un reflet */
+.zoom-card::before {
+  content: ""; grid-area: 1 / 1; align-self: start; aspect-ratio: 63 / 88; border-radius: 4.5% / 3.2%;
+  background:
+    linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--pg-accent-2) 40%, transparent) 48%, color-mix(in srgb, var(--pg-accent) 45%, transparent) 54%, transparent 66%) 0 0 / 260% 100%,
+    linear-gradient(160deg, color-mix(in srgb, var(--pg-accent) 22%, var(--pg-surface-2)), var(--pg-surface-2) 60%, color-mix(in srgb, var(--pg-accent-2) 18%, var(--pg-surface-2)));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+  opacity: 0; transition: opacity .25s; pointer-events: none;
+}
+.zoom-card.loading::before { opacity: 1; animation: wait 1.3s linear infinite; }
+.zoom-card > .cf.leave ~ .cf.enter { z-index: 1; }
+@keyframes wait { from { background-position: 100% 0, 0 0; } to { background-position: -60% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .zoom-card > .cf { transition-duration: 0s !important; }
+  .zoom-card.loading::before { animation: none; }
+}
+
+/* Raretés, l'une sous l'autre, et la coche « je l'ai » de celle qu'on regarde */
+.z-side { display: flex; flex-direction: column; gap: 8px; width: 52px; flex: none; }
+.z-grades { display: flex; flex-direction: column; gap: 8px; }
+.zg, .z-own {
+  position: relative; display: grid; place-items: center; width: 52px; min-height: 44px; padding: 0; border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .75);
+  font: 600 13px var(--pg-mono); transition: background .2s, color .2s, border-color .2s;
+}
+.zg[aria-pressed="true"] { background: var(--pg-grad); border-color: transparent; color: #fff; }
+.zg i, .z-own i { display: grid; place-items: center; border-radius: 50%; }
+.zg i { position: absolute; top: -5px; right: -5px; width: 17px; height: 17px; background: var(--pg-accent); opacity: 0; transition: opacity .2s; }
+.zg.has i { opacity: 1; }
+.zg svg, .z-own svg { width: 11px; height: 11px; fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.z-own { margin-top: 10px; gap: 3px; padding: 7px 0 6px; font: 600 10.5px var(--pg-font); }
+.z-own i { width: 20px; height: 20px; border: 2px solid rgba(255, 255, 255, .5); transition: background .2s, border-color .2s; }
+.z-own svg { opacity: 0; }
+.z-own[aria-checked="true"] { border-color: color-mix(in srgb, var(--pg-accent) 60%, transparent); color: #fff; }
+.z-own[aria-checked="true"] i { background: var(--pg-accent); border-color: var(--pg-accent); }
+.z-own[aria-checked="true"] svg { opacity: 1; }
+@media (hover: hover) { .zg:hover, .z-own:hover { border-color: rgba(255, 255, 255, .5); } }
+
+/* En haut : retourner la carte, son nom, fermer. Sur les côtés : carte précédente et suivante. */
 dialog.zoom .x { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; background: rgba(255, 255, 255, .14); color: #fff; }
+.z-title {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; max-width: calc(100% - 280px);
+  height: 40px; margin: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden;
+  color: #fff; font-weight: 600; font-size: 15px; pointer-events: none;
+}
+.z-title > * { overflow: hidden; text-overflow: ellipsis; }
+.z-num { flex: none; font: 500 12px var(--pg-mono); color: rgba(255, 255, 255, .6); }
+.z-nav {
+  position: fixed; top: 50%; translate: 0 -50%; width: 48px; height: 48px; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: #fff; transition: background .2s, opacity .2s;
+}
+.z-nav.prev { left: 16px; }
+.z-nav.next { right: 16px; }
+.z-nav:hover { background: rgba(255, 255, 255, .24); }
+.z-nav:disabled { opacity: .25; pointer-events: none; }
+@media (hover: none), (pointer: coarse) { .z-nav { display: none; } }
+@media (max-width: 480px) {
+  dialog.zoom .z-flip { padding: 0 10px; }
+  dialog.zoom .z-flip span { display: none; }
+  .z-title { max-width: calc(100% - 140px); }
+}
 /* Retourner la carte : la face tourne jusqu'à la tranche, puis l'autre face arrive de l'autre côté. Le dos (js/dos.js,
    tools/dos.py) : sans effet ni calque pour le moment. */
 .z-flip {
@@ -553,38 +565,6 @@ dialog.zoom .x { position: fixed; top: max(12px, env(safe-area-inset-top)); righ
 @media (prefers-reduced-motion: reduce) {
   dialog.zoom[open], dialog.zoom.closing, dialog.zoom[open]::backdrop, dialog.zoom.closing::backdrop { animation-duration: 1ms; }
 }
-
-/* Raretés de la carte : une ligne de cartes en petit, R1 à R4, et la coche */
-.rvs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 96px)); gap: 10px; }
-.rv { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.rv-pick {
-  display: block; width: 100%; aspect-ratio: 63 / 88; padding: 0; border: 0; border-radius: 6px; overflow: hidden;
-  background: var(--pg-surface-2); outline: 2px solid transparent; outline-offset: 2px; transition: outline-color .15s;
-}
-.rv-pick img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
-.rv-pick .gem { display: block; width: 100%; height: 100%; border: 0; border-radius: 0; }
-.rv.sel .rv-pick { outline-color: var(--pg-accent); }
-.rv-check {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 6px; border-radius: 99px;
-  border: 1px solid var(--pg-line); background: var(--pg-surface); font: 600 13px var(--pg-mono); color: var(--pg-muted);
-  transition: background .15s, border-color .15s, color .15s;
-}
-.rv-check i {
-  width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--pg-line); display: grid; place-items: center;
-  transition: background .15s, border-color .15s;
-}
-.rv-check svg { width: 13px; height: 13px; fill: none; stroke: var(--pg-surface); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
-.rv-check:hover { border-color: color-mix(in srgb, var(--pg-accent) 50%, var(--pg-line)); }
-.rv-check:hover i { border-color: var(--pg-accent); }
-.rv.has .rv-check { border-color: color-mix(in srgb, var(--pg-accent) 45%, var(--pg-line)); background: color-mix(in srgb, var(--pg-accent) 10%, var(--pg-surface)); color: var(--pg-text); }
-.rv.has .rv-check i { background: var(--pg-accent); border-color: var(--pg-accent); }
-.rv.has .rv-check svg { opacity: 1; }
-.gem { width: 26px; height: 36px; flex: none; border-radius: 4px; background: var(--pg-surface-2); border: 1px solid var(--pg-line); }
-.gem.g1 { background: linear-gradient(115deg, #ff7a7a, #ffd36e, #7be38c, #6ecbff, #b38bff); }
-.gem.g2 { background: radial-gradient(circle at 30% 30%, #fff 1px, transparent 2px) 0 0 / 6px 6px, linear-gradient(115deg, #b2a3ff, #6ecbff, #9ff0c6); }
-.gem.g3 { background: linear-gradient(135deg, #8a5a12, #f6d27a 40%, #fff3c4 50%, #c8901e 70%); }
-.gem.g4 { background: linear-gradient(135deg, #8a5a12, #f6d27a 35%, #fff3c4 50%, #c8901e 65%); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .6); }
-.gem.gSP { background: conic-gradient(#ff7a7a, #ffd36e, #7be38c, #6ecbff, #b38bff, #ff7a7a); }
 
 /* Boutons des fenêtres */
 .form-actions { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }

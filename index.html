@@ -105,30 +105,20 @@
   <a class="pg-sig" href="https://ghermin.github.io/">un projet du bored dev playground</a>
 </footer>
 
-<!-- ======================= Fiche d'une carte ======================= -->
-<dialog class="sheet" id="dlg-card" aria-labelledby="d-name">
-  <div class="sheet-in">
-    <button class="x" type="button" data-close aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <div class="detail">
-      <div class="detail-card" id="d-stage"></div>
-      <div class="detail-info">
-        <p class="kicker" id="d-num"></p>
-        <h2 id="d-name"></h2>
-        <ul class="pg-chips" id="d-tags" role="list"></ul>
-        <div class="d-rv">
-          <ul class="rvs" id="d-grades" role="list" aria-label="Raretés"></ul>
-        </div>
-      </div>
-    </div>
-  </div>
-</dialog>
-
 <!-- ======================= Carte en grand ======================= -->
-<dialog class="zoom" id="dlg-zoom" aria-label="Carte en grand">
+<dialog class="zoom" id="dlg-zoom" aria-labelledby="z-name">
   <button class="x" type="button" data-close aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <button class="z-flip" type="button" id="z-flip" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><path d="M4.5 10a8 8 0 0 1 14-4.2L20 7.5M20 3.5v4h-4M19.5 14a8 8 0 0 1-14 4.2L4 16.5M4 20.5v-4h4"/></svg><span>Retourner</span></button>
-  <div class="zoom-card" id="z-stage"></div>
-  <div class="z-dots" id="z-dots" role="group" aria-label="Raretés"></div>
+  <p class="z-title"><span id="z-name"></span> <span class="z-num" id="z-num"></span></p>
+  <button class="z-nav prev" type="button" id="z-prev" aria-label="Carte précédente"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="z-nav next" type="button" id="z-next" aria-label="Carte suivante"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div class="z-main">
+    <div class="z-side">
+      <div class="z-grades" id="z-grades" role="group" aria-label="Raretés"></div>
+      <button class="z-own" type="button" id="z-own" role="checkbox" aria-checked="false"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span>Je l'ai</span></button>
+    </div>
+    <div class="zoom-card" id="z-stage"></div>
+  </div>
 </dialog>
 
 <!-- ======================= Sauvegarde ======================= -->

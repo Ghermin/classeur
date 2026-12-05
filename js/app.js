@@ -127,7 +127,7 @@ function imageUrl(id, g) {
 function faceHtml(card, g, { big = false } = {}) {
   const icon = card.type === 'personnage' ? (card.element || 'neutre') : card.sub === 'resonance' && card.element ? card.element : card.sub;
   const meta = card.type === 'personnage' ? (ELEMENTS[card.element] || 'Personnage') : SUBS[card.type][card.sub];
-  // Grande carte (fiche, vue en grand) : l'image en double taille, agrandie par tools/agrandir.py.
+  // Carte en grand : l'image en double taille, agrandie par tools/agrandir.py.
   const photo = imageUrl(card.id, g)?.replace(/\.webp$/, big ? '@2x.webp' : '.webp');
   if (photo) {
     const shine = shineAttrs(card.id, g);
@@ -396,7 +396,7 @@ function bindTilt(el) {
   box.onpointerleave = (e) => { if (e.pointerType !== 'touch') untilt(el); };
 }
 
-// Survol des cartes de la grille (souris seulement : au doigt, l'effet est dans la fiche).
+// Survol des cartes de la grille (souris seulement : au doigt, l'effet est dans la carte en grand).
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 $('#grid').addEventListener('pointermove', (e) => {
   if (!finePointer.matches || e.pointerType !== 'mouse') return;
@@ -409,7 +409,7 @@ $('#grid').addEventListener('pointerout', (e) => {
   if (cf && !box.contains(e.relatedTarget)) untilt(cf);
 });
 
-// Gyroscope dans la fiche (Android ; iOS demande une autorisation, on s'en passe) : la carte suit le téléphone, en
+// Gyroscope dans la carte en grand (Android ; iOS demande une autorisation, on s'en passe) : la carte suit le téléphone, en
 // douceur (il faut l'incliner de 40° pour aller au bout), et l'effet un peu plus fort qu'à la souris.
 let gyroEl = null;
 function onOrient(e) {
@@ -423,11 +423,11 @@ if ('DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestP
   addEventListener('deviceorientation', onOrient);
 }
 
-// ------------------------------------------------------------------ fiche d'une carte
+// ------------------------------------------------------------------ carte en grand
 
 let current = null;
 
-// L'adresse de la fiche : #<numéro>-R<rareté> (ex. #GCG01B-C005-R4), pour y revenir ou la partager.
+// L'adresse de la carte ouverte : #<numéro>-R<rareté> (ex. #GCG01B-C005-R4), pour y revenir ou la partager.
 const cardHash = (id, g) => `#${id}-R${g}`;
 function parseHash(h = location.hash) {
   const m = /^#(.+)-R([1-4])$/.exec(decodeURIComponent(h));
@@ -437,33 +437,9 @@ function parseHash(h = location.hash) {
 }
 function setHash(id, g) {
   if (location.hash === cardHash(id, g)) return;
-  // Ouvrir une fiche ajoute une étape (le retour du navigateur la ferme) ; changer de rareté la remplace.
+  // Ouvrir une carte ajoute une étape (le retour du navigateur la ferme) ; changer de rareté ou de carte la remplace.
   if (history.state?.card) history.replaceState({ card: true }, '', cardHash(id, g));
   else history.pushState({ card: true }, '', cardHash(id, g));
-}
-
-function openCard(id, g) {
-  const c = byId.get(id);
-  if (!c) return;
-  current = { id, g };
-  setHash(id, g);
-  $('#d-num').textContent = `${c.id} · ${TYPES[c.type]}`;
-  $('#d-name').textContent = c.name;
-  // Étiquettes : série, type, élément et région (avec leur icône), personnage (avec son avatar).
-  const tags = [];
-  const set = CATALOG.sets.find((s) => s.id === c.set);
-  tags.push(esc(set ? set.name : c.set));
-  if (c.type !== 'personnage') tags.push(esc(SUBS[c.type][c.sub]));
-  if (c.element) tags.push(`${icon(c.element)}${esc(ELEMENTS[c.element])}`);
-  for (const r of PERSOS[c.character] || []) tags.push(`${icon(r)}${esc(REGIONS[r])}`);
-  if (c.character && c.character !== c.name) tags.push(`<img class="av" src="${esc(avatarUrl(c.character))}" alt="">${esc(c.character)}`);
-  $('#d-tags').innerHTML = tags.map((t) => `<li class="pg-chip">${t}</li>`).join('');
-  $('#d-stage').innerHTML = '';
-  $('#d-stage')._n = 0;
-  drawDetailCard();
-  drawGrades();
-  const dlg = $('#dlg-card');
-  if (!dlg.open) dlg.showModal();
 }
 
 // Raretés dans l'ordre où la carte les a, et le sens d'un changement (1 : la suivante, -1 : la précédente).
@@ -478,17 +454,18 @@ function loaded(img) {
   });
 }
 
-// Pose une carte sur une scène (fiche ou vue en grand) : la nouvelle attend ses images (un repère animé s'affiche si
-// c'est long), puis arrive en fondu ou en glissant (dir : 1 depuis la droite, -1 depuis la gauche) pendant que
-// l'ancienne s'en va, ou en tournant (flip : on retourne la carte). Un changement plus récent annule celui qui
-// attendait encore. back : le dos de la carte au lieu de sa face.
-function showFace(stage, g, { dir = 0, back = false, flip = false } = {}) {
+// Pose une carte sur la scène : la nouvelle attend ses images (un repère animé s'affiche si c'est long), puis arrive en
+// fondu ou en glissant pendant que l'ancienne s'en va (dir : 1 depuis la droite, -1 depuis la gauche ; vert : depuis le
+// bas, ou le haut), ou en tournant (flip : on retourne la carte). Un changement plus récent annule celui qui attendait
+// encore. back : le dos de la carte au lieu de sa face.
+function showFace(stage, g, { dir = 0, vert = false, back = false, flip = false } = {}) {
   const n = (stage._n = (stage._n || 0) + 1);
   const olds = [...stage.querySelectorAll('.cf')];
   const card = byId.get(current.id);
   stage.insertAdjacentHTML('beforeend', back ? backHtml(card, g) : faceHtml(card, g, { big: true }));
   const cf = stage.lastElementChild;
   if (flip) cf.classList.add('flip');
+  cf.classList.toggle('vert', vert);
   fallback1x(cf);
   cf.style.setProperty('--dir', dir);
   cf.classList.add('enter');
@@ -497,6 +474,7 @@ function showFace(stage, g, { dir = 0, back = false, flip = false } = {}) {
       if (!o.isConnected || o.classList.contains('leave')) continue;
       untilt(o);
       o.classList.toggle('flip', flip);
+      o.classList.toggle('vert', vert);
       o.style.setProperty('--dir', -dir);
       o.classList.add('leave');
       setTimeout(() => o.remove(), reduceMotion.matches ? 0 : 420);
@@ -519,12 +497,6 @@ function showFace(stage, g, { dir = 0, back = false, flip = false } = {}) {
   return cf;
 }
 
-function drawDetailCard(dir = 0) {
-  // Toujours en couleurs, avec ses effets, même une rareté qu'on n'a pas encore (seule la coche le dit).
-  const cf = showFace($('#d-stage'), current.g, { dir });
-  onTap(cf, openZoom);
-}
-
 // Un appui bref sans glisser.
 function onTap(el, fn) {
   let down = null;
@@ -535,103 +507,115 @@ function onTap(el, fn) {
   });
 }
 
-// Change la rareté affichée (fiche, et vue en grand si elle est ouverte).
+// La carte en grand, ouverte directement depuis le classeur. À gauche, ses raretés (un appui, ou un glissé vertical
+// sur la carte : vers le haut, la rareté suivante) et la coche « je l'ai » de celle qu'on regarde. Flèches (boutons ou
+// clavier) et glissé horizontal : la carte suivante ou précédente du classeur (dans l'ordre et avec les filtres de la
+// grille). Un appui sur la carte la referme ; « Retourner » montre son dos (changer de rareté garde le côté regardé).
+let zoomBack = false;
+function openCard(id, g, dir = 0) {
+  if (!byId.get(id)) return;
+  current = { id, g };
+  setHash(id, g);
+  const dlg = $('#dlg-zoom');
+  if (!dlg.open) {
+    zoomBack = false;
+    $('#z-stage').innerHTML = '';
+    $('#z-stage')._n = 0;
+  }
+  drawZoom({ dir });
+  if (!dlg.open) dlg.showModal();
+}
+function drawZoom({ dir = 0, vert = false, flip = false } = {}) {
+  const c = byId.get(current.id);
+  if (!zoomBack) new Image().src = dosUrl(c.id, current.g); // (préchargé : retourner la carte ne fait pas attendre)
+  const cf = showFace($('#z-stage'), current.g, { dir, vert, back: zoomBack, flip });
+  onTap(cf, () => closeDialog($('#dlg-zoom')));
+  const flipBtn = $('#z-flip');
+  flipBtn.setAttribute('aria-pressed', zoomBack);
+  flipBtn.setAttribute('aria-label', zoomBack ? 'Voir la face de la carte' : 'Voir le dos de la carte');
+  $('#z-name').textContent = c.name;
+  $('#z-num').textContent = c.name === c.id ? '' : c.id;
+  drawGrades();
+  $('#z-prev').disabled = !nextCard(-1);
+  $('#z-next').disabled = !nextCard(1);
+}
+function drawGrades() {
+  const c = byId.get(current.id);
+  $('#z-grades').innerHTML = c.grades.map((g) => `
+    <button class="zg${count(c.id, g) ? ' has' : ''}" type="button" data-g="${g}" aria-pressed="${g === current.g}"
+      aria-label="${GRADES[g].label}${count(c.id, g) ? ', je l\'ai' : ''}">${GRADES[g].label}<i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></button>`).join('');
+  const own = $('#z-own');
+  own.setAttribute('aria-checked', String(count(c.id, current.g) > 0));
+  own.setAttribute('aria-label', `Je l'ai en ${GRADES[current.g].label}`);
+}
+
 function pickGrade(g) {
   if (g === current.g) return;
   const dir = stepOf(current.g, g);
   current.g = g;
   setHash(current.id, g);
-  drawGrades();
-  drawDetailCard(dir);
-  if ($('#dlg-zoom').open) drawZoom(dir);
-}
-
-// La carte en grand, par-dessus la fiche, toujours en couleurs (même une rareté qu'on n'a pas encore) ; un appui
-// dessus la referme, un glissé rapide vers la gauche ou la droite passe à la rareté suivante ou précédente (côté
-// face ou côté dos, celui qu'on regarde). « Retourner » montre le dos de la carte.
-let zoomBack = false;
-function drawZoom(dir = 0, flip = false) {
-  const c = byId.get(current.id);
-  if (!zoomBack) new Image().src = dosUrl(c.id, current.g); // (préchargé : retourner la carte ne fait pas attendre)
-  const cf = showFace($('#z-stage'), current.g, { dir, back: zoomBack, flip });
-  onTap(cf, () => closeDialog($('#dlg-zoom')));
-  const flipBtn = $('#z-flip');
-  flipBtn.setAttribute('aria-pressed', zoomBack);
-  flipBtn.setAttribute('aria-label', zoomBack ? 'Voir la face de la carte' : 'Voir le dos de la carte');
-  $('#z-dots').innerHTML = c.grades.length < 2 ? '' : c.grades.map((g) =>
-    `<button type="button" data-g="${g}" aria-pressed="${g === current.g}" aria-label="${GRADES[g].label}">${GRADES[g].label}</button>`).join('');
-}
-function openZoom() {
-  drawZoom();
-  $('#dlg-zoom').showModal();
+  drawZoom({ dir, vert: true });
 }
 function stepGrade(step) {
   const gs = byId.get(current.id).grades;
   const g = gs[gs.indexOf(current.g) + step];
   if (g) pickGrade(g);
 }
-// Un glissé vers la gauche ou la droite (sur la carte de la fiche ou en grand) : la rareté suivante ou précédente.
-for (const box of [$('#d-stage'), $('#z-stage')]) {
+
+// La carte suivante (step 1) ou précédente (-1) dans la grille : la prochaine case d'un autre numéro, dans la rareté
+// qu'on regarde si la grille montre cette carte dans cette rareté.
+function nextCard(step) {
+  let i = shown.findIndex((v) => v.c.id === current.id && v.g === current.g);
+  if (i < 0) i = shown.findIndex((v) => v.c.id === current.id);
+  if (i < 0) return null;
+  for (let j = i + step; j >= 0 && j < shown.length; j += step) {
+    const id = shown[j].c.id;
+    if (id !== current.id) return shown.find((v) => v.c.id === id && v.g === current.g) || shown[j];
+  }
+  return null;
+}
+function stepCard(step) {
+  const v = nextCard(step);
+  if (!v) return;
+  zoomBack = false;
+  openCard(v.c.id, v.g, step);
+}
+
+// Glissé sur la carte : horizontal, la carte suivante ou précédente ; vertical, la rareté.
+{
+  const box = $('#z-stage');
   let down = null;
   box.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
   box.addEventListener('pointerup', (e) => {
     if (!down) return;
     const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t;
     down = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 1200) stepGrade(dx < 0 ? 1 : -1);
+    if (dt > 1200) return;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepCard(dx < 0 ? 1 : -1);
+    else if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.5) stepGrade(dy < 0 ? 1 : -1);
   });
   box.addEventListener('pointercancel', () => { down = null; });
 }
-$('#z-dots').addEventListener('click', (e) => {
+$('#z-grades').addEventListener('click', (e) => {
   const b = e.target.closest('[data-g]');
   if (b) pickGrade(b.dataset.g);
 });
+$('#z-own').addEventListener('click', () => {
+  setOwned(current.id, current.g, !count(current.id, current.g));
+  syncGridTile(current.id);
+  drawGrades();
+});
+$('#z-prev').addEventListener('click', () => stepCard(-1));
+$('#z-next').addEventListener('click', () => stepCard(1));
 $('#z-flip').addEventListener('click', () => {
   zoomBack = !zoomBack;
-  drawZoom(0, !reduceMotion.matches);
+  drawZoom({ flip: !reduceMotion.matches });
 });
 $('#dlg-zoom').addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowRight') stepGrade(1);
-  else if (e.key === 'ArrowLeft') stepGrade(-1);
-});
-$('#dlg-zoom').addEventListener('close', () => {
-  zoomBack = false;
-  $('#z-stage').innerHTML = '';
-  $('#z-stage')._n = 0;
-  gyroEl = $('#dlg-card').open ? $('#d-stage .cf:last-child') : null;
-});
-
-// Les raretés de la carte, sur une ligne : la carte en petit, R1 à R4, et la coche « je l'ai ».
-function drawGrades() {
-  const c = byId.get(current.id);
-  $('#d-grades').innerHTML = c.grades.map((g) => {
-    const has = count(c.id, g) > 0;
-    const src = imageUrl(c.id, g);
-    return `
-      <li class="rv${g === current.g ? ' sel' : ''}${has ? ' has' : ''}" data-g="${g}">
-        <button class="rv-pick" type="button" aria-pressed="${g === current.g}" aria-label="Voir en ${GRADES[g].label}">
-          ${src ? `<img src="${src}" alt="" draggable="false" decoding="async">` : `<span class="gem g${g}"></span>`}
-        </button>
-        <button class="rv-check" type="button" role="checkbox" aria-checked="${has}" aria-label="Je l'ai en ${GRADES[g].label}">
-          <i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>${GRADES[g].label}
-        </button>
-      </li>`;
-  }).join('');
-}
-
-$('#d-grades').addEventListener('click', (e) => {
-  const li = e.target.closest('.rv');
-  if (!li) return;
-  const g = li.dataset.g;
-  if (e.target.closest('.rv-check')) {
-    setOwned(current.id, g, !count(current.id, g));
-    syncGridTile(current.id);
-    if (g === current.g) {
-      drawGrades();
-      return;
-    }
-  } else if (!e.target.closest('.rv-pick')) return;
-  pickGrade(g);
+  const step = { ArrowRight: [stepCard, 1], ArrowLeft: [stepCard, -1], ArrowDown: [stepGrade, 1], ArrowUp: [stepGrade, -1] }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  step[0](step[1]);
 });
 
 function syncGridTile(id) {
@@ -640,22 +624,25 @@ function syncGridTile(id) {
   dirty = true;
 }
 
-// Quand on ferme une fiche après avoir changé des quantités, on redessine (filtre « manquantes »…).
+// Quand on ferme la carte après avoir changé des coches, on redessine (filtre « manquantes »…).
 let dirty = false;
-$('#dlg-card').addEventListener('close', () => {
+$('#dlg-zoom').addEventListener('close', () => {
+  zoomBack = false;
+  $('#z-stage').innerHTML = '';
+  $('#z-stage')._n = 0;
   gyroEl = null;
   if (dirty) { dirty = false; render(); }
-  // Fiche fermée : l'adresse redevient celle du classeur (en revenant sur l'étape ajoutée à l'ouverture) ; sauf si
+  // Carte fermée : l'adresse redevient celle du classeur (en revenant sur l'étape ajoutée à l'ouverture) ; sauf si
   // elle a été rouverte entre-temps (avance du navigateur).
-  if (parseHash() && !$('#dlg-card').open) {
+  if (parseHash() && !$('#dlg-zoom').open) {
     if (history.state?.card) history.back();
     else history.replaceState(null, '', location.pathname + location.search);
   }
 });
-// Retour ou avance du navigateur, lien collé : la fiche suit l'adresse.
+// Retour ou avance du navigateur, lien collé : la carte suit l'adresse.
 addEventListener('popstate', () => {
   const h = parseHash();
-  if (h) { if (!$('#dlg-card').open || h.id !== current?.id) openCard(h.id, h.g); else pickGrade(h.g); }
+  if (h) { if (!$('#dlg-zoom').open || h.id !== current?.id) openCard(h.id, h.g); else pickGrade(h.g); }
   else for (const d of document.querySelectorAll('dialog[open]')) closeDialog(d);
 });
 

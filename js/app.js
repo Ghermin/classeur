@@ -155,12 +155,13 @@ function faceHtml(card, g, { big = false } = {}) {
     </div>`;
 }
 
-// Dos d'un personnage (tools/dos.py) : sa carte sans aucun texte, la R3 pour les R1 à R3, la R4 pour la R4 ; montré
-// seulement dans la vue en grand, sans holo ni calque. null : pas de dos pour cette rareté.
+// Dos d'une carte (tools/dos.py), montré seulement dans la vue en grand, sans holo ni calque : pour un personnage qui en
+// a un, sa carte sans aucun texte (la R3 pour les R1 à R3, la R4 pour la R4) ; sinon le dos commun (celui du jeu
+// numérique, élargi aux proportions des cartes).
 function dosUrl(id, g) {
   const k = g === '4' ? '4' : '3';
-  if (!['1', '2', '3', '4'].includes(g) || !DOS.has(`${id}#${k}`)) return null;
-  return `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${k})`)}.dos.webp`;
+  if (['1', '2', '3', '4'].includes(g) && DOS.has(`${id}#${k}`)) return `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${k})`)}.dos.webp`;
+  return 'img/dos.webp';
 }
 const backHtml = (card, g) => `
     <div class="cf dos big">
@@ -547,17 +548,14 @@ function pickGrade(g) {
 
 // La carte en grand, par-dessus la fiche, toujours en couleurs (même une rareté qu'on n'a pas encore) ; un appui
 // dessus la referme, un glissé rapide vers la gauche ou la droite passe à la rareté suivante ou précédente (côté
-// face ou côté dos, celui qu'on regarde). « Retourner » montre le dos des personnages qui en ont un.
+// face ou côté dos, celui qu'on regarde). « Retourner » montre le dos de la carte.
 let zoomBack = false;
 function drawZoom(dir = 0, flip = false) {
   const c = byId.get(current.id);
-  const dos = dosUrl(c.id, current.g);
-  if (!dos) zoomBack = false;
-  else if (!zoomBack) new Image().src = dos; // (préchargé : retourner la carte ne fait pas attendre)
+  if (!zoomBack) new Image().src = dosUrl(c.id, current.g); // (préchargé : retourner la carte ne fait pas attendre)
   const cf = showFace($('#z-stage'), current.g, { dir, back: zoomBack, flip });
   onTap(cf, () => closeDialog($('#dlg-zoom')));
   const flipBtn = $('#z-flip');
-  flipBtn.hidden = !dos;
   flipBtn.setAttribute('aria-pressed', zoomBack);
   flipBtn.setAttribute('aria-label', zoomBack ? 'Voir la face de la carte' : 'Voir le dos de la carte');
   $('#z-dots').innerHTML = c.grades.length < 2 ? '' : c.grades.map((g) =>

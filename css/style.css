@@ -482,6 +482,8 @@ dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 @media (max-width: 640px) {
   .z-main { flex-direction: column; gap: 14px; margin-left: 0; }
   .z-main > .z-side { order: 1; }
+  /* La carte qui glisse (changement de rareté ou de carte) reste dans son cadre : elle ne passe pas sur les boutons */
+  .zoom-card { overflow-clip-margin: 6px; }
   .zoom-card { width: min(calc(100vw - var(--edge)), calc((var(--free) - 14px - 44px - 12px) * 63 / 88)); }
   dialog.zoom .z-side, dialog.zoom .z-grades { flex-direction: row; width: auto; }
   dialog.zoom .z-own { margin: 0 0 0 6px; }
@@ -515,7 +517,7 @@ dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 }
 
 /* Raretés, l'une sous l'autre, et la coche « je l'ai » de celle qu'on regarde */
-.z-side { display: flex; flex-direction: column; gap: 8px; width: 52px; flex: none; }
+.z-side { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 8px; width: 52px; flex: none; }
 .z-grades { display: flex; flex-direction: column; gap: 8px; }
 .zg, .z-own {
   position: relative; display: grid; place-items: center; width: 52px; min-height: 44px; padding: 0; border-radius: 14px;
@@ -540,7 +542,7 @@ dialog.zoom .x { position: fixed; top: max(12px, env(safe-area-inset-top)); righ
 .z-title {
   position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; max-width: calc(100% - 280px);
   height: 40px; margin: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden;
-  color: #fff; font-weight: 600; font-size: 15px; pointer-events: none;
+  color: #fff; font-weight: 600; font-size: 15px; pointer-events: none; z-index: 2;
 }
 .z-title > * { overflow: hidden; text-overflow: ellipsis; }
 .z-num { flex: none; font: 500 12px var(--pg-mono); color: rgba(255, 255, 255, .6); }
@@ -561,7 +563,7 @@ dialog.zoom .x { position: fixed; top: max(12px, env(safe-area-inset-top)); righ
 /* Retourner la carte : la face tourne jusqu'à la tranche, puis l'autre face arrive de l'autre côté. Le dos (js/dos.js,
    tools/dos.py) : sans effet ni calque pour le moment. */
 .z-flip {
-  position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; height: 40px; padding: 0 14px 0 11px;
+  position: fixed; z-index: 2; top: max(12px, env(safe-area-inset-top)); left: 12px; height: 40px; padding: 0 14px 0 11px;
   display: flex; align-items: center; gap: 7px; border: 0; border-radius: 99px;
   background: rgba(255, 255, 255, .14); color: #fff; font: 600 13px var(--pg-font);
 }

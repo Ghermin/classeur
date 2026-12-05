@@ -536,18 +536,19 @@ dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 }
 .z-dots button[aria-pressed="true"] { background: var(--pg-grad); border-color: transparent; color: #fff; }
 dialog.zoom .x { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; background: rgba(255, 255, 255, .14); color: #fff; }
-/* Retourner la carte (personnages qui ont un dos : js/dos.js) : la face tourne jusqu'à la tranche, puis l'autre face
-   arrive de l'autre côté. Le dos : l'illustration de la R4 sans texte, sans effet ni calque pour le moment. */
+/* Retourner la carte : la face tourne jusqu'à la tranche, puis l'autre face arrive de l'autre côté. Le dos (js/dos.js,
+   tools/dos.py) : sans effet ni calque pour le moment. */
 .z-flip {
   position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; height: 40px; padding: 0 14px 0 11px;
   display: flex; align-items: center; gap: 7px; border: 0; border-radius: 99px;
   background: rgba(255, 255, 255, .14); color: #fff; font: 600 13px var(--pg-font);
 }
-.z-flip[hidden] { display: none; }
 .z-flip[aria-pressed="true"] { background: var(--pg-grad); }
-.zoom-card > .cf.flip.leave { opacity: 1; scale: 1; translate: 0 0; rotate: y 90deg; transition: rotate .2s cubic-bezier(.5, 0, .9, .4); }
-.zoom-card > .cf.flip.enter { opacity: 1; scale: 1; translate: 0 0; rotate: y -90deg; transition: none; }
-.zoom-card > .cf.flip:not(.enter, .leave) { rotate: y 0deg; transition: rotate .24s cubic-bezier(.1, .6, .5, 1) .2s; }
+/* Retourner : l'ancienne face tourne jusqu'à être de profil puis disparaît ; la nouvelle (cachée tant que ses images
+   arrivent) apparaît de profil de l'autre côté et finit de tourner. Aucune face ne reste visible de profil. */
+.zoom-card > .cf.flip.enter { opacity: 0; scale: 1; translate: 0 0; rotate: y -90deg; transition: none; }
+.zoom-card > .cf.flip.leave { opacity: 0; scale: 1; translate: 0 0; rotate: y 90deg; transition: rotate .2s cubic-bezier(.5, 0, .9, .4), opacity 0s linear .2s; }
+.zoom-card > .cf.flip:not(.enter, .leave) { opacity: 1; rotate: y 0deg; transition: rotate .24s cubic-bezier(.1, .6, .5, 1) .2s, opacity 0s linear .2s; }
 .cf.dos { cursor: zoom-out; }
 @media (prefers-reduced-motion: reduce) {
   dialog.zoom[open], dialog.zoom.closing, dialog.zoom[open]::backdrop, dialog.zoom.closing::backdrop { animation-duration: 1ms; }

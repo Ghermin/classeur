@@ -2,15 +2,14 @@
 zones de l'illustration (tools/zones.py), à reprendre ensuite à la main dans l'outil :
 
 - tools/.cache/r4-mains/<numéro>.sans-contour.png : ce que le calque du personnage contient sans être lui ni sa tenue (vent,
-  pétales, cristaux, flammes, eau, glace, éclats, décor au premier plan) : ni contour, ni lineart, leur propre holo ;
-- la même pour les R3 des personnages, dans tools/.cache/r3-finitions/<numéro>.sans-contour.png (pas d'outil pour la reprendre :
-  les zones, ici).
+  pétales, cristaux, flammes, eau, glace, éclats, décor au premier plan) : ni contour, ni lineart, leur propre holo.
+Les R3 n'ont pas de finitions : leur contour et son lineart couvrent tout le calque du personnage.
 Les parties brillantes (tools/.cache/r4-mains/<numéro>.brillant.png, R4 seulement) ne sont plus faites d'office : seulement
 peintes à la main dans tools/detourage.py (la règle les proposait encore sur --planche, en magenta).
 
-    python tools/finitions.py [<numéro>…] [--refaire]       « <numéro>(3) » pour la R3 ; sans numéro : les cartes
-                                                             qui ont leurs zones (tools/zones.py, --r3) ; une finition
-                                                             déjà là (peinte à la main) n'est pas touchée sans --refaire
+    python tools/finitions.py [<numéro>…] [--refaire]       sans numéro : les R4 qui ont leurs zones (tools/zones.py) ;
+                                                             une finition déjà là (peinte à la main) n'est pas touchée
+                                                             sans --refaire
     python tools/finitions.py --planche <sortie.jpg> <numéro>…  zones numérotées, effets en cyan, brillant en magenta
 
 Choix des zones (celles qui sont pour plus de moitié dans le calque du personnage) : un effet n'est pas vu comme un
@@ -39,14 +38,14 @@ RETOUCHES = HERE / 'finitions-retouches.json'
 
 
 def card_path(i):
-    """« <numéro> » : la R4 ; « <numéro>(3) » : la R3."""
-    return next(M.ROOT.glob(f'img/*/{i if i.endswith(")") else i + "(4)"}.webp'))
+    """« <numéro> » : la R4 (les R3 n'ont pas de finitions)."""
+    if i.endswith(')'):
+        sys.exit(f'{i} : seulement les R4 ont des finitions')
+    return next(M.ROOT.glob(f'img/*/{i}(4).webp'))
 
 
 def out_file(i, kind):
-    """R4 : tools/.cache/r4-mains/<numéro>.<sorte>.png (l'outil de détourage) ; R3 : tools/.cache/r3-finitions/<numéro>.<sorte>.png."""
-    if i.endswith('(3)'):
-        return M.R3_FINITIONS / f'{i[:-3]}.{kind}.png'
+    """tools/.cache/r4-mains/<numéro>.<sorte>.png (l'outil de détourage)."""
     return MAINS / f'{i}.{kind}.png'
 
 
@@ -200,6 +199,8 @@ if __name__ == '__main__':
         planche(args[1], args[2:])
     else:
         names = [a for a in args if not a.startswith('--')]
-        names = names or sorted({f.stem for f in Z.ZONES.glob('*.png')} | {f.stem for f in Z.V1.glob('*.png')})
+        # sans numéro : les R4 qui ont leurs zones (celles des R3 servent à l'outil de détourage, pas aux finitions)
+        names = names or sorted(i for i in {f.stem for f in Z.ZONES.glob('*.png')} | {f.stem for f in Z.V1.glob('*.png')}
+                                if not i.endswith(')'))
         for i in names:
             print(i, write(i, '--refaire' in args) or 'gardé', flush=True)

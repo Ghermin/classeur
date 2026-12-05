@@ -460,7 +460,10 @@ dialog.sheet.closing::backdrop { animation: fade-out .18s ease-in forwards; }
    et la coche « je l'ai » ; flèches sur les côtés (souris) pour la carte suivante ou précédente. */
 dialog.zoom {
   width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
-  background: none; overflow: hidden; overscroll-behavior: contain; --side: 84px;
+  background: none; overflow: hidden; overscroll-behavior: contain; --side: 84px; --edge: 24px;
+  /* La carte se place entre la barre du haut (Retourner, nom, fermer) et le bas de l'écran, jamais dessous */
+  box-sizing: border-box; padding: calc(64px + env(safe-area-inset-top)) 0 calc(16px + env(safe-area-inset-bottom));
+  --free: calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 dialog.zoom[open] { display: grid; place-items: center; animation: zoom-in .26s cubic-bezier(.2, .8, .3, 1); }
 dialog.zoom::backdrop { background: rgba(5, 10, 12, .86); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
@@ -469,17 +472,17 @@ dialog.zoom.closing { animation: zoom-out .18s ease-in forwards; }
 dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 @keyframes zoom-in { from { opacity: 0; transform: scale(.9); } }
 @keyframes zoom-out { to { opacity: 0; transform: scale(.94); } }
-@media (hover: hover) and (pointer: fine) { dialog.zoom { --side: 200px; } }
+@media (hover: hover) and (pointer: fine) { dialog.zoom { --side: 200px; --edge: 144px; } } /* (place des flèches) */
 .z-main { display: flex; align-items: center; gap: 12px; margin-left: calc(-1 * (52px + 12px)); }
 .zoom-card {
-  display: grid; width: min(calc(100vw - var(--side)), calc((100dvh - 128px) * 63 / 88));
+  display: grid; width: min(calc(100vw - var(--side)), calc((var(--free) - 12px) * 63 / 88));
   perspective: 1400px; overflow: clip; overflow-clip-margin: 40px;
 }
 /* Mobile : les raretés et la coche sur une ligne, sous la carte */
 @media (max-width: 640px) {
   .z-main { flex-direction: column; gap: 14px; margin-left: 0; }
   .z-main > .z-side { order: 1; }
-  .zoom-card { width: min(calc(100vw - 24px), calc((100dvh - 150px) * 63 / 88)); }
+  .zoom-card { width: min(calc(100vw - var(--edge)), calc((var(--free) - 14px - 44px - 12px) * 63 / 88)); }
   dialog.zoom .z-side, dialog.zoom .z-grades { flex-direction: row; width: auto; }
   dialog.zoom .z-own { margin: 0 0 0 6px; }
 }

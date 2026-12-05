@@ -155,6 +155,14 @@ function faceHtml(card, g, { big = false } = {}) {
     </div>`;
 }
 
+// Dos d'un personnage (tools/dos.py) : l'illustration de sa R4 sans aucun texte, le même pour R1 à R4 pour le moment ;
+// montré seulement dans la vue en grand, sans holo ni calque.
+const dosUrl = (id) => `img/${id.split('-')[0]}/${encodeURIComponent(id)}.dos.webp`;
+const backHtml = (card) => `
+    <div class="cf dos big">
+      <img class="cf-photo" src="${dosUrl(card.id)}" alt="Dos de la carte" draggable="false" decoding="async">
+    </div>`;
+
 // ------------------------------------------------------------------ filtres
 
 function variants() {
@@ -467,12 +475,18 @@ function loaded(img) {
 
 // Pose une carte sur une scène (fiche ou vue en grand) : la nouvelle attend ses images (un repère animé s'affiche si
 // c'est long), puis arrive en fondu ou en glissant (dir : 1 depuis la droite, -1 depuis la gauche) pendant que
-// l'ancienne s'en va. Un changement plus récent annule celui qui attendait encore.
-function showFace(stage, g, { dir = 0 } = {}) {
+// l'ancienne s'en va, ou en tournant (flip : on retourne la carte). Un changement plus récent annule celui qui
+// attendait encore. back : le dos de la carte au lieu de sa face.
+function showFace(stage, g, { dir = 0, back = false, flip = false } = {}) {
   const n = (stage._n = (stage._n || 0) + 1);
   const olds = [...stage.querySelectorAll('.cf')];
-  stage.insertAdjacentHTML('beforeend', faceHtml(byId.get(current.id), g, { big: true }));
+  const card = byId.get(current.id);
+  stage.insertAdjacentHTML('beforeend', back ? backHtml(card) : faceHtml(card, g, { big: true }));
   const cf = stage.lastElementChild;
+  if (flip) {
+    cf.classList.add('flip');
+    setTimeout(() => cf.classList.remove('flip'), 700);
+  }
   fallback1x(cf);
   cf.style.setProperty('--dir', dir);
   cf.classList.add('enter');
@@ -486,6 +500,7 @@ function showFace(stage, g, { dir = 0 } = {}) {
       for (const o of olds) {
         if (!o.isConnected) continue;
         untilt(o);
+        o.classList.toggle('flip', flip);
         o.style.setProperty('--dir', -dir);
         o.classList.add('leave');
         setTimeout(() => o.remove(), reduceMotion.matches ? 0 : 420);
@@ -521,15 +536,21 @@ function pickGrade(g) {
   setHash(current.id, g);
   drawGrades();
   drawDetailCard(dir);
-  if ($('#dlg-zoom').open) drawZoom(dir);
+  if ($('#dlg-zoom').open) { zoomBack = false; drawZoom(dir); }
 }
 
 // La carte en grand, par-dessus la fiche, toujours en couleurs (même une rareté qu'on n'a pas encore) ; un appui
-// dessus la referme, un glissé rapide vers la gauche ou la droite passe à la rareté suivante ou précédente.
-function drawZoom(dir = 0) {
-  const cf = showFace($('#z-stage'), current.g, { dir });
+// dessus la referme, un glissé rapide vers la gauche ou la droite passe à la rareté suivante ou précédente (et remet
+// la face). « Retourner » montre le dos des personnages qui en ont un.
+let zoomBack = false;
+function drawZoom(dir = 0, flip = false) {
+  const cf = showFace($('#z-stage'), current.g, { dir, back: zoomBack, flip });
   onTap(cf, () => closeDialog($('#dlg-zoom')));
   const c = byId.get(current.id);
+  const flipBtn = $('#z-flip');
+  flipBtn.hidden = !DOS.has(c.id);
+  flipBtn.setAttribute('aria-pressed', zoomBack);
+  flipBtn.setAttribute('aria-label', zoomBack ? 'Voir la face de la carte' : 'Voir le dos de la carte');
   $('#z-dots').innerHTML = c.grades.length < 2 ? '' : c.grades.map((g) =>
     `<button type="button" data-g="${g}" aria-pressed="${g === current.g}" aria-label="${GRADES[g].label}">${GRADES[g].label}</button>`).join('');
 }
@@ -558,11 +579,16 @@ $('#z-dots').addEventListener('click', (e) => {
   const b = e.target.closest('[data-g]');
   if (b) pickGrade(b.dataset.g);
 });
+$('#z-flip').addEventListener('click', () => {
+  zoomBack = !zoomBack;
+  drawZoom(0, !reduceMotion.matches);
+});
 $('#dlg-zoom').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') stepGrade(1);
   else if (e.key === 'ArrowLeft') stepGrade(-1);
 });
 $('#dlg-zoom').addEventListener('close', () => {
+  zoomBack = false;
   $('#z-stage').innerHTML = '';
   $('#z-stage')._n = 0;
   gyroEl = $('#dlg-card').open ? $('#d-stage .cf:last-child') : null;

@@ -7,6 +7,8 @@ son scan montre ce qu'ezremove a dû inventer sous les textes, la goutte des PV 
     python tools/scans.py complete [<carte>...]  # remplit la zone des textes de l'étape 1 avec le scan
     python tools/scans.py greffe [<carte>...]    # les greffes (GREFFES) : une carte sans scan prend un morceau du scan
                                                  # d'une autre rareté du même personnage
+    python tools/scans.py retouche [<carte>...]  # RETOUCHES (objet ajouté : couleurs et contour de la carte) et LUNES
+                                                 # (astre rond derrière la zone, redessiné rond)
     python tools/scans.py etat
     python tools/scans.py tout [<dossier>]     # tout d'un coup (dossier par défaut : Images/Numérisations) : les scans
                                                # pas encore vus, compléter, tools/base.py, tools/dos.py, planches revue-*.jpg
@@ -47,11 +49,23 @@ DENOISE = 5  # force du débruitage du scan (fastNlMeans ; à 9, les détails p�
 GAP = .07  # écart (couleurs de 0 à 1, après lissage) au-delà duquel le scan corrige l'image d'ezremove
 GROW = .04  # écart moindre, gardé s'il touche une zone corrigée (voir complete)
 FINE = .09  # pareil pour les traits fins, vus de près
+SHARP = .8  # netteté rendue au scan (masque flou, 1,2 px)
 Image.MAX_IMAGE_PIXELS = None
 # carte sans scan : (carte complétée par un scan, zone où se trouvent les points de l'objet, zone à reprendre,
 # un coin de fond), en pixels de la carte sans texte (688 × 960)
 GREFFES = {
     'GCG01B-C005(4)': ('GCG01B-C005(3)', (100, 100, 450, 330), (215, 30, 330, 160), (330, 40, 420, 100)),  # la pointe du chapeau de Mona
+}
+# un astre rond derrière la zone (un point dedans) : son bord y est redessiné rond, voir lune
+LUNES = {
+    'GCG01B-C009(3)': (380, 160),  # la lune derrière Sara : celle du dos n'est pas tout à fait au même endroit
+}
+# retouche d'un objet ajouté dans la zone (par le scan ou une greffe) pour qu'il ait l'air de la carte : (zone de
+# l'objet, un coin de fond, carte dont prendre la couleur de ses petits morceaux - le losange -, prise telle quelle si
+# elle les montre, sinon ses couleurs). Voir retouche.
+RETOUCHES = {
+    'GCG01B-C005(3)': ((215, 20, 330, 160), (330, 40, 420, 100), 'GCG01B-C005(4)'),  # la pointe du chapeau de Mona
+    'GCG01B-C005(4)': ((215, 30, 330, 160), (330, 40, 420, 100), 'GCG01B-C005(4)'),
 }
 
 
@@ -286,17 +300,33 @@ def complete(stem):
     X, Y = poly(wf[ring]), of[ring]
     coef, *_ = np.linalg.lstsq(X, Y, rcond=None)
     mapped = np.clip(poly(wf) @ coef, 0, 1)
-    # Ce qui reste d'écart (lent : lumière du scanner, vernis) : lissé hors de la zone, prolongé dedans.
+    # Ce qui reste d'écart (lent : lumière du scanner, vernis) : lissé hors de la zone, prolongé dedans, chaque couleur
+    # depuis les pixels voisins de la même couleur (sinon le ciel, autour en majorité, assombrissait la pointe bleue
+    # du chapeau de Mona) ; à défaut de voisins de sa couleur, depuis tous.
     known = (~zone & valid).astype(np.float32)
     diff = (of - mapped) * known[..., None]
     sig = 18
     num = cv2.GaussianBlur(diff, (0, 0), sig)
     den = cv2.GaussianBlur(known, (0, 0), sig)[..., None]
-    mapped = np.clip(mapped + num / np.maximum(den, 1e-3) * (den > .02), 0, 1)
+    slow = num / np.maximum(den, 1e-3) * (den > .02)
+    sample = mapped[ring][::max(1, int(ring.sum()) // 20000)].astype(np.float32)
+    _, _, centers = cv2.kmeans(sample, 10, None, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 30, 1e-3), 3,
+                               cv2.KMEANS_PP_CENTERS)
+    w = np.exp(-((mapped[..., None, :] - centers) ** 2).sum(-1) / (2 * .05 ** 2))  # (h, w, k) : proche de chaque couleur
+    w /= w.sum(-1, keepdims=True) + 1e-6
+    cnum, cden = np.zeros_like(mapped), np.zeros(zone.shape, np.float32)
+    for k in range(len(centers)):
+        wk = w[..., k]
+        cnum += wk[..., None] * cv2.GaussianBlur(diff * wk[..., None], (0, 0), 30)
+        cden += wk * cv2.GaussianBlur(known * wk, (0, 0), 30)
+    trust = np.clip(cden / .02, 0, 1)[..., None]
+    mapped = np.clip(mapped + trust * cnum / np.maximum(cden, 1e-6)[..., None] + (1 - trust) * slow, 0, 1)
 
     # Le grain du papier et du vernis, que les couleurs ramenées accentuent : débruité (les aplats restent nets).
     u8 = lambda x: (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)
     mapped = cv2.fastNlMeansDenoisingColored(u8(mapped), None, DENOISE, DENOISE, 7, 21).astype(np.float32) / 255
+    # Les traits redevenus nets (le lissage de la trame les a adoucis : le contour sombre du chapeau de Mona).
+    mapped = np.clip(mapped + SHARP * (mapped - cv2.GaussianBlur(mapped, (0, 0), 1.2)), 0, 1)
 
     # Le scan ne remplace l'image d'ezremove que là où elle s'est trompée : où, en lissant le grain, les deux diffèrent
     # encore (une forme inventée, un trait absent ou ailleurs). Ailleurs, l'image d'ezremove, plus propre, reste.
@@ -354,8 +384,14 @@ def greffe(stem):
     box[take[1]:take[3], take[0]:take[2]] = True
     # Couleurs : décalage moyen sur l'objet visible des deux côtés (sous la zone).
     seen = box & ~zone & (np.abs(of - sky).max(-1) > 14) & (np.abs(w - sky).max(-1) > 14)
+    seen &= cv2.dilate(zone.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0  # juste sous la zone, au raccord
     keep = ((np.abs(cv2.GaussianBlur(w, (0, 0), 1.5) - sky).max(-1) > 14) & zone & box).astype(np.uint8)
-    w += (of[seen] - w[seen]).mean(0)
+    # Couleurs : l'écart au raccord, prolongé vers le haut (lissé, 10 px) ; plus loin, l'écart moyen.
+    sf = seen.astype(np.float32)
+    num = cv2.GaussianBlur((of - w) * sf[..., None], (0, 0), 10)
+    den = cv2.GaussianBlur(sf, (0, 0), 10)[..., None]
+    t = np.clip(den / .05, 0, 1)
+    w += t * num / np.maximum(den, 1e-6) + (1 - t) * (of[seen] - w[seen]).mean(0)
     k, lab, st, _ = cv2.connectedComponentsWithStats(keep)
     keep = cv2.morphologyEx(np.isin(lab, 1 + np.nonzero(st[1:, 4] > 30)[0]).astype(np.uint8), cv2.MORPH_CLOSE,
                             np.ones((5, 5), np.uint8))
@@ -367,6 +403,161 @@ def greffe(stem):
     of, w = of / 255, np.clip(w / 255, 0, 1)
     vis = of * (1 - .5 * soft) + .5 * soft * np.array([1, .2, .5])
     Image.fromarray(u8(np.concatenate([of, w, out, vis], 1))).save(STEP1 / f'{stem}.scan.jpg', quality=88)
+    return True
+
+
+def lune(stem):
+    """Un astre rond derrière la zone (la lune de Sara) : le scan du dos l'a un peu ailleurs, son bord y faisait des
+    crans. Le cercle est ajusté (RANSAC) sur son bord visible sur la carte, hors de la zone ; dans la zone, le long de
+    ce cercle (±40 px), le fond (lune ou ciel, pas les cheveux ni les éclairs) reprend la couleur de la carte à la même
+    distance du bord (médiane prise hors de la zone)."""
+    hint = LUNES[stem]
+    o = np.asarray(Image.open(STEP1 / f'{stem}.png').convert('RGB')).astype(np.float32)
+    a = np.asarray(Image.open(STEP1 / f'{stem}.scan.png').convert('RGB')).astype(np.float32)
+    zone = np.asarray(Image.open(STEP1 / f'{stem}.zone.png')) > 127
+    _, lab = cv2.connectedComponents((o.mean(-1) > 170).astype(np.uint8))
+    cs, _ = cv2.findContours((lab == lab[hint[1], hint[0]]).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    c = max(cs, key=cv2.contourArea).reshape(-1, 2)
+    near = cv2.dilate(zone.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    pts = np.array([q for q in c if not near[q[1], q[0]] and 1 < q[0] < SIZE[0] - 2 and q[1] > 0]).astype(float)
+
+    def fit(P):
+        A = np.c_[2 * P[:, 0], 2 * P[:, 1], np.ones(len(P))]
+        cx, cy, k = np.linalg.lstsq(A, (P ** 2).sum(1), rcond=None)[0]
+        return cx, cy, np.sqrt(k + cx * cx + cy * cy)
+    rng, best = np.random.default_rng(0), None
+    for _ in range(500):
+        cx, cy, r = fit(pts[rng.choice(len(pts), 3, replace=False)])
+        inl = np.abs(np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) - r) < 1.5
+        if best is None or inl.sum() > best.sum():
+            best = inl
+    cx, cy, r = fit(pts[best])
+    yy, xx = np.mgrid[:SIZE[1], :SIZE[0]]
+    d = np.hypot(xx - cx, yy - cy) - r  # < 0 dans l'astre
+    W = 40
+    band = (np.abs(d) < W) & zone
+    # Gardés : les éclairs (violet vif), les cheveux (plus sombres que le ciel), les étoiles hors de l'astre.
+    def fore(im):
+        L = im.mean(-1)
+        f = ((im[..., 2] - im[..., 1] > 70) & (L > 90) & (L < 215)) | (L < 35) | ((d > 3) & (L > 110))
+        return cv2.dilate(f.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    keep = fore(a)
+    # Couleur de la carte à la même distance du bord (pas de 1 px), prise sur ses pixels voisins (≈ 25 px) hors de
+    # la zone : la lune n'est pas de la même couleur partout (blanche en haut, lavande en bas).
+    bins = np.round(d).astype(int)
+    known = ~near & ~fore(o)
+    model = a.copy()
+    for b in range(-W, W + 1):
+        tgt = band & (bins == b)
+        if not tgt.any():
+            continue
+        sel = (known & (np.abs(d - b) < 1.5)).astype(np.float32)
+        num = cv2.GaussianBlur(o * sel[..., None], (0, 0), 25)
+        den = cv2.GaussianBlur(sel, (0, 0), 25)
+        ok = tgt & (den > 1e-3)
+        model[ok] = num[ok] / den[ok][:, None]
+    back = (band & ~keep).astype(np.float32)
+    k = cv2.GaussianBlur(back, (0, 0), 1) * np.clip((W - np.abs(d)) / 10, 0, 1) * zone
+    k = k[..., None]
+    out = a * (1 - k) + model * k
+    print(f'{stem} : lune, cercle ({cx:.0f}, {cy:.0f}) r {r:.0f} ({int(best.sum())} points du bord), {int(back.sum())} px redessinés')
+    Image.fromarray(np.clip(out + .5, 0, 255).astype(np.uint8)).save(STEP1 / f'{stem}.scan.png', optimize=True)
+    return True
+
+
+def retouche(stem):
+    """Un objet ajouté dans la zone, sur un fond uni (la pointe du chapeau de Mona) : le scan, adouci par le lissage de
+    la trame, n'a ni le bord net ni le contour sombre des traits de la carte. Dans la zone de l'objet, son bord est
+    redessiné net (à 4 × la taille, puis réduit), avec le contour de la carte (sa couleur prise sur le bord de l'objet
+    hors de la zone, ex. (11, 15, 48)) ; ses petits morceaux (le losange) prennent la couleur de ceux de la carte de
+    référence, ou ses pixels mêmes si elle les montre (le losange de la R4 passe devant le bandeau)."""
+    box, bg, ref = RETOUCHES[stem]
+    x0, y0, x1, y1 = box
+    a = np.asarray(Image.open(STEP1 / f'{stem}.scan.png').convert('RGB')).astype(np.float32)
+    zone = np.asarray(Image.open(STEP1 / f'{stem}.zone.png')) > 127
+    front = np.asarray(Image.open(ROOT / 'img' / stem.split('-')[0] / f'{stem}@2x.webp').convert('RGB')
+                       .resize(SIZE, Image.LANCZOS)).astype(np.float32)
+    sky = np.median(a[bg[1]:bg[3], bg[0]:bg[2]].reshape(-1, 3), 0)
+    dist = lambda im: np.abs(cv2.GaussianBlur(im, (0, 0), 1) - sky).max(-1)
+    inbox = np.zeros(zone.shape, bool)
+    inbox[y0:y1, x0:x1] = True
+    warm = lambda im: (im[..., 0] > im[..., 2] + 15) & (dist(im) > 40)  # beige, doré : le losange
+    bits = (warm(a) & inbox & zone).astype(np.uint8)
+    bits = cv2.morphologyEx(bits, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0
+    obj = ((dist(a) > 20) & inbox & (cv2.dilate(bits.astype(np.uint8), np.ones((5, 5), np.uint8)) == 0)).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(obj)
+    if n < 2:
+        return False
+    cone = lab == 1 + int(np.argmax(st[1:, 4]))
+
+    # Couleur du contour : les pixels les plus sombres du bord de l'objet sur la carte, hors de la zone.
+    seen = (dist(front) > 20) & inbox & ~zone
+    edge = (cv2.dilate(seen.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~seen & inbox & ~zone
+    edge |= seen & (cv2.erode(seen.astype(np.uint8), np.ones((5, 5), np.uint8)) == 0)
+    px = front[edge]
+    line = px[px.sum(1) <= np.percentile(px.sum(1), 10)].mean(0) if len(px) else sky * .3
+
+    # Bord net, à 4 × : forme de l'objet lissée, couleurs du dedans et du dehors prolongées jusqu'au bord.
+    F = 4
+    pad = 6
+    X0, Y0, X1, Y1 = max(0, x0 - pad), max(0, y0 - pad), min(SIZE[0], x1 + pad), min(SIZE[1], y1 + pad)
+    crop = cv2.resize(a[Y0:Y1, X0:X1], None, fx=F, fy=F, interpolation=cv2.INTER_CUBIC)
+    m = cv2.resize(cone[Y0:Y1, X0:X1].astype(np.float32), None, fx=F, fy=F, interpolation=cv2.INTER_LINEAR)
+    m = (cv2.GaussianBlur(m, (0, 0), 2 * F) > .5).astype(np.uint8)  # bord lissé (celui du scan ondule)
+    def extend(region):
+        r = region.astype(np.float32)
+        num = cv2.GaussianBlur(crop * r[..., None], (0, 0), 6)
+        den = cv2.GaussianBlur(r, (0, 0), 6)[..., None]
+        return np.where(den > 1e-3, num / np.maximum(den, 1e-3), crop)
+    inner = cv2.erode(m, np.ones((4 * F + 1, 4 * F + 1), np.uint8))
+    outer = cv2.dilate(m, np.ones((4 * F + 1, 4 * F + 1), np.uint8)) == 0
+    fin = np.where(inner[..., None] > 0, crop, extend(inner))
+    # Ses couleurs : celles de l'objet visible sur la carte, sous la zone (moyenne et écart, par canal) ; le scan
+    # l'avait plus sombre (le dos imprimé n'a pas tout à fait les couleurs de la face).
+    vis = seen & (front[..., 2] - front[..., 0] > 25) & (cv2.dilate(zone.astype(np.uint8), np.ones((41, 41), np.uint8)) > 0)
+    mine = cone & zone & (a[..., 2] - a[..., 0] > 25)
+    if vis.sum() > 50 and mine.sum() > 50:
+        mu, sd = a[mine].mean(0), a[mine].std(0) + 1
+        mr, sr = front[vis].mean(0), front[vis].std(0)
+        fin = (fin - mu) / sd * np.minimum(sr, sd * 1.5) + mr
+    fout = np.where(outer[..., None], crop, extend(outer))
+    alpha = cv2.GaussianBlur(m.astype(np.float32), (0, 0), F * .35)[..., None]
+    res = fout * (1 - alpha) + fin * alpha
+    # Le contour : un trait de ~1 px de la carte, le long du bord, dedans.
+    ring = m - cv2.erode(m, np.ones((F + 1, F + 1), np.uint8))
+    ring = cv2.GaussianBlur(ring.astype(np.float32), (0, 0), F * .3)[..., None]
+    res = res * (1 - ring) + line * ring
+    small = cv2.resize(res, (X1 - X0, Y1 - Y0), interpolation=cv2.INTER_AREA)
+    # Posé dans la zone seulement (fondu de 2 px vers la carte) ; pas là où l'objet touche le bord de la zone (le
+    # raccord avec la partie visible reste celui du scan).
+    put = (zone & inbox & (cv2.dilate(bits.astype(np.uint8), np.ones((9, 9), np.uint8)) == 0)).astype(np.float32)
+    put = cv2.GaussianBlur(cv2.erode(put, np.ones((5, 5), np.uint8)), (0, 0), 1)[Y0:Y1, X0:X1, None]
+    out = a.copy()
+    out[Y0:Y1, X0:X1] = a[Y0:Y1, X0:X1] * (1 - put) + small * put
+
+    # Les petits morceaux (le losange) : pris sur la carte de référence s'ils y sont, sinon leurs couleurs.
+    if bits.any():
+        rf = np.asarray(Image.open(ROOT / 'img' / ref.split('-')[0] / f'{ref}@2x.webp').convert('RGB')
+                        .resize(SIZE, Image.LANCZOS)).astype(np.float32)
+        near = cv2.dilate(bits.astype(np.uint8), np.ones((13, 13), np.uint8)) > 0
+        rbits = (dist(rf) > 80) & near & zone  # le losange de la carte : clair (blanc, pêche, orangé) sur le fond
+        rbits = cv2.morphologyEx(rbits.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0
+        n_, lab, st, _ = cv2.connectedComponentsWithStats(rbits.astype(np.uint8))
+        rbits = lab == 1 + int(np.argmax(st[1:, 4])) if n_ > 1 else rbits
+        k = cv2.GaussianBlur(cv2.dilate(bits.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32),
+                             (0, 0), .8)[..., None]
+        if ref == stem and abs(int(rbits.sum()) - int(bits.sum())) < .5 * bits.sum():
+            # La carte les montre (devant le bandeau) : ses pixels mêmes, sur leur forme à elle.
+            gone = (cv2.dilate(bits.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0) | rbits  # tout rebouché, puis le losange de la carte
+            out = cv2.inpaint((out + .5).astype(np.uint8), gone.astype(np.uint8), 4, cv2.INPAINT_TELEA).astype(np.float32)
+            k = cv2.GaussianBlur(rbits.astype(np.float32), (0, 0), .6)[..., None]  # (sans le fond sombre autour)
+            out = out * (1 - k) + rf * k
+        elif rbits.sum() > 20:
+            mu, sd = a[bits].mean(0), a[bits].std(0) + 1
+            out = out * (1 - k) + ((out - mu) / sd * rf[rbits].std(0) + rf[rbits].mean(0)) * k
+    out = np.clip(out, 0, 255)
+    print(f'{stem} : retouche, contour {tuple(int(v) for v in line)}, {int(cone.sum())} px d\'objet, {int(bits.sum())} px de petits morceaux')
+    Image.fromarray((out + .5).astype(np.uint8)).save(STEP1 / f'{stem}.scan.png', optimize=True)
     return True
 
 
@@ -406,6 +597,12 @@ def tout(folder):
             or (STEP1 / f'{s}.scan.png').stat().st_mtime < (SCANS / f'{s}.png').stat().st_mtime]
     done = [s for s in todo if complete(s)]
     done += [s for s, g in GREFFES.items() if (not (STEP1 / f'{s}.scan.png').exists() or g[0] in done) and greffe(s)]
+    for s in RETOUCHES:
+        if s in done:
+            retouche(s)
+    for s in LUNES:
+        if s in done:
+            lune(s)
     import base
     import dos
     base.main()
@@ -425,6 +622,12 @@ def main():
     elif cmd == 'greffe':
         for stem in args or GREFFES:
             greffe(stem)
+    elif cmd == 'retouche':
+        for stem in args or RETOUCHES:
+            retouche(stem)
+        for stem in args or LUNES:
+            if stem in LUNES:
+                lune(stem)
     elif cmd == 'tout':
         tout(args[0] if args else Path.home() / 'Pictures' / 'Numérisations')
     elif cmd == 'etat':

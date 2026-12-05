@@ -514,7 +514,7 @@ def decompose(p, tpl, debug=None):
 
 
 def person(p, clean, occ=None):
-    """Le personnage (0 à 1) sur l'illustration sans texte : le tracé à la main s'il y en a un (tools/r4-mains/, fait
+    """Le personnage (0 à 1) sur l'illustration sans texte : le tracé à la main s'il y en a un (tools/.cache/r4-mains/, fait
     avec tools/detourage.py), son bord recollé aux contours (refine) ; sinon les détoureurs et les indices SAM ; trous
     intérieurs bouchés (avec un tracé, seulement ceux dans le tracé ou dans une zone « l'IA décide »)."""
     H, W = clean.shape[:2]
@@ -570,20 +570,27 @@ def finish(a4, art, clean, per, hide, ta):
 
 # ------------------------------------------------------------------ détourage à la main (tools/detourage.py)
 
-MAINS = ROOT / 'tools' / 'r4-mains'  # un tracé grossier par carte : <numéro>.png, blanc = personnage
+MAINS = ROOT / 'tools' / '.cache' / 'r4-mains'  # un tracé grossier par carte : <numéro>.png, blanc = personnage
+R3_MAINS = ROOT / 'tools' / '.cache' / 'r3-mains'  # les mêmes pour les R3 (seulement le calque du personnage)
+
+
+def hand_file(p, suffix=''):
+    """Le tracé à la main d'une carte (suffix '' : le tracé, '.ia' : les zones « l'IA décide ») : tools/.cache/r4-mains/ pour
+    une R4, tools/.cache/r3-mains/ pour une R3."""
+    return (R3_MAINS if p.stem.endswith('(3)') else MAINS) / f'{card_id(p)}{suffix}.png'
 
 
 def hand(p, size):
-    f = MAINS / f'{card_id(p)}.png'
+    f = hand_file(p)
     if not f.exists():
         return None
     return f32(Image.open(f).convert('L').resize(size, Image.BILINEAR))
 
 
 def decide(p, size):
-    """Les zones peintes au pinceau « l'IA décide » (tools/r4-mains/<numéro>.ia.png) : ViTMatte y tranche tout seul,
+    """Les zones peintes au pinceau « l'IA décide » (tools/.cache/r4-mains/<numéro>.ia.png) : ViTMatte y tranche tout seul,
     aussi large que soit la zone (un rond grossier autour d'un flocon), dedans comme dehors du tracé."""
-    f = MAINS / f'{card_id(p)}.ia.png'
+    f = hand_file(p, '.ia')
     if not f.exists():
         return None
     return f32(Image.open(f).convert('L').resize(size, Image.BILINEAR)) > .5

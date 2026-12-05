@@ -29,10 +29,10 @@ fond sans personnage), gardés dans tools/.cache/calques/.
   même gabarit) ; jamais le coût des actions ; et la pastille de la rareté, en bas à droite après le numéro.
 - .s.webp (R3 / R4, 344 px) : les parties brillantes du personnage, qui prennent un reflet holo : seulement sur les
   R4, et seulement celles peintes à la main dans tools/detourage.py (étape « Finitions »,
-  tools/r4-mains/<numéro>.brillant.png) ; sinon vide (R3 : toujours vide, le reflet du personnage est réservé aux R4).
+  tools/.cache/r4-mains/<numéro>.brillant.png) ; sinon vide (R3 : toujours vide, le reflet du personnage est réservé aux R4).
 - .x.webp (R3 / R4 personnages, 344 px) : les effets que le calque du personnage contient sans être lui (eau,
   flammes, vent, glace, éclats, décor au premier plan ; effects) : pas de contour, leur propre holo. R4 : l'étape
-  « Finitions » de tools/detourage.py (tools/r4-mains/<numéro>.sans-contour.png) si elle a été peinte, sinon trouvés
+  « Finitions » de tools/detourage.py (tools/.cache/r4-mains/<numéro>.sans-contour.png) si elle a été peinte, sinon trouvés
   seuls (modèle anime et densité du lineart sombre).
 - .e.webp (R3 / R4, @2x) : le contour du personnage (son bord même, fin) et, bien plus léger, son lineart intérieur
   (bords nets du dessin, comme le contour du décor) ; ni sur les textes, ni sur ses effets (.x.webp).
@@ -199,16 +199,16 @@ def frame(files):
 
 
 KINDS = {'1': ('m',), '2': ('m',), '3': ('m', 'f', 's', 'x', 'l', 'e'), '4': ('m', 'f', 's', 'x', 'p', 'b', 't', 'l', 'e')}
-FINITIONS = ('sans-contour', 'brillant')  # tools/r4-mains/<numéro>.<sorte>.png, peints dans tools/detourage.py
-R3_FINITIONS = ROOT / 'tools' / 'r3-finitions'  # les mêmes pour les R3 (tools/finitions.py)
+FINITIONS = ('sans-contour', 'brillant')  # tools/.cache/r4-mains/<numéro>.<sorte>.png, peints dans tools/detourage.py
+R3_FINITIONS = ROOT / 'tools' / '.cache' / 'r3-finitions'  # les mêmes pour les R3 (tools/finitions.py)
 
 
 def finition_file(path, kind):
-    """R4 : tools/r4-mains/<numéro>.<sorte>.png (tools/detourage.py, première version par tools/finitions.py) ; R3 :
-    tools/r3-finitions/<numéro>.<sorte>.png (tools/finitions.py)."""
+    """R4 : tools/.cache/r4-mains/<numéro>.<sorte>.png (tools/detourage.py, première version par tools/finitions.py) ; R3 :
+    tools/.cache/r3-finitions/<numéro>.<sorte>.png (tools/finitions.py)."""
     if grade_of(path) == '3':
         return R3_FINITIONS / f'{card_id(path)}.{kind}.png'
-    return ROOT / 'tools' / 'r4-mains' / f'{card_id(path)}.{kind}.png'
+    return ROOT / 'tools' / '.cache' / 'r4-mains' / f'{card_id(path)}.{kind}.png'
 
 
 def finition(path, kind, size):
@@ -517,8 +517,8 @@ _fx = {}
 def effects(path, has_hp):
     """R3 / R4 personnages : ce que le calque du personnage contient et qui n'est pas lui (0 à 1, taille @2x) : eau,
     flammes, vent, glace, éclats, décor au premier plan. Ni contour ni lineart dessus ; ils ont leur propre holo
-    (.x.webp). La finition « sans contour » (R4 : tools/r4-mains/, reprise dans tools/detourage.py ; R3 :
-    tools/r3-finitions/ ; première version par tools/finitions.py), si elle existe, fait foi ; sinon, trouvés seuls : là où le modèle anime (isnetis, sur l'illustration sans texte : tools/.cache/personnages/<…>.sans-texte.png) ne voit
+    (.x.webp). La finition « sans contour » (R4 : tools/.cache/r4-mains/, reprise dans tools/detourage.py ; R3 :
+    tools/.cache/r3-finitions/ ; première version par tools/finitions.py), si elle existe, fait foi ; sinon, trouvés seuls : là où le modèle anime (isnetis, sur l'illustration sans texte : tools/.cache/personnages/<…>.sans-texte.png) ne voit
     pas de personnage, et où le dessin n'a pas les traits sombres et serrés d'un personnage dessiné (un effet est
     peint en dégradés et en traits clairs : son lineart sombre est rare)."""
     import cv2
@@ -662,12 +662,13 @@ def apercu(names):
 
 
 def carte(names):
-    """Refait une R4 (calques, masques, images de img/), même si rien n'a changé : tools/detourage.py, « Valider »."""
+    """Refait une R4 (« <numéro> ») ou une R3 (« <numéro>(3) ») : calques, masques, images de img/, même si rien n'a
+    changé : tools/detourage.py, « Valider »."""
     chars = characters()
     for n in names:
-        p = IMG / n.split('-')[0] / f'{n}(4).webp'
+        p = IMG / n.split('-')[0] / f'{n if n.endswith("(3)") else n + "(4)"}.webp'
         if not p.exists():
-            sys.exit(f'{n} : pas de R4')
+            sys.exit(f'{n} : pas de {"R3" if n.endswith("(3)") else "R4"}')
         calques.run([p], force=True)
         make((p, card_id(p) in chars, True))
         print(p.stem, 'fait')

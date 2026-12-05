@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Détourage R4</title>
+<title>Détourage R3 / R4</title>
 <style>
   :root { color-scheme: dark; --bg: #16131c; --panel: #221d2b; --line: #3a3247; --text: #ece6f5; --dim: #a59bb5; --acc: #b98cff; }
   * { box-sizing: border-box; }
@@ -55,7 +55,7 @@
 </head>
 <body>
 <header>
-  <h1>Détourage R4</h1>
+  <h1>Détourage R3 / R4</h1>
   <button id="prev" title="Carte précédente (Page précédente)">◀</button>
   <select id="pick"></select>
   <button id="next" title="Carte suivante (Page suivante)">▶</button>
@@ -73,7 +73,7 @@
     <div class="box"><canvas id="cur" width="860" height="1198"></canvas></div>
   </section>
   <section class="col">
-    <h2>Carte R4
+    <h2><span id="cardTitle">Carte R4</span>
       <label><input type="checkbox" id="persoOnly"> personnage seul</label>
       <label><input type="checkbox" id="bgOnly"> fond seul</label>
     </h2>
@@ -154,7 +154,10 @@ const zs = () => zoneSets[etape];
 function status(t, err = false) { ui.status.textContent = t; ui.status.classList.toggle('err', err); }
 const load = (src) => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error(src)); i.src = src; });
 const tryLoad = (src) => load(src).catch(() => null);
-const stem = () => encodeURIComponent(`${id}(4)`);
+// une carte : « <numéro> » pour la R4, « <numéro>(3) » pour la R3 (seulement l'étape 1 : pas de 3D, pas de finitions)
+const isR3 = () => !!id && id.endsWith('(3)');
+const stem = () => encodeURIComponent(isR3() ? id : `${id}(4)`);
+const label = (c) => `${c.main ? '✎ ' : ''}${c.r === 3 ? c.id.slice(0, -3) : c.id} · R${c.r}`;
 const bust = () => `?t=${Date.now()}`;
 
 // Masque (canvas opaque là où il y a le personnage) depuis une image en niveaux de gris, ou l'opacité d'un calque.
@@ -383,18 +386,22 @@ async function openCard(newId) {
   ui.pick.value = id;
   history.replaceState(null, '', `#${id}`);
   status('chargement…');
-  const s = stem(), b = bust();
-  const [illu, p, bg, t] = await Promise.all(['illustration.webp', 'couche-p.png', 'couche-b.png', 'couche-t.png']
-    .map((k) => load(`/calques/${s}.${k}${b}`)));
+  const e = encodeURIComponent(id), b = bust();
+  $('step2').disabled = isR3();
+  if (isR3() && etape === 2) setStep(1);
+  $('cardTitle').textContent = isR3() ? 'Carte R3 (sans 3D)' : 'Carte R4';
+  ui.card.style.translate = '';
+  const [illu, p, bg, t] = await Promise.all(['illustration', 'p', 'b', 't'].map((k) => load(`/couche/${e}/${k}${b}`)));
   state = { illu, p, b: bg, t, essai: null, ref: null, fresh: false };
-  const mine = await tryLoad(`/mains/${encodeURIComponent(id)}.png${b}`);
+  const mine = await tryLoad(`/main/${e}/main${b}`);
   if (mine) maskFrom(mine, { into: mask }); else maskFrom(p, { alpha: true, into: mask });
-  const zones = mine && await tryLoad(`/mains/${encodeURIComponent(id)}.ia.png${b}`);
+  const zones = mine && await tryLoad(`/main/${e}/ia${b}`);
   if (zones) maskFrom(zones, { into: ia }); else ix.clearRect(0, 0, W, H);
-  // Finitions : celle peinte ; sinon, pour partir de là, les effets trouvés seuls (tools/masques.py, .x).
-  {
-    const img = await tryLoad(`/mains/${encodeURIComponent(id)}.sans-contour.png${b}`);
-    const auto = !img && await tryLoad(`/auto/${encodeURIComponent(id)}/x${b}`);
+  // Finitions (R4) : celle peinte ; sinon, pour partir de là, les effets trouvés seuls (tools/masques.py, .x).
+  if (isR3()) scx.clearRect(0, 0, W, H);
+  else {
+    const img = await tryLoad(`/main/${e}/sans-contour${b}`);
+    const auto = !img && await tryLoad(`/auto/${e}/x${b}`);
     if (img) maskFrom(img, { into: sc });
     else if (auto) maskFrom(auto, { alpha: true, into: sc });
     else scx.clearRect(0, 0, W, H);
@@ -446,7 +453,8 @@ async function loadEssai(onlyIfThere = false) {
 
 async function initCards(keep) {
   cards = await (await fetch('/api/cartes')).json();
-  ui.pick.innerHTML = cards.map((c) => `<option value="${c.id}">${c.main ? '✎ ' : ''}${c.id}</option>`).join('');
+  const opts = (r) => cards.filter((c) => c.r === r).map((c) => `<option value="${c.id}">${label(c)}</option>`).join('');
+  ui.pick.innerHTML = `<optgroup label="R4">${opts(4)}</optgroup><optgroup label="R3 (calque du personnage)">${opts(3)}</optgroup>`;
   if (keep) ui.pick.value = keep;
 }
 function step(d) {
@@ -471,7 +479,7 @@ async function save() {
     if (!r.ok) return status(`enregistrement impossible (${r.status})`, true);
   }
   const c = cards.find((c) => c.id === id);
-  if (c && !c.main) { c.main = true; ui.pick.selectedOptions[0].textContent = `✎ ${id}`; }
+  if (c && !c.main) { c.main = true; ui.pick.selectedOptions[0].textContent = label(c); }
   status('tracé enregistré — « Calculer » pour l\'affiner et refaire le fond');
 }
 
@@ -586,7 +594,7 @@ function setStep(n) {
   refresh();
 }
 $('step1').onclick = () => setStep(1);
-$('step2').onclick = () => setStep(2);
+$('step2').onclick = () => { if (!isR3()) setStep(2); };
 function setFin(k) { fin = k; $('finSc').classList.toggle('on', k === 'sc'); $('finCt').classList.toggle('on', k === 'ct'); refresh(); }
 $('finSc').onclick = () => setFin('sc');
 $('finCt').onclick = () => setFin('ct');
@@ -668,7 +676,8 @@ ui.validFin.onclick = validateFinitions;
 function tilt(x, y) {
   const g = +ui.gain.value;
   ui.card.style.transform = `rotateX(${((0.5 - y) * 22).toFixed(2)}deg) rotateY(${((x - 0.5) * 26).toFixed(2)}deg)`;
-  const dx = (x - 0.5) * 2 * g, dy = (y - 0.5) * 2 * g; // en % de la carte
+  // en % de la carte ; une R3 est une seule image sur la page : pas de décalage entre calques
+  const k = isR3() ? 0 : 1, dx = (x - 0.5) * 2 * g * k, dy = (y - 0.5) * 2 * g * k;
   ui.lp.style.translate = ui.fe.style.translate = `${dx}% ${dy}%`;
   ui.lb.style.translate = `${-dx / 2}% ${-dy / 2}%`;
   // la lumière des finitions, comme sur la page

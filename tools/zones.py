@@ -48,9 +48,9 @@ def illustration(i):
 
 def current(i, W, H):
     """Le tracé à la main s'il existe, sinon le calque personnage actuel."""
-    if i.endswith('(3)'):  # R3 : son détourage (tools/calques.py)
+    m = (r4.R3_MAINS / f'{i[:-3]}.png') if i.endswith('(3)') else (r4.MAINS / f'{i}.png')
+    if i.endswith('(3)') and not m.exists():  # R3 : son détourage (tools/calques.py)
         return np.asarray(Image.open(r4.CACHE / f'{i}.personnage.png').convert('L').resize((W, H))) > 127
-    m = r4.MAINS / f'{i}.png'
     if m.exists():
         return np.asarray(Image.open(m).convert('L').resize((W, H), Image.NEAREST)) > 127
     return np.asarray(Image.open(r4.CACHE / f'{i}(4).couche-p.png').convert('RGBA').resize((W, H)))[..., 3] > 127
@@ -99,8 +99,9 @@ def _sam_grid(il, nx, ny):
     """Un masque par point de la grille (ceux dont SAM est sûr), avec sa note."""
     import cv2
     H, W = il.shape[:2]
-    enc = r4.session(r4.SAM / 'sam_vit_b_01ec64.encoder.onnx', gpu=False)
-    dec = r4.session(r4.SAM / 'sam_vit_b_01ec64.decoder.onnx', gpu=False)
+    # sur la carte graphique (DirectML) : mêmes masques qu'au processeur (IoU ≥ 0,9999), ~6× plus vite
+    enc = r4.session(r4.SAM / 'sam_vit_b_01ec64.encoder.onnx', gpu=True)
+    dec = r4.session(r4.SAM / 'sam_vit_b_01ec64.decoder.onnx', gpu=True)
     IH, IW = 684, 1024  # cadre de l'encodeur (paysage) : la carte y entre tournée d'un quart de tour
     k = min(IW / H, IH / W)
     canvas = np.zeros((IH, IW, 3), np.float32)

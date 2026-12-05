@@ -349,7 +349,8 @@ def up_to_date(p):
     if grade_of(p) == '4':
         srcs += [p.with_name(f'{card_id(p)}(1)@2x.webp'), Path(__file__).with_name('r4.py')]
         srcs += [f for f in [Path(__file__).with_name('r4-retouches.json')] if f.exists()]
-        srcs += [f for f in [Path(__file__).with_name('r4-mains') / f'{card_id(p)}{k}.png' for k in ('', '.ia')] if f.exists()]  # tools/detourage.py
+    mains = Path(__file__).parent / '.cache' / ('r4-mains' if grade_of(p) == '4' else 'r3-mains')
+    srcs += [f for f in [mains / f'{card_id(p)}{k}.png' for k in ('', '.ia')] if f.exists()]  # tools/detourage.py
     t = max(s.stat().st_mtime for s in srcs)
     return all(f.exists() and f.stat().st_mtime >= t for f in need)
 
@@ -390,7 +391,9 @@ def decompose(p, gab):
     t = np.asarray(L8(t).filter(ImageFilter.MaxFilter(3)), np.float32) / 255 > .5  # le liseré en entier
     hide = np.asarray(L8(t | forms | (boxes > 0)).filter(ImageFilter.MaxFilter(5)), np.float32) / 255
     clean = inpaint(a, hide)
-    person = subject(clean)
+    import r4
+    # le tracé à la main (tools/.cache/r3-mains/, fait avec tools/detourage.py) fait foi, comme pour les R4 ; sinon BiRefNet
+    person = r4.person(p, clean) if r4.hand_file(p).exists() else subject(clean)
     fs = cached(p)
     CACHE.mkdir(parents=True, exist_ok=True)
     L8(t).save(fs['textes'])

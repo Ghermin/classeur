@@ -475,7 +475,14 @@ dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
   display: grid; width: min(calc(100vw - var(--side)), calc((100dvh - 128px) * 63 / 88));
   perspective: 1400px; overflow: clip; overflow-clip-margin: 40px;
 }
-@media (max-width: 640px) { .z-main { margin-left: 0; } }
+/* Mobile : les raretés et la coche sur une ligne, sous la carte */
+@media (max-width: 640px) {
+  .z-main { flex-direction: column; gap: 14px; margin-left: 0; }
+  .z-main > .z-side { order: 1; }
+  .zoom-card { width: min(calc(100vw - 24px), calc((100dvh - 150px) * 63 / 88)); }
+  dialog.zoom .z-side, dialog.zoom .z-grades { flex-direction: row; width: auto; }
+  dialog.zoom .z-own { margin: 0 0 0 6px; }
+}
 
 /* Changement de carte : les deux cartes se superposent le temps du fondu ou du glissement. --dir : 1, la nouvelle
    arrive par la droite (carte suivante) ou, avec .vert, par le bas (rareté suivante) ; -1 de l'autre côté. */

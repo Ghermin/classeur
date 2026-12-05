@@ -1,11 +1,11 @@
 """Première version des finitions des R4 (étape « 2. Finitions » de tools/detourage.py), faite d'office à partir des
 zones de l'illustration (tools/zones.py), à reprendre ensuite à la main dans l'outil :
 
-- tools/r4-mains/<numéro>.sans-contour.png : ce que le calque du personnage contient sans être lui ni sa tenue (vent,
+- tools/.cache/r4-mains/<numéro>.sans-contour.png : ce que le calque du personnage contient sans être lui ni sa tenue (vent,
   pétales, cristaux, flammes, eau, glace, éclats, décor au premier plan) : ni contour, ni lineart, leur propre holo ;
-- la même pour les R3 des personnages, dans tools/r3-finitions/<numéro>.sans-contour.png (pas d'outil pour la reprendre :
+- la même pour les R3 des personnages, dans tools/.cache/r3-finitions/<numéro>.sans-contour.png (pas d'outil pour la reprendre :
   les zones, ici).
-Les parties brillantes (tools/r4-mains/<numéro>.brillant.png, R4 seulement) ne sont plus faites d'office : seulement
+Les parties brillantes (tools/.cache/r4-mains/<numéro>.brillant.png, R4 seulement) ne sont plus faites d'office : seulement
 peintes à la main dans tools/detourage.py (la règle les proposait encore sur --planche, en magenta).
 
     python tools/finitions.py [<numéro>…] [--refaire]       « <numéro>(3) » pour la R3 ; sans numéro : les cartes
@@ -34,7 +34,7 @@ import masques as M  # noqa: E402
 import zones as Z  # noqa: E402
 
 TW, TH = Z.TW, Z.TH
-MAINS = M.ROOT / 'tools' / 'r4-mains'
+MAINS = M.ROOT / 'tools' / '.cache' / 'r4-mains'
 RETOUCHES = HERE / 'finitions-retouches.json'
 
 
@@ -44,7 +44,7 @@ def card_path(i):
 
 
 def out_file(i, kind):
-    """R4 : tools/r4-mains/<numéro>.<sorte>.png (l'outil de détourage) ; R3 : tools/r3-finitions/<numéro>.<sorte>.png."""
+    """R4 : tools/.cache/r4-mains/<numéro>.<sorte>.png (l'outil de détourage) ; R3 : tools/.cache/r3-finitions/<numéro>.<sorte>.png."""
     if i.endswith('(3)'):
         return M.R3_FINITIONS / f'{i[:-3]}.{kind}.png'
     return MAINS / f'{i}.{kind}.png'

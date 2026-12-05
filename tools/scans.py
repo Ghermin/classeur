@@ -6,6 +6,8 @@ son scan montre ce qu'ezremove a dû inventer sous les textes, la goutte des PV 
     python tools/scans.py decoupe "<scan.png>"   # trouve les cartes du scan, les redresse, les reconnaît
     python tools/scans.py complete [<carte>...]  # remplit la zone des textes de l'étape 1 avec le scan
     python tools/scans.py etat
+    python tools/scans.py tout [<dossier>]     # tout d'un coup (dossier par défaut : Images/Numérisations) : les scans
+                                               # pas encore vus, compléter, tools/base.py, tools/dos.py, planches revue-*.jpg
 
 decoupe : les cartes (fond blanc du scanner) sont trouvées sur une copie réduite, puis découpées à pleine
 résolution, débarrassées de la trame d'impression, redressées, rognées de l'ombre de leur bord et mises à 1376 × 1920 (2 × la carte de l'étape 1). Chacune
@@ -193,7 +195,8 @@ def complete(stem):
     ks, ds = s.detectAndCompute(cv2.cvtColor(small, cv2.COLOR_RGB2GRAY), None)
     H, n = homography(ks, ds, ko, do)
     if H is None or n < 40:
-        sys.exit(f'{stem} : scan pas recalé ({n} points)')
+        print(f'{stem} : scan pas recalé ({n} points), carte laissée telle quelle')
+        return False
     warped = cv2.warpPerspective(small, H, SIZE, flags=cv2.INTER_CUBIC)
     valid = cv2.warpPerspective(np.full(small.shape[:2], 255, np.uint8), H, SIZE) > 250
     valid = cv2.erode(valid.astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool)
@@ -237,6 +240,50 @@ def complete(stem):
     vis = of * (1 - .5 * soft) + .5 * soft * np.array([1, .2, .5])
     sheet = np.concatenate([of, mapped, out, vis], 1)
     Image.fromarray(u8(sheet)).save(STEP1 / f'{stem}.scan.jpg', quality=88)
+    return True
+
+
+def revue(stems):
+    """Planches de contrôle tools/.cache/scans/revue-<n>.jpg, 4 cartes par planche : carte d'ezremove, carte complétée,
+    en rose ce que le scan a corrigé (tirées des planches <carte>.scan.jpg)."""
+    for old in SCANS.glob('revue-*.jpg'):
+        old.unlink()
+    rows = []
+    for stem in stems:
+        p = STEP1 / f'{stem}.scan.jpg'
+        if not p.exists():
+            continue
+        a = np.asarray(Image.open(p))
+        w = SIZE[0]
+        row = np.concatenate([a[:, :w], a[:, 2 * w:3 * w], a[:, 3 * w:]], 1)
+        row = cv2.resize(row, (row.shape[1] // 2, row.shape[0] // 2), interpolation=cv2.INTER_AREA)
+        cv2.putText(row, stem, (8, 26), cv2.FONT_HERSHEY_SIMPLEX, .8, (255, 255, 255), 2, cv2.LINE_AA)
+        rows.append(row)
+    for i in range(0, len(rows), 4):
+        Image.fromarray(np.concatenate(rows[i:i + 4], 0)).save(SCANS / f'revue-{i // 4 + 1}.jpg', quality=85)
+    return (len(rows) + 3) // 4
+
+
+def tout(folder):
+    """Tout d'un coup : les scans pas encore vus du dossier, puis les cartes à compléter, leur image de base, les dos."""
+    seen_file = SCANS / 'vus.tsv'
+    seen = set(seen_file.read_text(encoding='utf-8').splitlines()) if seen_file.exists() else set()
+    for p in sorted(Path(folder).glob('*.png')):
+        key = f'{p.name}\t{p.stat().st_size}'
+        if p.stat().st_size and key not in seen:
+            print(f'== {p.name}')
+            decoupe(p)
+            seen.add(key)
+            seen_file.write_text(''.join(f'{k}\n' for k in sorted(seen)), encoding='utf-8')
+    todo = [s for s in sorted(registry()) if not (STEP1 / f'{s}.scan.png').exists()
+            or (STEP1 / f'{s}.scan.png').stat().st_mtime < (SCANS / f'{s}.png').stat().st_mtime]
+    done = [s for s in todo if complete(s)]
+    import base
+    import dos
+    base.main()
+    dos.main()
+    n = revue(done)
+    print(f'{len(done)} cartes complétées ; planches de contrôle : tools/.cache/scans/revue-1..{n}.jpg' if n else 'rien de nouveau')
 
 
 def main():
@@ -247,6 +294,8 @@ def main():
     elif cmd == 'complete':
         for stem in args or sorted(registry()):
             complete(stem)
+    elif cmd == 'tout':
+        tout(args[0] if args else Path.home() / 'Pictures' / 'Numérisations')
     elif cmd == 'etat':
         for stem, r in sorted(registry().items()):
             done = (STEP1 / f'{stem}.scan.png').exists()

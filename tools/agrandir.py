@@ -3,6 +3,9 @@
     python tools/agrandir.py             # celles qui manquent ou sont plus anciennes que l'image
     python tools/agrandir.py --refaire   # toutes
 
+Les cartes dont la face avant est scannée (tools/textes.py) : en 4 × (1376 × 1920), leurs textes nets par-dessus.
+Pas les R3 / R4 dont l'étape 1 est faite : leur @2x est la face refaite à partir de leurs calques (tools/personnage.py,
+1376 × 1920).
 Les images d'origine font 344 à 430 px de large. Deux modèles, chacun là où il est bon, raccordés en fondu :
 - l'illustration : Real-ESRGAN realesrgan-x4plus-anime (fait pour les dessins anime), ×4 puis ramené à ×2 ;
 - les textes (cadre du texte des R1 / R2, lignes de texte des R3 / R4 repérées par le détecteur de tools/masques.py,
@@ -40,8 +43,12 @@ SCALE = 2
 TEXT_TOP = .655  # repli si le cadre du texte n'est pas trouvé
 
 
+BASE = ROOT / 'tools' / '.cache' / 'base'  # R3 / R4 dont l'étape 1 est faite : face refaite par tools/personnage.py
+
+
 def sources():
-    return sorted(p for p in IMG.glob('*/GCG*.webp') if '.' not in p.stem and not p.stem.endswith('@2x'))
+    return sorted(p for p in IMG.glob('*/GCG*.webp') if '.' not in p.stem and not p.stem.endswith('@2x')
+                  and not (BASE / f'{p.stem}.png').exists())
 
 
 def target(p):
@@ -99,14 +106,17 @@ def upscaled(p, kind='art'):
 
 def finish(p):
     """Raccord de l'image agrandie par le modèle et de l'agrandissement classique, puis WebP."""
+    import textes
+    sharp = textes.layer_path(p.stem).exists()  # textes nets du scan de la face avant : en 4 × (les sorties des modèles)
     im = Image.open(p).convert('RGBA')
-    size = (im.width * SCALE, im.height * SCALE)
+    size = (im.width * (4 if sharp else SCALE), im.height * (4 if sharp else SCALE))
     classic = im.resize(size, Image.LANCZOS)
     art = Image.open(upscaled(p)).convert('RGB').resize(size, Image.LANCZOS)
     text = Image.open(upscaled(p, 'texte')).convert('RGB').resize(size, Image.LANCZOS)
     m = protect(p, size)[..., None]
     mix = np.asarray(art, np.float32) * (1 - m) + np.asarray(text, np.float32) * m
     res = Image.fromarray(np.clip(mix + .5, 0, 255).astype(np.uint8)).convert('RGBA')
+    res = textes.apply(res, p.stem)
     res.putalpha(classic.getchannel('A'))
     tmp = target(p).with_suffix('.tmp')
     res.save(tmp, 'WEBP', quality=84, method=6)
@@ -114,14 +124,8 @@ def finish(p):
     return p
 
 
-def main():
-    if not EXE.exists():
-        sys.exit(f'Real-ESRGAN absent : dézipper realesrgan-ncnn-vulkan (release v0.2.5.0) dans {ESRGAN}')
-    force = '--refaire' in sys.argv
-    todo = [p for p in sources() if force or not target(p).exists() or target(p).stat().st_mtime < p.stat().st_mtime]
-    if not todo:
-        print('rien à faire')
-        return
+def run_models(todo):
+    """Les deux modèles sur les images dont la sortie manque ou est plus ancienne que l'image."""
     for kind, (model, cache) in MODELS.items():
         cache.mkdir(parents=True, exist_ok=True)
         run = [p for p in todo if not upscaled(p, kind).exists() or upscaled(p, kind).stat().st_mtime < p.stat().st_mtime]
@@ -137,6 +141,17 @@ def main():
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main():
+    if not EXE.exists():
+        sys.exit(f'Real-ESRGAN absent : dézipper realesrgan-ncnn-vulkan (release v0.2.5.0) dans {ESRGAN}')
+    force = '--refaire' in sys.argv
+    todo = [p for p in sources() if force or not target(p).exists() or target(p).stat().st_mtime < p.stat().st_mtime]
+    if not todo:
+        print('rien à faire')
+        return
+    run_models(todo)
     # Le détecteur de texte (onnxruntime) prend plusieurs fils par processus : moins de processus.
     with ProcessPoolExecutor(max(1, (os.cpu_count() or 4) // 3)) as ex:
         for i, _ in enumerate(ex.map(finish, todo, chunksize=4), 1):

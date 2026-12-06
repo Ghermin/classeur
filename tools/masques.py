@@ -14,6 +14,9 @@ seulement si l'image change).
 - .m.webp (toutes les raretés) : où se pose le holo, toujours hors du personnage (R2 : et hors de presque tout le
   texte). R3 / R4 : pour le moment comme les R1 (leurs effets propres et leurs calques sont en pause : tag git
   calques-en-pause).
+- Personnages dont l'étape 1 est faite (tools/personnage.py, tools/.cache/masques/<carte>.perso.png) : leur masque à
+  eux, à la taille des @2x (688 × 960) ; R2 : hors du personnage et de tout le texte à l'intérieur du liseré
+  (<carte>(2).texte.png), le grain reste sur le bord et le liseré.
 - img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
   moyenne des contours de toutes les R2).
 Le détecteur de texte (text_lines) sert à tools/agrandir.py.
@@ -31,6 +34,8 @@ IMG = ROOT / 'img'
 GRADES = ('(1)', '(2)', '(3)', '(4)')
 MODEL = ROOT / 'tools' / '.cache' / 'modele' / 'isnetis.onnx'
 PERSONS = ROOT / 'tools' / '.cache' / 'personnages'
+MASQUES = ROOT / 'tools' / '.cache' / 'masques'  # masques du personnage de l'étape 1 (tools/personnage.py)
+CARD = (688, 960)
 FRAME = IMG / 'cadre-2.webp'
 TEXT_TOP = .655  # haut du cadre du texte (fraction de la hauteur)
 
@@ -156,11 +161,27 @@ def frame(files):
     alpha_png(np.asarray(img, np.float32) / 255).save(FRAME, 'WEBP', quality=80, method=6)
 
 
+def step1_files(path):
+    """Le masque du personnage de l'étape 1 (et le texte des R2), s'il existe."""
+    f = [MASQUES / f'{path.stem}.perso.png']
+    if grade_of(path) == '2':
+        f.append(MASQUES / f'{path.stem}.texte.png')
+    return f if f[0].exists() else []
+
+
 def masks(path):
     """Masque d'une carte, {sorte: image}, et l'image réduite (pour l'aperçu). Le reflet ou le grain couvre toute la
     carte, sauf le personnage (et, en R2, presque tout le texte) ; R3 / R4 comme R1 pour le moment."""
     grade = grade_of(path)
     im = Image.open(path).convert('RGBA')
+    step1 = step1_files(path)
+    if step1:  # étape 1 faite : son masque, à la taille des @2x
+        load = lambda f: np.asarray(Image.open(f).convert('L').resize(CARD, Image.BILINEAR), np.float32) / 255
+        alpha = np.asarray(im.resize(CARD, Image.BILINEAR), np.float32)[..., 3] / 255
+        m = (1 - load(step1[0])) * alpha
+        if len(step1) > 1 and step1[1].exists():
+            m *= 1 - load(step1[1])
+        return {'m': alpha_png(m)}, im.resize(CARD, Image.LANCZOS)
     w, h = im.size
     small = im.resize((w // 2, h // 2), Image.LANCZOS)
     alpha = np.asarray(small, np.float32)[..., 3] / 255
@@ -193,7 +214,7 @@ def outputs(path):
 def up_to_date(path):
     if needs_segment(path):
         return False
-    t = max(f.stat().st_mtime for f in (path, person_file(path)) if f.exists())
+    t = max(f.stat().st_mtime for f in (path, person_file(path), *step1_files(path)) if f.exists())
     return all(o.exists() and o.stat().st_mtime >= t for o in outputs(path).values())
 
 

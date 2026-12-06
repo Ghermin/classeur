@@ -5,6 +5,8 @@ son scan montre ce qu'ezremove a dû inventer sous les textes, la goutte des PV 
 
     python tools/scans.py decoupe "<scan.png>"   # trouve les cartes du scan, les redresse, les reconnaît
     python tools/scans.py complete [<carte>...]  # remplit la zone des textes de l'étape 1 avec le scan
+    python tools/scans.py sous-textes <carte>... # la vraie carte sous toute la zone des textes, texture de la carte
+                                                 # (voir sous_textes ; à choisir à la revue : tools/choix.py)
     python tools/scans.py greffe [<carte>...]    # les greffes (GREFFES) : une carte sans scan prend un morceau du scan
                                                  # d'une autre rareté du même personnage
     python tools/scans.py retouche [<carte>...]  # RETOUCHES (objet ajouté : couleurs et contour de la carte) et LUNES
@@ -18,6 +20,10 @@ résolution, débarrassées de la trame d'impression, redressées, rognées de l
 est reconnue (points SIFT) parmi les cartes sans texte de l'étape 1 ; écrite dans tools/.cache/scans/<carte>.png
 (si un scan de meilleure résolution de la même carte n'y est pas déjà), et notée dans tools/.cache/scans/scans.tsv.
 Les autres (dos commun, cartes pas encore passées à l'étape 1) : tools/.cache/scans/inconnues/.
+Une face avant (l'utilisateur a les R1 : leur face montre les mêmes textes que les R3 / R4, au même endroit) est
+reconnue à son cadre et à son bloc de texte (plus ressemblants à la R1 qu'au dos), remise à l'endroit : gardée à part, seulement pour les
+textes, dans tools/.cache/scans/faces/<numéro>(1).png (2752 × 3840, trame à peine lissée), registre faces.tsv ; le
+scan du dos de la carte n'est pas touché.
 
 complete : le scan est recalé sur la carte sans texte (homographie, points SIFT hors de la zone des textes), ses
 couleurs ramenées à celles de la carte (polynôme du 2e degré appris autour de la zone, puis l'écart lent qui reste,
@@ -44,6 +50,9 @@ ROOT = Path(__file__).resolve().parent.parent
 STEP1 = ROOT / 'tools' / '.cache' / 'etapes' / '1-sans-texte'
 SCANS = ROOT / 'tools' / '.cache' / 'scans'
 TSV = SCANS / 'scans.tsv'
+FACES = SCANS / 'faces'  # faces avant (des R1 : l'utilisateur a les R1), seulement pour les textes ; les dos restent les dos
+FACES_TSV = FACES / 'faces.tsv'
+FACE_SIZE = (2752, 3840)  # 4 × la carte de l'étape 1 : les petits caractères gardent leur détail
 SIZE = (688, 960)
 BIG = (SIZE[0] * 2, SIZE[1] * 2)
 DENOISE = 5  # force du débruitage du scan (fastNlMeans ; à 9, les détails pâles fondaient : le lotus de Ganyu)
@@ -219,17 +228,95 @@ def save_registry(reg):
             w.writerow(reg[k])
 
 
+def is_front(card, stem):
+    """Face avant ou dos ? La carte redressée est recalée sur la R1 (cadre, rectangle du texte, textes) et sur
+    l'illustration sans texte (le dos : bord à bord, sans texte) ; sur la bande du bord et le bloc de texte, la
+    ressemblance à chacune (corrélation normalisée : insensible aux tons du scan, plus ternes) et le nombre de points
+    SIFT en commun. Rend (face avant ?, score, retournée ?) ; score > 0 : face avant (marge mesurée sur les 9 faces et
+    les 21 dos du booster 1 : faces ≥ 0,19, dos ≤ -0,23)."""
+    cid = stem.split('(')[0]
+    r1p = ROOT / 'img' / cid.split('-')[0] / f'{cid}(1).webp'
+    if not r1p.exists():
+        return False, None, False
+    g = gray(card, 344)
+    s = sift()
+    k, d = s.detectAndCompute(g, None)
+    res = []
+    for ref in (np.asarray(Image.open(r1p).convert('RGB')), np.asarray(Image.open(STEP1 / f'{stem}.png').convert('RGB'))):
+        gr = gray(ref, 344)
+        kr, dr = s.detectAndCompute(gr, None)
+        H, n = homography(k, d, kr, dr)
+        if H is None:
+            res.append((-1., 1, False))
+            continue
+        w = cv2.warpPerspective(g, H, gr.shape[::-1], flags=cv2.INTER_AREA).astype(np.float32)
+        b = round(.06 * gr.shape[1])
+        band = np.zeros(gr.shape, bool)
+        band[:b], band[-b:], band[:, :b], band[:, -b:] = True, True, True, True
+        band[round(.66 * gr.shape[0]):round(.93 * gr.shape[0]), b:-b] = True  # le bloc de texte
+        m = band & (cv2.warpPerspective(np.full(g.shape, 255, np.uint8), H, gr.shape[::-1]) > 250)
+        x, y = w[m] - w[m].mean(), gr[m].astype(np.float32) - gr[m].mean()
+        ncc = float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-6))
+        res.append((ncc, max(n, 1), H[0, 0] < 0))  # (une carte à l'envers : H tourne d'un demi-tour)
+    score = res[0][0] - res[1][0] + .5 * np.log(res[0][1] / res[1][1])
+    return score > 0, float(score), res[0][2]
+
+
+def straighten_face(a, rect, dpi):
+    """La face avant redressée, à FACE_SIZE, la trame à peine lissée (les textes noirs sont imprimés pleins)."""
+    a = cv2.GaussianBlur(a, (0, 0), .9 * dpi / 1200)
+    (cx, cy), (w, h), ang = rect
+    trim = 45 * dpi / 1200
+    w, h = w - 2 * trim, h - 2 * trim
+    M = cv2.getRotationMatrix2D((cx, cy), ang, 1)
+    M[:, 2] += (w / 2 - cx, h / 2 - cy)
+    card = cv2.warpAffine(a, M, (round(w), round(h)), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    return cv2.resize(card, FACE_SIZE, interpolation=cv2.INTER_AREA if card.shape[1] > FACE_SIZE[0] else cv2.INTER_CUBIC)
+
+
+def faces():
+    if not FACES_TSV.exists():
+        return {}
+    with FACES_TSV.open(encoding='utf-8') as f:
+        return {r['carte']: r for r in csv.DictReader(f, delimiter='	')}
+
+
+def save_faces(reg):
+    FACES.mkdir(parents=True, exist_ok=True)
+    with FACES_TSV.open('w', encoding='utf-8', newline='') as f:
+        w = csv.DictWriter(f, ['carte', 'dpi', 'scan', 'score'], delimiter='	')
+        w.writeheader()
+        for k in sorted(reg):
+            w.writerow(reg[k])
+
+
 def decoupe(scan):
     scan = Path(scan)
     im = Image.open(scan)
     dpi = round(im.info.get('dpi', (300,))[0])
     a = np.asarray(im.convert('RGB'))
-    refs, reg = references(), registry()
+    refs, reg, freg = references(), registry(), faces()
     (SCANS / 'inconnues').mkdir(parents=True, exist_ok=True)
     for i, (box, rect) in enumerate(find_cards(a, dpi)):
         x0, y0, x1, y1 = box
         card = straighten(a[y0:y1, x0:x1], rect, dpi)
         stem, n = identify(card, refs)
+        front, score, flipped = is_front(card, stem) if stem else (False, None, False)
+        if front:
+            # une face avant (R1) : seulement pour les textes, à part ; le scan du dos de la carte n'est pas touché
+            fid = stem.split('(')[0] + '(1)'
+            if fid in freg and int(freg[fid]['dpi']) > dpi:
+                print(f'carte {i} : face avant de {fid}, déjà là à {freg[fid]["dpi"]} dpi')
+                continue
+            FACES.mkdir(parents=True, exist_ok=True)
+            face = straighten_face(a[y0:y1, x0:x1], rect, dpi)
+            if flipped:
+                face = np.ascontiguousarray(face[::-1, ::-1])
+            Image.fromarray(face).save(FACES / f'{fid}.png', optimize=True)
+            freg[fid] = {'carte': fid, 'dpi': dpi, 'scan': scan.name, 'score': f'{score:.2f}'}
+            save_faces(freg)
+            print(f'carte {i} : face avant de {fid} ({n} points, score {score:.2f}{", retournée" if flipped else ""}, {dpi} dpi)')
+            continue
         if stem is None:
             out = SCANS / 'inconnues' / f'{scan.stem}-{i}.png'
             print(f'carte {i} : pas reconnue ({n} points), {out.relative_to(ROOT)}')
@@ -383,6 +470,65 @@ def complete(stem):
     vis = of * (1 - .5 * soft) + .5 * soft * np.array([1, .2, .5])
     sheet = np.concatenate([of, mapped, out, vis], 1)
     Image.fromarray(u8(sheet)).save(STEP1 / f'{stem}.scan.jpg', quality=88)
+    return True
+
+
+def sous_textes(stem):
+    """La vraie carte sous toute la zone des textes (pas seulement là où l'image sans texte s'est trompée), avec la
+    texture de la carte : le scan débruité est ramené à la résolution d'origine des cartes (344 px) puis agrandi par le
+    même modèle que les @2x (tools/base.py, realesrgan-x4plus-anime), recalé (comme complete), ses couleurs calées sur
+    toute la carte hors des textes (polynôme, puis l'écart lent couleur par couleur) ; posé dans la zone des textes
+    élargie de 2 px, fondu de 1,5 px (12 px au bord de ce que le scan couvre). Hors des textes, la carte telle quelle.
+    Validé sur Ganyu R3 (2026-12-06). Sorties : <carte>.sous-textes.png (688 × 960) et .sous-textes.jpg (planche :
+    carte, scan recalé, résultat), dans tools/.cache/etapes/1-sans-texte/."""
+    import base
+    u8 = lambda x: (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)
+    o = np.asarray(Image.open(STEP1 / f'{stem}.png').convert('RGB'))
+    zone = np.asarray(Image.open(STEP1 / f'{stem}.zone.png')) > 127
+    sc = np.asarray(Image.open(SCANS / f'{stem}.png').convert('RGB'))
+    den = cv2.fastNlMeansDenoisingColored(sc, None, 4, 4, 7, 21)
+    s344 = cv2.resize(den, (SIZE[0] // 2, SIZE[1] // 2), interpolation=cv2.INTER_AREA)
+    small = np.asarray(Image.fromarray(base.upscale(base.ART, [s344])[0]).resize(SIZE, Image.LANCZOS))
+    s = sift()
+    avoid = (cv2.dilate(zone.astype(np.uint8), np.ones((9, 9), np.uint8)) == 0).astype(np.uint8) * 255
+    ko, do = s.detectAndCompute(cv2.cvtColor(o, cv2.COLOR_RGB2GRAY), avoid)
+    ks, ds = s.detectAndCompute(cv2.cvtColor(small, cv2.COLOR_RGB2GRAY), None)
+    H, n = homography(ks, ds, ko, do)
+    if H is None or n < 40:
+        print(f'{stem} : scan pas recalé ({n} points)')
+        return False
+    warped = cv2.warpPerspective(small, H, SIZE, flags=cv2.INTER_CUBIC)
+    valid = cv2.warpPerspective(np.full(small.shape[:2], 255, np.uint8), H, SIZE) > 250
+    valid = cv2.erode(valid.astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool)
+    warped, valid = refine(o, zone, warped, valid)
+    of, wf = o.astype(np.float32) / 255, warped.astype(np.float32) / 255
+    known_m = ~cv2.dilate(zone.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool) & valid
+    coef, *_ = np.linalg.lstsq(poly(wf[known_m]), of[known_m], rcond=None)
+    mapped = np.clip(poly(wf) @ coef, 0, 1)
+    known = known_m.astype(np.float32)
+    diff = (of - mapped) * known[..., None]
+    slow = cv2.GaussianBlur(diff, (0, 0), 18) / np.maximum(cv2.GaussianBlur(known, (0, 0), 18), 1e-3)[..., None]
+    ring = (cv2.dilate(zone.astype(np.uint8), np.ones((61, 61), np.uint8)) > 0) & known_m
+    sample = mapped[ring][::max(1, int(ring.sum()) // 20000)].astype(np.float32)
+    _, _, centers = cv2.kmeans(sample, 10, None, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 30, 1e-3), 3,
+                               cv2.KMEANS_PP_CENTERS)
+    w = np.exp(-((mapped[..., None, :] - centers) ** 2).sum(-1) / (2 * .05 ** 2))
+    w /= w.sum(-1, keepdims=True) + 1e-6
+    cnum, cden = np.zeros_like(mapped), np.zeros(zone.shape, np.float32)
+    for k in range(len(centers)):
+        wk = w[..., k]
+        cnum += wk[..., None] * cv2.GaussianBlur(diff * wk[..., None], (0, 0), 30)
+        cden += wk * cv2.GaussianBlur(known * wk, (0, 0), 30)
+    trust = np.clip(cden / .02, 0, 1)[..., None]
+    mapped = np.clip(mapped + trust * cnum / np.maximum(cden, 1e-6)[..., None] + (1 - trust) * slow, 0, 1)
+    soft = cv2.GaussianBlur(cv2.dilate(zone.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.5)
+    soft = (soft * np.clip(cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5) / 12, 0, 1))[..., None]
+    out = of * (1 - soft) + mapped * soft
+    err = np.abs(of - mapped).mean(-1)
+    print(f'{stem} : {n} points, écart hors textes {err[known_m].mean():.3f}, autour {err[ring].mean():.3f} ; '
+          f'zone couverte par le scan {(zone & valid).sum() / max(zone.sum(), 1):.0%}')
+    Image.fromarray(u8(out)).save(STEP1 / f'{stem}.sous-textes.png', optimize=True)
+    Image.fromarray(u8(np.concatenate([of, mapped, out], 1))).save(STEP1 / f'{stem}.sous-textes.jpg', quality=88)
     return True
 
 
@@ -645,6 +791,9 @@ def main():
     elif cmd == 'complete':
         for stem in args or sorted(registry()):
             complete(stem)
+    elif cmd == 'sous-textes':
+        for stem in args:
+            sous_textes(stem)
     elif cmd == 'greffe':
         for stem in args or GREFFES:
             greffe(stem)

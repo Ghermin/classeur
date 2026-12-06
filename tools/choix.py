@@ -17,6 +17,8 @@ Selon la version choisie :
   réduite à la taille de la carte) ; les bords qu'elle ne couvre pas, le Text Remover (comble).
 Tout le montage (recalage, collages, couleurs) se fait avant l'agrandissement : tools/base.py agrandit ensuite l'image
 finie, une seule fois, ce qui adoucit aussi les coutures.
+- scan sous tous les textes (tools/scans.py sous-textes) : la vraie carte sous toute la zone des textes, avec la
+  texture et les couleurs de la carte (<carte>.sous-textes.png, 688 × 960 : agrandie ensuite par tools/base.py).
 - montages et essais (v1, v2, v3, essai scan complet de Mona) : l'image choisie, figée au moment de la revue dans
   choix/<carte>.figee.png (ses sources ont changé depuis) ; jamais refaite, seulement retouchée.
 Puis RETOUCHES : les remarques de la revue sur les couleurs (fond raccordé à ce qui l'entoure).
@@ -68,7 +70,7 @@ Image.MAX_IMAGE_PIXELS = None
 
 
 def kind(titre):
-    for prefix, k in (('Scan de la vraie carte', 'scan'), ('Text Remover V2', 'ezremove'),
+    for prefix, k in (('Scan sous tous les textes', 'sous-textes'), ('Scan de la vraie carte', 'scan'), ('Text Remover V2', 'ezremove'),
                       ('GPT Image 2.6 Flare, brut', 'repasse-gpt26'), ('Nano Banana, brut', 'repasse')):
         if titre.startswith(prefix):
             return k
@@ -465,6 +467,13 @@ def main(args):
             out, notes[s] = recale(s, rgb(SRC / f'{s}.{k}.png'))
             Image.fromarray(retouche(s, out)).save(p, optimize=True)
             print(f'{s} {k} : {notes[s]}', flush=True)
+        elif k == 'sous-textes' and (redo or not p.exists()):
+            f = STEP1 / f'{s}.sous-textes.png'
+            if not f.exists():
+                scans.sous_textes(s)
+            Image.fromarray(retouche(s, rgb(f))).save(p, optimize=True)
+            notes[s] = 'scan sous tous les textes (scans.py sous-textes)'
+            print(f'{s} : {notes[s]}', flush=True)
         elif k == 'figée' and (redo or not p.exists()):
             f = OUT / f'{s}.figee.png'
             if not f.exists():

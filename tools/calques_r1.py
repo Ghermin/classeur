@@ -319,7 +319,16 @@ def layers(cid):
     # seulement là où elles sont imprimées sur toutes les cartes (marques à gauche, numéro à droite) : pas un trait
     # de l'illustration entre les deux
     ys = (y1 + 3, H - bottom - 2)
+    zones = box(50, ys[0], 260, ys[1]) | box(486, ys[0], 604, ys[1])
     ligne = (outlined(r1, raw, box(50, ys[0], 260, ys[1]), 18) | outlined(r1, raw, box(486, ys[0], 604, ys[1]), 18)) & ~rarete
+    # ces caractères sont gris foncé cernés de blanc : leur liseré blanc (~2 px) en fait partie (pas d'effet dessus)
+    # seulement les morceaux tout entiers dans la hauteur de la ligne (pas une traînée ni un bord de chaussure)
+    rows = ligne.sum(1).astype(np.float32)
+    c = int(np.argmax(np.convolve(rows, np.ones(13), 'same')))
+    k, lab, st, _ = cv2.connectedComponentsWithStats(ligne.astype(np.uint8))
+    ligne = np.isin(lab, [i for i in range(1, k) if st[i, 1] >= c - 9 and st[i, 1] + st[i, 3] <= c + 10])
+    halo = cv2.dilate(ligne.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))).astype(bool)
+    ligne = halo & zones & ~rarete
     # caractères pleins : leurs trous bouchés (un trait du contour interrompu laissait des trous dans les lettres)
     ligne = fill(cv2.morphologyEx(ligne.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))))
     k, lab, st, _ = cv2.connectedComponentsWithStats(ligne.astype(np.uint8))

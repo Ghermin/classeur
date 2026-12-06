@@ -53,6 +53,16 @@ LUNE_FLARE = {'GCG01B-C009(3)'}  # Sara : la lune derrière la goutte, le bandea
 ICONE = {'GCG01B-C012(3)': (360 / 688, 700 / 960, 440 / 688, 760 / 960)}  # Jean : icône des dégâts physiques restée
 # sur la jambe (cadre où la chercher, en fraction de la carte) ; remplacée par GPT Flare brut (la carte complétée
 # par le scan en garde un trait brun).
+# Validation finale (2026-12-06), posée sur la version choisie (voir revue3) :
+GOUTTE_FLARE = {'GCG01B-C003(3)', 'GCG01B-C007(3)'}  # Text Remover brut, sa goutte des PV restée : fond de GPT Flare brut
+RESTE_ICONE = {  # reste de l'icône des dégâts physiques : cadre (en fraction de la carte) ; trait : ce qui y est plus
+    # sombre que le fond autour ; tout : l'ellipse du cadre entière
+    'GCG01B-C007(4)': ((780 / 1376, 1545 / 1920, 832 / 1376, 1572 / 1920), 'trait'),  # haut de l'épée, sur la jambe
+    'GCG01B-C015(4)': ((768 / 1376, 1482 / 1920, 846 / 1376, 1512 / 1920), 'trait'),  # haut de l'épée, entre les jambes
+    'GCG01B-C014(3)': ((878 / 1376, 1414 / 1920, 976 / 1376, 1494 / 1920), 'tout'),  # l'icône entière, jambe (GPT Flare)
+}
+BANDEAU_NANO = {'GCG01B-C014(4)'}  # Text Remover brut, son bandeau du nom resté : Nano Banana brut
+SCAN_ZOOM = {'GCG01B-C016(3)'}  # scan agrandi jusqu'à couvrir toute la carte : rien d'ajouté (voir scan_complet)
 CALQUES = ROOT / 'tools' / '.cache' / 'calques'  # <carte>.formes.png : goutte et bandeau
 Image.MAX_IMAGE_PIXELS = None
 
@@ -283,8 +293,31 @@ def scan_complet(stem):
     trust = np.clip(cden / .02, 0, 1)[..., None]
     mapped = np.clip(wf + trust * cnum / np.maximum(cden, 1e-6)[..., None] + (1 - trust) * slow, 0, 1)
     err = np.abs(lo(of, 1.5) - lo(mapped, 1.5)).mean(-1)[known_b].mean()
+    if stem in SCAN_ZOOM:  # le plus grand cadre (aux proportions de la carte) tout entier dans le scan, agrandi
+        k, x0, y0 = _cadre_plein(valid)
+        corr = cv2.resize(mapped - wf, (2 * size[0], 2 * size[1]), interpolation=cv2.INTER_CUBIC)
+        Z = np.float32([[k, 0, -2 * k * x0], [0, k, -2 * k * y0]])
+        big = cv2.warpAffine(np.clip(big.astype(np.float32) / 255 + corr, 0, 1), Z, (2 * size[0], 2 * size[1]),
+                             flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        return (u8(cv2.resize(big, size, interpolation=cv2.INTER_AREA)),
+                f'{int(inl.sum())} points, écart {err:.3f}, scan agrandi × {k:.3f} (rien d\'ajouté)')
     merged, note = comble_scan(u8(mapped), valid, sc, Hm, m, rr, ref)
     return merged, f'{int(inl.sum())} points, écart {err:.3f}, hors du scan {1 - valid.mean():.2%}{note}'
+
+
+def _cadre_plein(valid):
+    """Le plus petit agrandissement k (et le coin x0, y0 du cadre de w / k × h / k px gardé, le plus près du centre)
+    tel que tout le cadre soit dans valid."""
+    h, w = valid.shape
+    integ = cv2.integral((~valid).astype(np.uint8)).astype(np.int64)
+    for k in np.arange(1, 1.4, .002):
+        rw, rh = int(np.ceil(w / k)), int(np.ceil(h / k))
+        bad = integ[rh:, rw:] - integ[:-rh, rw:] - integ[rh:, :-rw] + integ[:-rh, :-rw]
+        ys, xs = np.nonzero(bad == 0)
+        if len(ys):
+            i = np.argmin((xs - (w - rw) / 2) ** 2 + (ys - (h - rh) / 2) ** 2)
+            return w / rw, int(xs[i]), int(ys[i])
+    raise SystemExit('scan trop petit pour couvrir la carte')
 
 
 def _ell(r):
@@ -340,12 +373,54 @@ def revue2(stem, a):
     return a
 
 
+def revue3(stem, a):
+    """Les remarques de la validation finale : bandeau du nom resté sur le Text Remover brut, remplacé par Nano
+    Banana brut recalé dans sa forme élargie de 8 px, couleurs raccordées, fondu sur 6 px (BANDEAU_NANO) ; goutte des PV restée sur le Text Remover brut, remplacée par GPT Flare
+    brut recalé dans sa forme (calque formes, la forme en haut à gauche) élargie de 10 px, couleurs raccordées, fondu
+    sur 8 px (GOUTTE_FLARE) ; reste d'une icône (RESTE_ICONE) : dans son cadre, ce qui est plus sombre que le fond
+    autour (trait du contour), élargi de 3 px, ou l'icône entière (ellipse du cadre), rebouché par LaMa (puis lissé, filtre médian, pour l'icône entière)."""
+    h, w = a.shape[:2]
+    px = lambda v: max(1, round(v * w / 688))
+    if stem in GOUTTE_FLARE:
+        shapes = cv2.resize(np.asarray(Image.open(CALQUES / f'{stem}.formes.png').convert('L')), (w, h)) > 127
+        n, cc, st, cen = cv2.connectedComponentsWithStats(shapes.astype(np.uint8))
+        i = 1 + int(np.argmin(cen[1:, 0] + cen[1:, 1]))  # (la goutte : en haut à gauche)
+        drop = cv2.dilate((cc == i).astype(np.uint8), _ell(px(10))).astype(bool)
+        fl, _ = recale(stem, rgb(SRC / f'{stem}.repasse-gpt26.png'), (w, h))
+        a = comble(a, ~drop, fl, px(8))
+    if stem in BANDEAU_NANO:
+        shapes = cv2.resize(np.asarray(Image.open(CALQUES / f'{stem}.formes.png').convert('L')), (w, h)) > 127
+        n, cc, st, cen = cv2.connectedComponentsWithStats(shapes.astype(np.uint8))
+        i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_WIDTH]))  # (le bandeau : la forme la plus large)
+        band = cv2.dilate((cc == i).astype(np.uint8), _ell(px(8))).astype(bool)
+        nb, _ = recale(stem, rgb(SRC / f'{stem}.repasse.png'), (w, h))
+        a = comble(a, ~band, nb, px(6))
+    if stem in RESTE_ICONE:
+        import sans_texte
+        cadre, mode = RESTE_ICONE[stem]
+        x0, y0, x1, y1 = (round(v * s_) for v, s_ in zip(cadre, (w, h, w, h)))
+        f = a.astype(np.float32)
+        m = np.zeros((h, w), np.uint8)
+        if mode == 'tout':
+            cv2.ellipse(m, ((x0 + x1) // 2, (y0 + y1) // 2), ((x1 - x0) // 2, (y1 - y0) // 2), 0, 0, 360, 1, -1)
+        else:
+            lum = f.mean(-1)
+            m[y0:y1, x0:x1] = (lum < cv2.GaussianBlur(lum, (0, 0), px(5)) - 6)[y0:y1, x0:x1]
+            m = cv2.dilate(m, _ell(px(3)))
+        m = m.astype(np.float32)
+        m = cv2.GaussianBlur(m, (0, 0), 1)
+        a = u8(sans_texte.lama(f / 255, m))
+        if mode == 'tout':  # (LaMa y laisse un grain marbré : lissé, les contours gardés)
+            a = u8((a * (1 - m[..., None]) + cv2.medianBlur(a, 2 * px(3) + 1) * m[..., None]) / 255)
+    return a
+
+
 def retouche(stem, a, grow=14):
-    """Les remarques de la 2e revue (revue2), puis le fond derrière la goutte et le bandeau (leurs formes, élargies) ramené à celui d'autour : un dégradé lisse
+    """Les remarques de la 2e revue (revue2) et de la validation finale (revue3), puis le fond derrière la goutte et le bandeau (leurs formes, élargies) ramené à celui d'autour : un dégradé lisse
     est ajusté sur le fond autour (Lab ; pixels proches de sa couleur, sur 90 px) ; dans la forme, l'écart entre ce
     dégradé et les pixels de fond (vus de près, 6 px) est ajouté à tout ce qui n'est pas loin du fond (la tige qui
     passe derrière garde son dessin ; les cheveux, sombres, ne bougent pas), fondu sur les bords."""
-    a = revue2(stem, a)
+    a = revue3(stem, revue2(stem, a))
     if stem not in RETOUCHES:
         return a
     h, w = a.shape[:2]

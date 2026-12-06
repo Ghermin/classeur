@@ -266,6 +266,12 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .tile:not(.owned) .holo, .tile:not(.owned) .glare { display: none; }
 
 /* Ta photo remplace le dessin ; la brillance de la rareté passe par-dessus. */
+.wip {
+  position: absolute; left: 50%; bottom: 1.2%; z-index: 5; transform: translateX(-50%); pointer-events: none;
+  padding: .9cqi 2.4cqi; border-radius: 99px; white-space: nowrap;
+  font: 700 3.8cqi/1 var(--pg-mono); letter-spacing: .04em; text-transform: uppercase;
+  color: rgba(255, 255, 255, .85); background: rgba(0, 0, 0, .42); opacity: .8;
+}
 .cf-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
 .cf-lv {
   position: absolute; right: 5%; bottom: 3.5%; z-index: 3; padding: 1.2cqi 2.6cqi; border-radius: 99px;

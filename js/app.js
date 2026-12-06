@@ -124,6 +124,11 @@ function imageUrl(id, g) {
   return null;
 }
 
+// Boosters dont les images sont validées ; les cartes des autres boosters portent un petit filigrane « Work in progress ».
+const VALIDES = new Set(['GCG01B']);
+const wipHtml = (card) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VALIDES.has(card.set)
+  ? '<span class="wip" aria-hidden="true">Work in progress</span>' : '';
+
 function faceHtml(card, g, { big = false } = {}) {
   const icon = card.type === 'personnage' ? (card.element || 'neutre') : card.sub === 'resonance' && card.element ? card.element : card.sub;
   const meta = card.type === 'personnage' ? (ELEMENTS[card.element] || 'Personnage') : SUBS[card.type][card.sub];
@@ -135,7 +140,7 @@ function faceHtml(card, g, { big = false } = {}) {
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}"${shine.style}>
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>
-      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>
+      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>${wipHtml(card)}
     </div>`;
   }
   return `
@@ -151,7 +156,7 @@ function faceHtml(card, g, { big = false } = {}) {
         </div>
         <div class="cf-foot"><span>${esc(card.id)}</span><b>${GRADES[g].label}</b></div>
       </div>
-      <i class="holo"></i><i class="glare"></i>
+      <i class="holo"></i><i class="glare"></i>${wipHtml(card)}
     </div>`;
 }
 

@@ -15,8 +15,10 @@ par endroits :
 - perso : le masque du personnage de la R3 (tools/personnage.py) en entier, aussi sous le texte et en bas de la carte ;
 - fond : toute la carte, sous le reste ; il reçoit le holo, que les calques posés dessus cachent là où ils sont
   (empilement : fond, perso, puis texte, contour, pv, nom, icones ; .m.webp en est le résultat aplati).
-La goutte et le bandeau sont les mêmes sur toutes les R1 : un gabarit commun (gabarits()). Icônes, rareté et marques :
-seulement les caractères, jusqu'à leur contour foncé.
+Le cadre, la goutte, le bandeau et la rareté sont les mêmes sur toutes les R1 : ceux de Ganyu (cadre : ref_frame ; les
+autres : gabarits()), posés sur chaque carte d'après le décalage de son cadre (frame_offsets, follow : les cartes ne
+sont pas toutes rognées pareil). Icônes et marques : seulement les dessins et les caractères, jusqu'à leur contour
+foncé ; si le cadre de Ganyu doit changer, supprimer masques/gabarit-r1.cadre.png.
 Sorties tools/.cache/masques/<carte>(1).<calque>.png (0 à 1), lues par tools/masques.py.
 """
 import sys
@@ -146,29 +148,65 @@ def _edge(rows):
     return int(np.median([np.argmin(r) if not r.all() else len(r) for r in rows]))
 
 
-def _line_edge(p, e):
-    """Sur un profil de luminance pris depuis le bord, le bord intérieur du trait du cadre près de e : le creux du
-    trait, puis le premier pixel revenu à mi-chemin de l'illustration (celui d'avant, à moitié trait, reste au cadre)."""
-    m = e - 5 + int(np.argmin(p[e - 5:e + 4]))
-    target = (p[m] + p[m + 1:m + 7].max()) / 2
-    for i in range(m + 1, m + 7):
-        if p[i] >= target:
-            return i
-    return e
+REF = 'GCG01B-C001'  # Ganyu : son cadre validé à l'œil (bord intérieur du trait à 31 px de chaque bord)
+REF_EDGE = 31
 
 
-def snap_frame(r1, f):
+def _profiles(r1):
+    """Luminance moyenne depuis chaque bord (gauche, droite, haut, bas), le long de la partie droite du côté."""
+    lum = r1.astype(np.float32).mean(-1)
+    return (lum[250:700, :60].mean(0), lum[250:700, ::-1][:, :60].mean(0),
+            lum[:60, 220:470].mean(1), lum[::-1][:60, 220:470].mean(1))
+
+
+_ref_profiles = None
+
+
+def frame_offsets(r1):
+    """De combien le cadre de cette carte est rentré de chaque côté par rapport à Ganyu (au dixième de pixel) : le
+    dehors du trait (le beige, puis le début du trait), imprimé pareil sur toutes les cartes, calé sur celui de
+    Ganyu. (Le dedans ne sert pas : une illustration plus sombre que le trait le ferait paraître plus large.) Les
+    cartes ne sont pas toutes rognées pareil : jusqu'à ~2 px de plus de chaque côté."""
+    global _ref_profiles
+    if _ref_profiles is None:
+        _ref_profiles = _profiles(P.rgb(P.card(REF, 1)))
+    idx = np.arange(14, 30, dtype=np.float32)
+    out = []
+    for p, q in zip(_ref_profiles, _profiles(r1)):
+        errs = [(((np.interp(idx + s, np.arange(len(q)), q) - p[14:30]) ** 2).mean(), s) for s in np.arange(-5, 5.01, .1)]
+        out.append(float(min(errs)[1]))
+    return out  # gauche, droite, haut, bas
+
+
+def follow(m, offs, border=0.):
+    """Un calque du gabarit (calé sur Ganyu) posé sur cette carte : étiré d'un bord intérieur du cadre à l'autre."""
+    ol, orr, ot, ob = offs
+    e = REF_EDGE
+    sx = (W - 2 * e - ol - orr) / (W - 2 * e)
+    sy = (H - 2 * e - ot - ob) / (H - 2 * e)
+    a = np.float32([[sx, 0, e + ol - e * sx], [0, sy, e + ot - e * sy]])
+    return cv2.warpAffine(m.astype(np.float32), a, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT,
+                          borderValue=border)
+
+
+def ref_frame():
+    """Le cadre de Ganyu, validé à l'œil (côtés calés sur le trait, coins tracés sur le trait par hug), gardé dans
+    masques/gabarit-r1.cadre.png : le même pour toutes les R1, posé sur chacune par follow (là où l'illustration a
+    la couleur du trait, le tracer carte par carte se tromperait)."""
+    path = gabarit_path('cadre')
+    if not path.exists():
+        r1, *_ = compare(REF)
+        P.save_l(soft(hug(r1, snap_frame(r1, gabarits()['contour'], (0, 0, 0, 0))), .4), path)
+    return P.load_l(path, P.CARD)
+
+
+def snap_frame(r1, f, offs):
     """Le cadre du gabarit calé sur le trait de la carte : chaque côté droit va jusqu'au bord intérieur du trait de
-    cette carte, au pixel près (la médiane le floute d'un ou deux pixels : les cartes des autres boosters sont
-    ramenées à 688 × 960) ; les coins suivent, décalés d'autant."""
-    lum = r1.mean(-1)
+    cette carte (celui de Ganyu, décalé de frame_offsets) ; les coins suivent, décalés d'autant."""
     b = f > .5
     xl, yt = _edge(b[250:700, :W // 2]), _edge(b[:H // 2, 220:470].T)
     xr, yb = _edge(b[250:700, ::-1][:, :W // 2]), _edge(b[::-1][:H // 2, 220:470].T)
-    cl = _line_edge(lum[250:700, :60].mean(0), xl)
-    cr = _line_edge(lum[250:700, ::-1][:, :60].mean(0), xr)
-    ct = _line_edge(lum[:60, 220:470].mean(1), yt)
-    cb = _line_edge(lum[::-1][:60, 220:470].mean(1), yb)
+    cl, cr, ct, cb = (int(round(REF_EDGE + o)) for o in offs)
     out = (~box(cl, ct, W - cr, H - cb)).astype(np.float32)
     c = 72
     for (ys, xs, dx, dy) in ((slice(0, c), slice(0, c), cl - xl, ct - yt), (slice(0, c), slice(W - c, W), xr - cr, ct - yt),
@@ -188,8 +226,11 @@ def hug(r1, f, c=72, r=4):
     inner = cv2.erode((~m).astype(np.uint8), k).astype(bool)
     band = cv2.dilate(m.astype(np.uint8), k).astype(bool) & ~cv2.erode(m.astype(np.uint8), k).astype(bool)
     # la couleur du trait : le creux de chaque rangée du côté gauche
+    # (le plus sombre des pixels bruns, rouge > vert > bleu : pas un fond sombre bleu ou vert de l'illustration)
     xl = _edge(m[250:700, :W // 2])
-    cols = xl - 6 + np.argmin(lum[250:700, xl - 6:xl + 6], 1)
+    seg = img[250:700, xl - 7:xl + 7]
+    brun = (seg[..., 0] > seg[..., 1] + 10) & (seg[..., 1] > seg[..., 2] + 10)
+    cols = xl - 7 + np.argmin(np.where(brun, seg.mean(-1), 999), 1)
     line = np.median(img[np.arange(250, 700), cols], 0)
     # la couleur de l'illustration qui borde chaque pixel (moyenne locale de l'intérieur)
     wi = cv2.GaussianBlur(inner.astype(np.float32), (0, 0), 3) + 1e-6
@@ -204,10 +245,10 @@ def hug(r1, f, c=72, r=4):
     free = inner | (band & ~trait)
     n, lab = cv2.connectedComponents(free.astype(np.uint8), connectivity=4)
     keep = np.unique(lab[inner])
-    out = m.copy()
     traced = fill_small(~np.isin(lab, keep[keep > 0]), 20)
     # sans crochet ni entaille d'un pixel (pixels mêlés trait/illustration dans le creux des encoches)
     traced = cv2.medianBlur(traced.astype(np.uint8) * 255, 3) > 127
+    out = m.copy()
     for ys, xs in ((slice(0, c), slice(0, c)), (slice(0, c), slice(W - c, W)), (slice(H - c, H), slice(0, c)),
                    (slice(H - c, H), slice(W - c, W))):
         out[ys, xs] = traced[ys, xs]
@@ -296,7 +337,7 @@ def gabarits(force=False):
     return out
 
 
-def outlined(r1, raw, zone, maxh, min_area=3):
+def outlined(r1, raw, zone, maxh, min_area=3, cores_only=False):
     """Ce qui est imprimé cerné de gris foncé (caractères, icônes), au pixel près : le contour foncé (là où la carte
     diffère de l'illustration, en morceaux pas plus hauts que maxh), et ce qu'il enferme seulement si c'est blanc (le
     cœur d'un trait, l'intérieur d'une icône) ; l'intérieur d'un « o » ou le ciel entre une flèche et sa légende
@@ -318,13 +359,29 @@ def outlined(r1, raw, zone, maxh, min_area=3):
         part = lab == i
         if (white & part).sum() >= .5 * a:
             cores |= part
-    return d | cores
+    return cores if cores_only else d | cores
 
 
-def icons(r1, raw, zone):
-    """Les icônes du coin et leurs légendes, jusqu'à leur contour foncé et rien à côté (outlined). (Les icônes du jeu
-    du Drive, icones-jeu/UI_Gcg_Tag_*, ne collent pas au trait près : plus fines, dessinées autrement.)"""
-    return outlined(r1, raw, zone, 80, 20)
+def icons(r1, raw, zone, frame):
+    """Les icônes du coin et leurs légendes : blanches cernées de gris foncé. Leur blanc : l'encre blanche neutre que
+    la carte pose sur l'illustration (sur un fond sombre, le contour foncé s'y perd), sans les longs traits d'un pixel
+    (le bord d'une forme blanche de l'illustration, recalée à un pixel près), plus le blanc qu'enferme un contour foncé
+    (outlined : sur un fond pâle, le blanc ne diffère pas de l'illustration). Morceaux réunis, petits trous bouchés
+    (détails foncés dans l'icône), puis leur contour foncé (~2 px). (Les icônes du jeu du Drive,
+    icones-jeu/UI_Gcg_Tag_*, ne collent pas au trait près : plus fines, dessinées autrement.)"""
+    lum, sat = r1.mean(-1), r1.max(-1) - r1.min(-1)
+    wi = ((lum > 170) & (sat < 28) & (raw > SEUIL) & zone & ~frame).astype(np.uint8)
+    dt = cv2.distanceTransform(np.pad(wi, 1), cv2.DIST_L2, 3)[1:-1, 1:-1]
+    k, lab, st, _ = cv2.connectedComponentsWithStats(wi)
+    mx = np.zeros(k)
+    np.maximum.at(mx, lab.ravel(), dt.ravel())
+    wi = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= 3 and not (mx[i] < 1.4 and max(st[i, 2], st[i, 3]) >= 20)])
+    wi |= outlined(r1, raw, zone, 80, 20, cores_only=True) & ~frame
+    ell = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n))
+    g = fill_small(cv2.morphologyEx(wi.astype(np.uint8), cv2.MORPH_CLOSE, ell(5)).astype(bool), 150)
+    k, lab, st, _ = cv2.connectedComponentsWithStats(g.astype(np.uint8))
+    g = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= 15])
+    return cv2.dilate(g.astype(np.uint8), ell(5)).astype(bool) & ~frame
 
 
 def layers(cid):
@@ -334,16 +391,23 @@ def layers(cid):
     g = gabarits()  # cadre, goutte, bandeau, marques et rareté : les mêmes sur toutes les R1
 
     # Icônes du coin : chaque dessin et sa légende, jusqu'à leur contour foncé.
-    icones = icons(r1, raw, box(W - right - 95, top + 4, W - right, 250))
+    offs = frame_offsets(r1)  # le cadre de cette carte par rapport à celui de Ganyu
+    g['rarete'] = follow(g['rarete'], offs)  # la rareté suit le cadre, comme la goutte et le bandeau
+    cadre_doux = follow(ref_frame(), offs, 1.)  # le cadre de Ganyu posé sur cette carte
+    cadre = cadre_doux > .5
+    icones = icons(r1, raw, box(W - right - 95, top + 4, W - right, 250), cadre)
 
-    # Rectangle du texte : la grande tache du bas (le voile blanc), ramenée à un rectangle aux coins arrondis.
-    low = o & box(left, 520, W - right, H - bottom)
-    low = cv2.morphologyEx(low.astype(np.uint8), cv2.MORPH_OPEN, np.ones((15, 15), np.uint8))
-    blob = biggest(low)
-    rows, cols = blob.mean(1), blob.mean(0)
-    ys = np.where(rows > .5 * rows.max())[0]
-    xs = np.where(cols > .5 * cols.max())[0]
-    y0, y1, x0, x1 = ys[0], ys[-1], xs[0], xs[-1]
+    # Rectangle du texte (le voile blanc) : ses bords gauche, droit et bas sont ceux de Ganyu (40, 647, 890), posés
+    # d'après le cadre de cette carte ; son haut change avec la longueur du texte : le bord du voile, la rangée où la
+    # carte s'éclaircit d'un coup sur toute la largeur (pas l'écart à l'illustration : sur une illustration pâle, le
+    # voile en diffère à peine), 3 px au-dessus comme sur Ganyu (le liseré et l'ombre du bord compris).
+    ol, orr, ot, ob = offs
+    sx, sy = (W - 2 * REF_EDGE - ol - orr) / (W - 2 * REF_EDGE), (H - 2 * REF_EDGE - ot - ob) / (H - 2 * REF_EDGE)
+    fx = lambda x: int(round(REF_EDGE + ol + (x - REF_EDGE) * sx))
+    fy = lambda y: int(round(REF_EDGE + ot + (y - REF_EDGE) * sy))
+    lum = r1.mean(-1)[:, 60:630]
+    step = [((lum[y + 1:y + 4].mean(0) - lum[y - 3:y].mean(0)) > 6).mean() for y in range(520, 860)]
+    y0, y1, x0, x1 = 520 + int(np.argmax(step)) - 3, fy(890), fx(40), fx(647)
     rect = np.zeros((H, W), np.uint8)
     rad = 10
     cv2.rectangle(rect, (x0 + rad, y0), (x1 - rad, y1), 1, -1)
@@ -371,10 +435,9 @@ def layers(cid):
     ligne = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= 10])  # pas une miette
     texte = np.maximum.reduce([rect.astype(np.float32), soft(ligne, .35), g['rarete']])
 
-    # Cadre : le gabarit, ses côtés droits calés sur le trait (snap_frame), ses coins tracés sur le trait (hug).
-    frame = hug(r1, snap_frame(r1, g['contour']))
+    # Cadre : celui de Ganyu, posé sur le trait de cette carte (ref_frame, follow).
     # la goutte : le gabarit tel quel (relevé au pixel près sur toutes les cartes du booster 1)
-    pv = g['pv'] > .5
+    pv = follow(g['pv'], offs) > .5
 
     m3 = P.load_l(P.MASQUES / f'{cid}(3).perso.png', P.CARD)
     perso = cv2.warpPerspective(m3, h, P.CARD)
@@ -384,9 +447,9 @@ def layers(cid):
         'fond': a,  # toute la carte : les autres calques se posent dessus et y cachent l'effet
         'perso': perso * a,
         'texte': texte * a,
-        'contour': np.maximum(soft(frame, .4), 1 - a),
+        'contour': np.maximum(cadre_doux, 1 - a),
         'pv': soft(pv, .5) * a,
-        'nom': g['nom'] * a,
+        'nom': follow(g['nom'], offs) * a,
         'icones': soft(icones, .6) * a,
     }
     return out, r1.astype(np.uint8)

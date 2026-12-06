@@ -355,16 +355,24 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
 }
 
-/* R1 (et R3 / R4 pour le moment) : bandes arc-en-ciel fines et facettes de verre, à peine visibles */
-.cf.has-photo:is(.g1, .g3, .g4) .holo {
-  opacity: calc(.02 + var(--hyp) * .24); mix-blend-mode: color-dodge;
+/* R1 (et R3 / R4 pour le moment) : un arc-en-ciel léger sur le fond seulement (--fm : le fond moins tous les calques
+   posés dessus, qui ne prennent que le reflet, .glare). Presque rien à plat ; il apparaît dès qu'on bouge un peu la
+   carte (l'opacité monte vite avec l'inclinaison) et ses bandes, larges et douces, glissent vite (fond agrandi : un
+   petit mouvement change la couleur), plus vives là où tombe la lumière. Deux couches du même arc-en-ciel : .holo le
+   teinte (mode color : visible sur un fond pâle, que color-dodge blanchirait), .foil l'allume (color-dodge : visible
+   sur un fond sombre, où color ne change presque rien). */
+.cf.has-photo:is(.g1, .g3, .g4) :is(.holo, .foil) {
   background-image:
-    repeating-linear-gradient(62deg, rgba(255, 255, 255, .35) 0 1px, transparent 1px 7%),
-    repeating-linear-gradient(-58deg, rgba(255, 255, 255, .28) 0 1px, transparent 1px 9%),
-    repeating-linear-gradient(110deg, hsl(0 85% 62%) 0%, hsl(50 90% 60%) 3%, hsl(130 75% 55%) 6%, hsl(195 85% 60%) 9%, hsl(265 80% 66%) 12%, hsl(330 80% 62%) 15%, hsl(360 85% 62%) 18%);
-  background-size: 140% 140%, 160% 160%, 300% 300%;
-  background-position: var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy), var(--bgx) var(--bgy);
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, #c8c8c8 30%, #777 75%),
+    repeating-linear-gradient(115deg, hsl(0 75% 66%) 0%, hsl(45 80% 64%) 4%, hsl(110 65% 60%) 8%, hsl(185 75% 62%) 12%, hsl(250 70% 70%) 16%, hsl(315 72% 68%) 20%, hsl(360 75% 66%) 24%);
+  background-size: 100% 100%, 350% 350%;
+  background-position: 0 0, var(--bgx) var(--bgy);
+  background-blend-mode: multiply;
+  -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+  mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
 }
+.cf.has-photo:is(.g1, .g3, .g4) .holo { mix-blend-mode: color; opacity: clamp(0, calc((var(--hyp) - .1) * 1.2), .3); }
+.cf.has-photo:is(.g1, .g3, .g4) .foil { mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .8), .22); }
 
 /* R2 : grain scintillant. Des points fins et clairsemés, fixes sur la carte, éclairés par la lumière (--light) :
    quand on incline, la lumière se déplace et allume d'autres points ; teinte argentée, à peine irisée. */

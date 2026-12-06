@@ -178,6 +178,20 @@ def snap_frame(r1, f):
     return out
 
 
+def refine(m, ok, r=3):
+    """Le bord d'un calque du gabarit ajusté sur la carte : dans une bande de ±r pixels autour de son bord, il prend
+    exactement ce que la carte pose sur l'illustration (ok), d'un seul tenant avec son cœur ; trous de quelques
+    pixels bouchés."""
+    m = m > .5
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    core = cv2.erode(m.astype(np.uint8), k).astype(bool)
+    band = cv2.dilate(m.astype(np.uint8), k).astype(bool) & ~core
+    grown = core | (band & ok)
+    n, lab = cv2.connectedComponents(grown.astype(np.uint8))
+    keep = np.unique(lab[core])
+    return fill_small(np.isin(lab, keep[keep > 0]), 20)
+
+
 def gabarit_path(k):
     return P.MASQUES / f'gabarit-r1.{k}.png'
 
@@ -215,11 +229,21 @@ def gabarits(force=False):
     corner = box(0, 0, 180, 180)
     mirror = inner[:, ::-1]
     differs = np.abs(rgb - rgb[:, ::-1]).sum(-1) > 60
-    pv = ((mirror & ~inner) | (~mirror & differs & ~inner)) & corner
-    pv = cv2.morphologyEx(pv.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    pv = fill(cv2.GaussianBlur(biggest(pv).astype(np.float32), (0, 0), 1) > .5)
-    pv = cv2.GaussianBlur(pv.astype(np.float32), (0, 0), 1.6) > .5  # contour lisse : la goutte n'a que des courbes
     frame = straight_frame(~inner | ~alpha)
+    # La goutte, au pixel près : sur chaque carte du booster 1 (qui a son image sans texte), ce qui diffère de
+    # l'illustration dans le coin ; gardé là où la plupart des cartes le montrent (une pointe blanche sur un ciel
+    # clair ne se voit pas sur une carte, mais sur les autres). Hors du cadre en miroir (le cadre sans la goutte) ;
+    # sur le cadre, sa pointe : ce qui y diffère du coin d'en face.
+    seen = []
+    for c in [c for c in ids if (P.BASE / f'{c}(3).png').exists()]:
+        _, _, raw, _, _ = compare(c)
+        seen.append(cv2.GaussianBlur(raw, (0, 0), .6) > SEUIL)
+    frac = np.mean(seen, 0)
+    mframe = frame[:, ::-1]
+    wide = cv2.dilate(mframe.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)  # le trait du cadre, pas la goutte
+    pv = ((frac > .5) & ~wide | wide & differs & (frac > .5)) & corner
+    pv = fill(biggest(cv2.morphologyEx(pv.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))))
+    pv = cv2.GaussianBlur(pv.astype(np.float32), (0, 0), .7) > .5
     islands = inner & ~raw_inner & stable
     nom = fill(biggest(islands & box(150, 30, 560, 140)))
     nom = cv2.GaussianBlur(cv2.morphologyEx(nom.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
@@ -296,7 +320,21 @@ def layers(cid):
     # de l'illustration entre les deux
     ys = (y1 + 3, H - bottom - 2)
     ligne = (outlined(r1, raw, box(50, ys[0], 260, ys[1]), 18) | outlined(r1, raw, box(486, ys[0], 604, ys[1]), 18)) & ~rarete
+    # caractères pleins : leurs trous bouchés (un trait du contour interrompu laissait des trous dans les lettres)
+    ligne = fill(cv2.morphologyEx(ligne.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))))
+    k, lab, st, _ = cv2.connectedComponentsWithStats(ligne.astype(np.uint8))
+    ligne = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= 10])  # pas une miette
     texte = np.maximum.reduce([rect.astype(np.float32), soft(ligne, .35), g['rarete']])
+
+    # Cadre (coins) et goutte : le gabarit, son bord ajusté sur ce que cette carte pose sur l'illustration (écart
+    # peu lissé, pour le pixel près) ; les côtés droits du cadre sont déjà calés sur le trait (snap_frame).
+    fine = cv2.GaussianBlur(raw, (0, 0), .6) > SEUIL
+    frame = snap_frame(r1, g['contour'])
+    # la goutte : le gabarit tel quel (relevé au pixel près sur toutes les cartes du booster 1)
+    pv = g['pv'] > .5
+    others = cv2.dilate((icones | (g['nom'] > .5) | ligne).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    corners = box(0, 0, 72, 72) | box(W - 72, 0, W, 72) | box(0, H - 72, 72, H) | box(W - 72, H - 72, W, H)
+    frame = np.where(corners, refine(frame, fine & ~others & ~pv), frame > .5)
 
     m3 = P.load_l(P.MASQUES / f'{cid}(3).perso.png', P.CARD)
     perso = cv2.warpPerspective(m3, h, P.CARD)
@@ -306,8 +344,8 @@ def layers(cid):
         'fond': a,  # toute la carte : les autres calques se posent dessus et y cachent l'effet
         'perso': perso * a,
         'texte': texte * a,
-        'contour': np.maximum(snap_frame(r1, g['contour']), 1 - a),
-        'pv': g['pv'] * a,
+        'contour': np.maximum(soft(frame, .4), 1 - a),
+        'pv': soft(pv, .5) * a,
         'nom': g['nom'] * a,
         'icones': soft(icones, .6) * a,
     }

@@ -21,8 +21,9 @@ Les autres (dos commun, cartes pas encore passées à l'étape 1) : tools/.cache
 
 complete : le scan est recalé sur la carte sans texte (homographie, points SIFT hors de la zone des textes), ses
 couleurs ramenées à celles de la carte (polynôme du 2e degré appris autour de la zone, puis l'écart lent qui reste,
-lissé) et débruité. Dans la zone des textes (<carte>.zone.png de l'étape 1) il ne remplace l'image d'ezremove que là
-où elle s'est trompée (les deux diffèrent encore une fois lissées) ; partout ailleurs rien ne change. Sorties dans
+lissé) et débruité. Dans la zone des textes (<carte>.zone.png de l'étape 1) il remplace toujours la goutte des PV et
+le bandeau du nom (élargis), et ailleurs l'image d'ezremove seulement là où elle s'est trompée (les deux diffèrent
+encore une fois lissées) ; partout ailleurs rien ne change. Sorties dans
 tools/.cache/etapes/1-sans-texte/ : <carte>.scan.png (688 × 960) et <carte>.scan.jpg (planche : carte d'ezremove,
 scan recalé, carte complétée, en rose ce que le scan a corrigé). L'agrandissement final : tools/base.py.
 greffe : quand une carte n'a pas de scan, mais qu'un objet caché par les textes est le même dessin sur une autre rareté
@@ -56,6 +57,9 @@ Image.MAX_IMAGE_PIXELS = None
 GREFFES = {
     'GCG01B-C005(4)': ('GCG01B-C005(3)', (100, 100, 450, 330), (215, 30, 330, 160), (330, 40, 420, 100)),  # la pointe du chapeau de Mona
 }
+# cartes où le scan ne remplace la goutte et le bandeau que là où l'image sans texte s'est trompée (comme les autres
+# zones), si imposé il y laisse leur contour en plus clair (Keqing R4 partant du Text Remover : réglé par sa repasse GPT)
+SANS_FORCER = set()
 # un astre rond derrière la zone (un point dedans) : son bord y est redessiné rond, voir lune
 LUNES = {
     'GCG01B-C009(3)': (380, 160),  # la lune derrière Sara : celle du dos n'est pas tout à fait au même endroit
@@ -344,7 +348,29 @@ def complete(stem):
             & zone & valid).astype(np.uint8)
     n_, lab, st, _ = cv2.connectedComponentsWithStats(fine)
     wrong |= np.isin(lab, 1 + np.nonzero(st[1:, 4] >= 25)[0]).astype(np.uint8)
-    wrong = cv2.dilate(wrong, np.ones((9, 9), np.uint8)) & zone & valid
+    # La goutte des PV et le bandeau du nom (élargis comme dans sans_texte) : toujours le scan, le vrai dessin de ce
+    # qu'ils cachaient (l'image générée y invente le plus : la main de Sucrose, l'aile de l'aigle de Diluc).
+    import sans_texte
+    card = sans_texte.f32(ROOT / 'img' / stem.split('-')[0] / f'{stem}@2x.webp')
+    _, frm = sans_texte.text_masks(stem, card)
+    X = np.ones((SIZE[1], 1)) * np.arange(SIZE[0])[None, :] / SIZE[0]
+    drop, banner = sans_texte.shapes(cv2.resize(frm, SIZE, interpolation=cv2.INTER_LINEAR), X)
+    forms = cv2.dilate(drop, sans_texte.disk(26)) | cv2.dilate(banner, sans_texte.disk(17))
+    if stem in SANS_FORCER:
+        forms[:] = 0
+    wrong = cv2.dilate(wrong, np.ones((9, 9), np.uint8)) | forms
+    wrong = wrong & zone & valid
+    # Le ton du scan raccordé à ce qui entoure ce qu'il remplace (sinon le contour de la goutte et du bandeau se
+    # devine, plus clair ou plus sombre : Keqing R4) : l'écart lent, mesuré sur un anneau de 12 px autour, prolongé
+    # dedans et fondu vers le centre.
+    ring_w = ((cv2.dilate(wrong, np.ones((25, 25), np.uint8)) > 0) & (wrong == 0) & valid).astype(np.float32)
+    dw = cv2.GaussianBlur((of - mapped) * ring_w[..., None], (0, 0), 6)
+    nw = cv2.GaussianBlur(ring_w, (0, 0), 6)
+    corr = np.zeros_like(mapped)
+    for s_ in (60, 20):  # (de loin, puis de près là où l'anneau est proche)
+        n_ = cv2.GaussianBlur(nw, (0, 0), s_)[..., None]
+        corr = np.where(n_ > .01, cv2.GaussianBlur(dw, (0, 0), s_) / np.maximum(n_, 1e-4), corr)
+    mapped = np.clip(mapped + corr * (wrong > 0)[..., None], 0, 1)
     soft = cv2.GaussianBlur(wrong.astype(np.float32), (0, 0), 2)[..., None] * zone[..., None]
     # Au bord de ce que le scan couvre (le dos est un peu décalé : il manque souvent une bande en haut), fondu sur
     # 12 px plutôt qu'une coupure nette (elle se voyait en travers de la lune de Sara).

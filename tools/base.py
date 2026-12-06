@@ -4,8 +4,9 @@
     python tools/base.py             # celles qui manquent ou sont plus anciennes que leur source
     python tools/base.py --refaire   # toutes
 
-Source : la carte sans texte de l'étape 1 complétée par le scan de la vraie carte quand on l'a
-(tools/.cache/etapes/1-sans-texte/<carte>.scan.png, voir tools/scans.py), sinon la carte sans texte d'ezremove
+Source : la version choisie à la revue (1-sans-texte/choix/<carte>.png, tools/choix.py ; déjà à 1376 × 1920 : le
+scan complet, gardé tel quel), sinon la carte sans texte de l'étape 1 complétée par le scan de la vraie carte quand on
+l'a (tools/.cache/etapes/1-sans-texte/<carte>.scan.png, voir tools/scans.py), sinon la carte sans texte d'ezremove
 (<carte>.png). Elle a perdu en netteté au retrait des textes : agrandie ×4 par Real-ESRGAN realesrgan-x4plus-anime
 (le modèle des @2x, tools/agrandir.py ; comparé à realesr-animevideov3, realesrgan-x4plus et 4x_NMKD-Siax, c'est lui
 qui rend les traits les plus nets), puis ramenée à 1376 × 1920 (2 × la carte sans texte), ses couleurs vues de loin
@@ -44,8 +45,16 @@ def lock_colors(big, src):
 
 
 def source(stem):
+    choisie = STEP1 / 'choix' / f'{stem}.png'  # la version choisie à la revue (tools/choix.py), avant toute autre
+    if choisie.exists():
+        return choisie, 'choix'
     scan = STEP1 / f'{stem}.scan.png'
     return (scan, 'scan') if scan.exists() else (STEP1 / f'{stem}.png', 'ezremove')
+
+
+def ready(src):
+    """Une version choisie déjà à la taille de la base (scan complet) est gardée telle quelle."""
+    return Image.open(src).size == SIZE
 
 
 def stale(out, src):
@@ -68,9 +77,13 @@ def main(redo=False):
     OUT.mkdir(parents=True, exist_ok=True)
     stems = sorted(p.stem for p in STEP1.glob('*-C*(*).png') if '.' not in p.stem)
     art = [s for s in stems if redo or stale(OUT / f'{s}.png', source(s)[0])]
-    if art:
-        srcs = [np.asarray(Image.open(source(s)[0]).convert('RGB')) for s in art]
-        for s, src, big in zip(art, srcs, upscale(ART, srcs)):
+    for s in [s for s in art if ready(source(s)[0])]:
+        shutil.copyfile(source(s)[0], OUT / f'{s}.png')
+        print(f'{s} ({source(s)[1]}, gardée telle quelle)')
+    grow = [s for s in art if not ready(source(s)[0])]
+    if grow:
+        srcs = [np.asarray(Image.open(source(s)[0]).convert('RGB')) for s in grow]
+        for s, src, big in zip(grow, srcs, upscale(ART, srcs)):
             Image.fromarray(lock_colors(big, src)).save(OUT / f'{s}.png', optimize=True)
             print(f'{s} ({source(s)[1]})')
     text = [s for s in stems if redo or stale(OUT / f'{s}.texte.png', STEP1 / f'{s}.texte.png')]
@@ -81,7 +94,9 @@ def main(redo=False):
             Image.fromarray(np.dstack([lock_colors(big, lay[..., :3]), alpha])).save(OUT / f'{s}.texte.png', optimize=True)
         print(f'{len(text)} calques des textes')
     (OUT / 'base.tsv').write_text('carte\tsource\n' + ''.join(f'{s}\t{source(s)[1]}\n' for s in stems), encoding='utf-8')
-    print(f'image de base : {len(art)} faites, {len(stems)} en tout ({sum(source(s)[1] == "scan" for s in stems)} complétées par un scan)')
+    kinds = [source(s)[1] for s in stems]
+    print(f'image de base : {len(art)} faites, {len(stems)} en tout (' +
+          ', '.join(f'{k} : {kinds.count(k)}' for k in ('choix', 'scan', 'ezremove') if k in kinds) + ')')
     return art
 
 

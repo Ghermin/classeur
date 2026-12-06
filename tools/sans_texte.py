@@ -1,11 +1,20 @@
 """Étape 1 du nouveau process R3 / R4 : la carte agrandie (@2x) sans ses textes, et ses textes à part.
 
-    python tools/sans_texte.py "GCG01B-C014(4)"            # image d'ezremove.ai rangée dans sources/ (voir plus bas)
-    python tools/sans_texte.py "GCG01B-C014(4)" <image>    # une autre image sans texte
+    python tools/sans_texte.py "GCG01B-C014(4)"            # images d'ezremove.ai rangées dans sources/ (voir plus bas)
+    python tools/sans_texte.py "GCG01B-C014(4)" <image>    # une autre image sans texte, seule
 
-L'image sans texte vient d'ezremove.ai (Text Remover, modèle V2, en ligne, à crédits) : la carte @2x qu'on lui donne,
-rangée dans tools/.cache/etapes/1-sans-texte/sources/<stem>.ezremove.png. L'outil redessine toute l'image : bouche, contours et couleurs bougent
-un peu partout. On ne garde de lui que ce qui était sous les textes :
+L'image sans texte vient d'ezremove.ai (en ligne, à crédits), la carte @2x qu'on lui donne, rangée dans
+tools/.cache/etapes/1-sans-texte/sources/ :
+- <stem>.repasse-gpt26.png : la norme, pour toutes les R3 / R4 : l'AI Photo Editor (GPT Image 2.6 Flare, prompt 9,
+  voir tools/repasse.js et tools/repasse.py), qui retire en un passage textes, icônes, goutte des PV et bandeau du nom ;
+- <stem>.ezremove.png : Text Remover (modèle V2), le premier passage de toutes les cartes. Il retire toujours les
+  textes et les icônes, mais garde souvent la goutte et le bandeau ; repli là où GPT a laissé ou mal redessiné ;
+- <stem>.repasse.png : les repasses des premiers essais (Nano Banana), pour quelques cartes.
+Montage : chaque morceau pris sur la première image (dans cet ordre : GPT, Nano Banana, Text Remover) qui l'a
+effacé : les textes du bas et les icônes du coin (traits encore marqués à plus de 0,5 fois ceux de la carte : restés ;
+pas Nano Banana), la goutte et le bandeau (contour plus marqué que 3 fois ce qui l'entoure : restés) ; choix imposés
+après revue dans CHOIX, choix notés dans 1-sans-texte/montage.tsv. Les outils redessinent toute l'image : bouche, contours et
+couleurs bougent un peu partout. On ne garde d'eux que ce qui était sous les textes :
 1. son image est recalée sur la carte (SIFT, transformation affine, hors des textes) ;
 2. ses couleurs sont raccordées à celles de la carte (écart lissé, mesuré hors des textes, prolongé dessous) ;
 3. elle n'est posée que dans la zone des textes (fondu de 2,5 px) : le cadre du texte en bas (lignes réunies en un
@@ -13,7 +22,8 @@ un peu partout. On ne garde de lui que ce qui était sous les textes :
    (filigrane) est gardé : l'effacer emportait le nœud de la chaussure. Partout ailleurs, les pixels de la carte, inchangés.
 La goutte des PV et le bandeau du nom sont toujours retirés de l'image propre (ils vont avec les textes) : là où
 l'outil les a effacés, son image ; là où il les a gardés, même pâlis (contour encore visible), rebouchés par LaMa (lama_fp32.onnx du
-dépôt Carve/LaMa-ONNX, dans tools/.cache/lama/), à la taille de la carte, sur une fenêtre de 512 px.
+dépôt Carve/LaMa-ONNX, dans tools/.cache/lama/), à la taille de la carte, sur une fenêtre de 512 px. Sur les cartes
+scannées (tools/scans.py), le scan de la vraie carte remplace ensuite toujours la goutte et le bandeau.
 
 Masques de départ (dans tools/.cache/calques/, faits par l'ancien pipeline, tag git calques-en-pause) :
 <stem>.textes.png (textes et icônes au pixel près) et <stem>.formes.png (goutte des PV et bandeau du nom) ;
@@ -146,7 +156,64 @@ def text_masks(stem, o):
     return shift(txt), shift(frm)
 
 
-def main(stem, generated):
+def shapes(frm, X):
+    """La goutte des PV et le bandeau du nom (masques), séparés (la goutte est à gauche)."""
+    f = (frm > .5).astype(np.uint8)
+    return f * (X < .2), f * (X >= .2)
+
+
+def grad(a):
+    return np.hypot(*(cv2.Sobel(cv2.GaussianBlur(a.mean(-1), (0, 0), 1), cv2.CV_32F, *k) for k in ((1, 0), (0, 1))))
+
+
+def edge_ratio(g, shape):
+    """Contour de la forme dans l'image (gradient g) par rapport à ce qui l'entoure : ~1 ou moins si elle est effacée,
+    bien plus (5 à 90) si elle est restée ; entre 1 et 3, souvent un fantôme pâli ou un trait qui la traverse."""
+    ring = (cv2.dilate(shape, disk(4)) - cv2.erode(shape, disk(4))) > 0
+    around = (cv2.dilate(shape, disk(30)) - cv2.dilate(shape, disk(12))) > 0
+    return g[ring].mean() / max(g[around].mean(), 1e-6)
+
+
+KEPT = 3  # au-delà, la forme est restée dans l'image générée (mesuré sur les 36 R3 / R4 du booster 1)
+# Choix imposés, après revue (sinon la première repasse qui a effacé la forme) : {carte: {forme: source}}
+CHOIX = {
+    'GCG01B-C011(4)': {'goutte': 'ezremove'},  # sous la goutte, GPT dessine une main nue : le gant blanc du Text Remover
+    # (Mona R4 : sous la goutte, GPT ajoute une étoile scintillante)
+    # dans le coin des icônes, GPT abîme ce qui passe derrière : la fleur (Chongyun), le pompon de la lance (Xiangling),
+    # l'oiseau (Jean), la feuille d'or (Ningguang)
+    # et sous les textes du bas il tache (genou de Xiangling, jambes de Collei, pièce d'or de Chongyun...) : sur les
+    # R3 le scan corrige, sur ces R4 sans scan le Text Remover est plus propre
+    'GCG01B-C002(4)': {'icônes': 'ezremove', 'textes': 'ezremove'},
+    'GCG01B-C004(4)': {'textes': 'ezremove'},
+    'GCG01B-C005(4)': {'goutte': 'ezremove', 'textes': 'ezremove'},
+    'GCG01B-C007(4)': {'icônes': 'ezremove', 'textes': 'ezremove'},
+    'GCG01B-C012(4)': {'icônes': 'ezremove'},
+    'GCG01B-C013(4)': {'icônes': 'ezremove', 'textes': 'ezremove'},
+    'GCG01B-C015(4)': {'textes': 'ezremove'},
+}
+
+
+TEXT_LEFT = .5  # restes de texte : contour des traits dans l'image / dans la carte (0,01 à 0,33 quand ils sont effacés)
+
+
+def text_left(g, go, strokes):
+    """Contour des traits du texte dans l'image (gradient g) rapporté à celui de la carte (go) : ~0,1 s'ils sont
+    effacés, ~1 s'ils sont restés."""
+    on = cv2.dilate(strokes, disk(1)) > 0
+    around = (cv2.dilate(strokes, disk(30)) > 0) & ~(cv2.dilate(strokes, disk(6)) > 0)
+    r = lambda a: a[on].mean() / max(a[around].mean(), 1e-6)
+    return r(g) / max(r(go), 1e-6)
+
+
+def sources(stem):
+    """Les images sans texte de la carte rangées dans sources/, dans l'ordre de préférence : la repasse GPT Image 2.6
+    Flare (tools/repasse.js, la norme : toutes les R3 / R4 y passent), la repasse Nano Banana des premiers essais, le
+    Text Remover (ezremove_lot.js)."""
+    return {k: p for k in ('repasse-gpt26', 'repasse', 'ezremove') if (p := OUT / 'sources' / f'{stem}.{k}.png').exists()}
+
+
+def main(stem, generated=None):
+    """generated : une image sans texte ; à défaut, celles de sources/ (le montage, voir sources)."""
     card = ROOT / 'img' / stem.split('-')[0] / f'{stem}@2x.webp'
     o = f32(card)
     H, W = o.shape[:2]
@@ -155,13 +222,56 @@ def main(stem, generated):
     X = np.ones((H, 1)) * np.arange(W)[None, :] / W
     t = (txt > .3).astype(np.uint8)
     f = (frm > .5).astype(np.uint8)
-    drop, banner = f * (X < .2), f * (X >= .2)
+    drop, banner = shapes(frm, X)
 
     avoid = cv2.dilate(((t > 0) | (f > 0)).astype(np.uint8), disk(41))
-    e = register(o, f32(generated), avoid)
-    valid = (1 - cv2.dilate(avoid, disk(9))) * (Y <= .64)
-    valid = (valid * (np.abs(cv2.GaussianBlur(o, (0, 0), 2) - cv2.GaussianBlur(e, (0, 0), 2)).max(-1) < .08)).astype(np.float32)
-    e = match_colors(o, e, valid)
+    srcs = {'image': Path(generated)} if generated else sources(stem)
+    if not srcs:
+        sys.exit(f'aucune image sans texte pour {stem}')
+    base_valid = (1 - cv2.dilate(avoid, disk(9))) * (Y <= .64)
+
+    def prepare(path):
+        e = register(o, f32(path), avoid)
+        valid = (base_valid * (np.abs(cv2.GaussianBlur(o, (0, 0), 2) - cv2.GaussianBlur(e, (0, 0), 2)).max(-1) < .08)).astype(np.float32)
+        return match_colors(o, e, valid)
+
+    imgs = {k: prepare(p) for k, p in srcs.items()}
+    grads = {k: grad(a) for k, a in imgs.items()}
+    go = grad(o)
+    # Le montage : chaque morceau vient de la première image (dans l'ordre de sources) qui l'a effacé. Les textes du bas
+    # et les icônes du coin : la repasse GPT (la norme), le Text Remover si elle en a laissé ; la goutte et le bandeau,
+    # posés par-dessus sur la forme élargie : la première image où la forme est effacée ; si aucune, LaMa (plus bas).
+    main_src = next(iter(imgs))
+    e = imgs[main_src]
+    used, ratios = {}, {}
+    for region, label in (((Y > .64), 'textes'), (((X > .82) & (Y < .3)), 'icônes')):
+        strokes = (t * region).astype(np.uint8)
+        if not strokes.any():
+            continue
+        left = {k: text_left(g, go, strokes) for k, g in grads.items() if k != 'repasse'}  # (NB : pas pour les textes)
+        forced = CHOIX.get(stem, {}).get(label) if not generated else None
+        used[label] = forced if forced in imgs else next((k for k in left if left[k] < TEXT_LEFT), min(left, key=left.get))
+        print(label, ' '.join(f'{k} {r:.2f}' for k, r in left.items()), '->', used[label])
+        if used[label] != main_src:
+            m = cv2.GaussianBlur(cv2.dilate(strokes, disk(45)).astype(np.float32), (0, 0), 6)[..., None]
+            e = e * (1 - m) + imgs[used[label]] * m
+    for shape, grow, label in ((drop, 26, 'goutte'), (banner, 17, 'bandeau')):
+        if not shape.any():
+            continue
+        ratios[label] = {k: edge_ratio(g, shape) for k, g in grads.items()}
+        forced = CHOIX.get(stem, {}).get(label) if not generated else None
+        used[label] = forced if forced in imgs else next((k for k in imgs if ratios[label][k] < KEPT), main_src)
+        print(label, ' '.join(f'{k} {r:.1f}' for k, r in ratios[label].items()), '->', used[label])
+        if used[label] != main_src:
+            m = cv2.GaussianBlur(cv2.dilate(shape, disk(grow + 6)).astype(np.float32), (0, 0), 3)[..., None]
+            e = e * (1 - m) + imgs[used[label]] * m
+    if not generated:
+        cols = ('textes', 'icônes', 'goutte', 'bandeau')
+        log = OUT / 'montage.tsv'
+        old = log.read_text(encoding='utf-8').splitlines() if log.exists() else []
+        rows = {l.split('\t', 1)[0]: l for l in old[1:]} if old[:1] == ['carte\t' + '\t'.join(cols)] else {}
+        rows[stem] = '\t'.join([stem] + [used.get(c, '') for c in cols])
+        log.write_text('carte\t' + '\t'.join(cols) + '\n' + ''.join(f'{v}\n' for k, v in sorted(rows.items())), encoding='utf-8')
 
     # Où poser l'image générée : sous les textes seulement.
     block = cv2.dilate(cv2.morphologyEx(t * (Y > .64).astype(np.uint8), cv2.MORPH_CLOSE, disk(45, 29)), disk(9))
@@ -171,17 +281,19 @@ def main(stem, generated):
     # La goutte des PV et le bandeau : toujours retirés (leur liseré clair déborde de la forme relevée). Là où l'outil
     # les a gardés, même pâlis (l'outil en laisse parfois le fantôme : la goutte en aplat, le contour du bandeau), LaMa
     # les rebouche : leur contour se voit encore dans l'image générée (plus marqué que ce qui l'entoure).
-    grad = lambda a: np.hypot(*(cv2.Sobel(cv2.GaussianBlur(a.mean(-1), (0, 0), 1), cv2.CV_32F, *k) for k in ((1, 0), (0, 1))))
-    ge, go = grad(e), grad(o)
+    # (Pas pour une forme prise sur une repasse qui l'a effacée : ce qui la traverse - l'aile de l'aigle de Diluc -
+    # passerait pour son contour.)
+    ge = grad(e)
     kept = []
     for shape in (drop, banner):
         if not shape.any():
             continue
         grown = cv2.dilate(shape, disk(26 if shape is drop else 17))
         name = np.maximum(name, grown)
-        ring = (cv2.dilate(shape, disk(4)) - cv2.erode(shape, disk(4))) > 0
-        around = (cv2.dilate(shape, disk(30)) - cv2.dilate(shape, disk(12))) > 0
-        if ge[ring].mean() > .75 * ge[around].mean():
+        label = 'goutte' if shape is drop else 'bandeau'
+        if used[label].startswith('repasse') and ratios[label][used[label]] < KEPT:
+            continue
+        if edge_ratio(ge, shape) > .75:
             print('goutte des PV' if shape is drop else 'bandeau du nom', "encore là dans l'image générée : rebouché par LaMa")
             # Le trou : la forme, et autour (jusqu'à 25 px : le liseré clair, son fantôme qui déborde un peu)
             # seulement là où l'image générée diffère encore de la carte : une mèche qui touche le bandeau reste.
@@ -220,7 +332,7 @@ def main(stem, generated):
 if __name__ == '__main__':
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    src = Path(sys.argv[2]) if len(sys.argv) == 3 else OUT / 'sources' / f'{sys.argv[1]}.ezremove.png'
-    if not src.exists():
+    src = Path(sys.argv[2]) if len(sys.argv) == 3 else None
+    if src and not src.exists():
         sys.exit(f'image sans texte absente : {src}')
     main(sys.argv[1], src)

@@ -178,6 +178,42 @@ def snap_frame(r1, f):
     return out
 
 
+def hug(r1, f, c=72, r=4):
+    """Les coins du cadre au pixel près : dans une bande de ±r pixels autour du bord du gabarit, chaque pixel est au
+    trait s'il est au moins à mi-chemin de l'illustration qui le borde vers le creux du trait tout proche ; l'illustration va jusqu'au trait, d'un seul tenant depuis l'intérieur, le reste est au cadre."""
+    img = r1.astype(np.float32)
+    lum = img.mean(-1)
+    m = f > .5
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    inner = cv2.erode((~m).astype(np.uint8), k).astype(bool)
+    band = cv2.dilate(m.astype(np.uint8), k).astype(bool) & ~cv2.erode(m.astype(np.uint8), k).astype(bool)
+    # la couleur du trait : le creux de chaque rangée du côté gauche
+    xl = _edge(m[250:700, :W // 2])
+    cols = xl - 6 + np.argmin(lum[250:700, xl - 6:xl + 6], 1)
+    line = np.median(img[np.arange(250, 700), cols], 0)
+    # la couleur de l'illustration qui borde chaque pixel (moyenne locale de l'intérieur)
+    wi = cv2.GaussianBlur(inner.astype(np.float32), (0, 0), 3) + 1e-6
+    ill = cv2.GaussianBlur(img * inner[..., None], (0, 0), 3) / wi[..., None]
+    # t : où en est chaque pixel entre l'illustration (0) et le trait (1) ; le trait des coins, plus fin, est plus
+    # clair que celui des côtés : au trait, au moins à mi-chemin du creux du trait le plus proche
+    span = line - ill
+    t = ((img - ill) * span).sum(-1) / ((span * span).sum(-1) + 1e-6)
+    t = np.where(band, np.clip(t, 0, 1.2), 0).astype(np.float32)
+    creux = cv2.dilate(t, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    trait = (creux > .35) & (t >= .5 * creux) & (np.linalg.norm(img - line, axis=-1) < 90)
+    free = inner | (band & ~trait)
+    n, lab = cv2.connectedComponents(free.astype(np.uint8), connectivity=4)
+    keep = np.unique(lab[inner])
+    out = m.copy()
+    traced = fill_small(~np.isin(lab, keep[keep > 0]), 20)
+    # sans crochet ni entaille d'un pixel (pixels mêlés trait/illustration dans le creux des encoches)
+    traced = cv2.medianBlur(traced.astype(np.uint8) * 255, 3) > 127
+    for ys, xs in ((slice(0, c), slice(0, c)), (slice(0, c), slice(W - c, W)), (slice(H - c, H), slice(0, c)),
+                   (slice(H - c, H), slice(W - c, W))):
+        out[ys, xs] = traced[ys, xs]
+    return out
+
+
 def refine(m, ok, r=3):
     """Le bord d'un calque du gabarit ajusté sur la carte : dans une bande de ±r pixels autour de son bord, il prend
     exactement ce que la carte pose sur l'illustration (ok), d'un seul tenant avec son cœur ; trous de quelques
@@ -335,15 +371,10 @@ def layers(cid):
     ligne = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= 10])  # pas une miette
     texte = np.maximum.reduce([rect.astype(np.float32), soft(ligne, .35), g['rarete']])
 
-    # Cadre (coins) et goutte : le gabarit, son bord ajusté sur ce que cette carte pose sur l'illustration (écart
-    # peu lissé, pour le pixel près) ; les côtés droits du cadre sont déjà calés sur le trait (snap_frame).
-    fine = cv2.GaussianBlur(raw, (0, 0), .6) > SEUIL
-    frame = snap_frame(r1, g['contour'])
+    # Cadre : le gabarit, ses côtés droits calés sur le trait (snap_frame), ses coins tracés sur le trait (hug).
+    frame = hug(r1, snap_frame(r1, g['contour']))
     # la goutte : le gabarit tel quel (relevé au pixel près sur toutes les cartes du booster 1)
     pv = g['pv'] > .5
-    others = cv2.dilate((icones | (g['nom'] > .5) | ligne).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
-    corners = box(0, 0, 72, 72) | box(W - 72, 0, W, 72) | box(0, H - 72, 72, H) | box(W - 72, H - 72, W, H)
-    frame = np.where(corners, refine(frame, fine & ~others & ~pv), frame > .5)
 
     m3 = P.load_l(P.MASQUES / f'{cid}(3).perso.png', P.CARD)
     perso = cv2.warpPerspective(m3, h, P.CARD)

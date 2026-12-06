@@ -1,5 +1,4 @@
-"""Fin de l'étape 1 : le masque du personnage (et de ce qui est au premier plan) de chaque carte de personnage, puis la
-face de la carte refaite à partir de ses calques.
+"""Fin de l'étape 1 : le masque du personnage (et de ce qui est au premier plan) de chaque carte de personnage.
 
     python tools/personnage.py [<numéro>…]          # sans numéro : toutes les cartes qui ont une image de base
     python tools/personnage.py --auto [<numéro>…]   # refait aussi le détourage automatique (sinon gardé)
@@ -9,12 +8,13 @@ Pour chaque personnage qui a ses images de base (tools/.cache/base/, tools/base.
    segmentation, chacun sur l'image et son miroir, isnetis (anime-seg) et BiRefNet (prend mieux le premier plan : eau,
    livre, arc, lanterne) : tools/.cache/masques/<carte>.auto.png.
 2. Le masque de la carte : celui de l'outil d'édition (tools/detourage.py), <carte>.png, sinon l'automatique.
-3. Face refaite (R3 / R4) : l'image de base, le calque des textes par-dessus (et les textes nets du scan de la face
-   avant : tools/textes.py), img/<série>/<carte>@2x.webp en 1376 × 1920 (tools/agrandir.py ne la refait plus).
-4. Masques par rareté, à la taille des @2x (688 × 960), <carte>.perso.png : R3 et R4 leur masque ; R1 et R2 (même
+3. Masques par rareté, à la taille des @2x (688 × 960), <carte>.perso.png : R3 et R4 leur masque ; R1 et R2 (même
    illustration, au même endroit que la R3) celui de la R3, seulement là où la carte montre l'illustration : ni le
    cadre (contour des R1, liseré des R2), ni le rectangle blanc du texte, ni le bandeau du nom, la goutte des PV, les
-   icônes du coin. R2 aussi <carte>(2).texte.png : tout le texte à l'intérieur du liseré (le grain n'y va pas).
+   icônes du coin. R2 aussi <carte>(2).texte.png : tout le texte à l'intérieur du liseré, et la goutte des PV et le bandeau du nom
+   en entier (le grain n'y va pas).
+La face des cartes n'est plus refaite (abandonné le 2026-12-06) : leur @2x est la carte d'origine agrandie
+(tools/agrandir.py) ; l'image de base est recalée sur la carte, son masque s'y pose tel quel.
 Puis lancer tools/masques.py (img/…m.webp), que tools/detourage.py lance lui-même.
 """
 import sys
@@ -104,18 +104,6 @@ def mask(stem):
 
 def card(cid, g):
     return IMG / cid.split('-')[0] / f'{cid}({g})@2x.webp'
-
-
-def face(stem):
-    """La face d'une R3 / R4 refaite : l'image de base et, par-dessus, le calque des textes (et les textes nets du scan
-    de la face avant, s'il y en a : tools/textes.py)."""
-    import textes
-    base = Image.open(BASE / f'{stem}.png').convert('RGBA')
-    text = Image.open(BASE / f'{stem}.texte.png').convert('RGBA')
-    out = IMG / stem.split('-')[0] / f'{stem}@2x.webp'
-    tmp = out.with_name(out.name + '.tmp')
-    textes.apply(base, stem, text).convert('RGB').save(tmp, 'WEBP', quality=85, method=6)
-    tmp.replace(out)
 
 
 # ------------------------------------------------------------------ R1 / R2 : où la carte montre l'illustration
@@ -239,7 +227,14 @@ def derive(cid, ids):
         if g == '2':
             inside = np.zeros_like(out)
             inside[LISERE:-LISERE, LISERE:-LISERE] = 1
-            save_l(out * inside, MASQUES / f'{cid}(2).texte.png')
+            # la goutte des PV et le bandeau du nom en entier (la pointe de la goutte dépasse sur le liseré)
+            fo = CACHE / 'calques' / f'{cid}(3).formes.png'
+            shapes = np.zeros_like(out)
+            if fo.exists():
+                shapes = cv2.warpPerspective(load_l(fo, CARD), h, CARD)
+                shapes = cv2.GaussianBlur(cv2.dilate((shapes > .5).astype(np.uint8), np.ones((7, 7), np.uint8))
+                                          .astype(np.float32), (0, 0), 1)
+            save_l(np.maximum(out * inside, shapes), MASQUES / f'{cid}(2).texte.png')
 
 
 def personnages():
@@ -257,7 +252,6 @@ def main():
             stem = f'{cid}({g})'
             if (BASE / f'{stem}.png').exists():
                 auto(stem, force)
-                face(stem)
         derive(cid, ids)
         print(f'\r{cid} {i}/{len(todo)}', end='', flush=True)
     print()

@@ -11,6 +11,9 @@ calque sur le dos. Les autres cartes (actions, personnages sans dos à eux) : le
 Écrit img/<série>/<numéro>(3).dos.webp et (4).dos.webp (688 × 960, montrés seulement dans la vue en grand) et la
 liste js/dos.js, pour chaque R3 / R4 de personnage dont l'image sans texte est dans tools/.cache/etapes/1-sans-texte/.
 Demande Pillow.
+
+En pause depuis le 2026-12-06 (PAR_CARTE = False) : toutes les cartes ont le dos commun ; js/dos.js est écrit vide et
+les dos par carte ne sont plus publiés.
 """
 import json
 from pathlib import Path
@@ -21,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'tools' / '.cache' / 'etapes' / '1-sans-texte'
 BASE = ROOT / 'tools' / '.cache' / 'base'
 SIZE = (688, 960)
+PAR_CARTE = False  # dos propre à chaque personnage : en pause, dos commun partout
 
 
 SCAN = ROOT / 'tools' / '.cache' / 'dos' / 'dos-scan.png'  # le dos commun d'une vraie carte, redressé (voir from_scan)
@@ -69,7 +73,7 @@ def generic():
 
 def main():
     keys, outs, version = [], [], 0
-    for p in sorted(SRC.glob('*-C*(*).png')):
+    for p in sorted(SRC.glob('*-C*(*).png')) if PAR_CARTE else []:
         stem = p.stem  # numéro(rareté)
         if stem[-2] not in '34':
             continue

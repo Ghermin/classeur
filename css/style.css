@@ -401,6 +401,29 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
 
+/* Bouton « Masques » de la vue en grand : en couleur, où va l'effet (--fm) ; en R2, le bord de la carte et le liseré
+   (--fc) dans l'autre couleur du projet. Le personnage (et le texte des R2) reste net. Les effets sont cachés. */
+.mview, .mview::before, .mview::after { display: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+dialog.zoom.masks .cf.has-photo :is(.holo, .rim, .foil, .glare) { visibility: hidden; }
+dialog.zoom.masks .cf.has-photo .mview {
+  display: block; z-index: 3; background: var(--pg-accent); opacity: .62;
+  -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+  mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+}
+dialog.zoom.masks .cf.has-photo.g2 .mview { -webkit-mask: none; mask: none; background: none; opacity: 1; }
+dialog.zoom.masks .cf.has-photo.g2 .mview::before {
+  content: ""; display: block; background: var(--pg-accent); opacity: .62;
+  -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+  mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+}
+dialog.zoom.masks .cf.has-photo.g2 .mview::after {
+  content: ""; display: block; background: var(--pg-accent-2); opacity: .9;
+  -webkit-mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat, linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: source-over, xor;
+  mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat add, linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  padding: 2.4cqi;
+}
+
 /* Carte en grand ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
 .cf.big { border-radius: 4.5% / 3.2%; }
 @media (hover: hover) and (pointer: fine) { .cf.big { cursor: grab; } }
@@ -564,12 +587,13 @@ dialog.zoom .x { position: fixed; top: max(12px, env(safe-area-inset-top)); righ
 @media (max-width: 480px) {
   dialog.zoom .z-flip { padding: 0 10px; }
   dialog.zoom .z-flip span { display: none; }
-  .z-title { max-width: calc(100% - 140px); }
+  .z-title { max-width: calc(100% - 220px); }
 }
 /* Retourner la carte : la face tourne jusqu'à la tranche, puis l'autre face arrive de l'autre côté. Le dos (js/dos.js,
    tools/dos.py) : sans effet ni calque pour le moment. */
+.z-tools { position: fixed; z-index: 2; top: max(12px, env(safe-area-inset-top)); left: 12px; display: flex; gap: 8px; }
 .z-flip {
-  position: fixed; z-index: 2; top: max(12px, env(safe-area-inset-top)); left: 12px; height: 40px; padding: 0 14px 0 11px;
+  height: 40px; padding: 0 14px 0 11px;
   display: flex; align-items: center; gap: 7px; border: 0; border-radius: 99px;
   background: rgba(255, 255, 255, .14); color: #fff; font: 600 13px var(--pg-font);
 }

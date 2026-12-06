@@ -140,7 +140,7 @@ function faceHtml(card, g, { big = false } = {}) {
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}"${shine.style}>
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>
-      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>${wipHtml(card)}
+      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i><i class="mview"></i>${wipHtml(card)}
     </div>`;
   }
   return `
@@ -612,6 +612,11 @@ $('#z-own').addEventListener('click', () => {
 });
 $('#z-prev').addEventListener('click', () => stepCard(-1));
 $('#z-next').addEventListener('click', () => stepCard(1));
+// « Masques » : montre où va l'effet de la rareté (tools/masques.py), au lieu de l'effet ; reste d'une carte à l'autre.
+$('#z-masks').addEventListener('click', (e) => {
+  const on = $('#dlg-zoom').classList.toggle('masks');
+  e.currentTarget.setAttribute('aria-pressed', on);
+});
 $('#z-flip').addEventListener('click', () => {
   zoomBack = !zoomBack;
   drawZoom({ flip: !reduceMotion.matches });

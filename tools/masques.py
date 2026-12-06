@@ -18,7 +18,7 @@ seulement si l'image change).
   eux, à la taille des @2x (688 × 960) ; R2 : hors du personnage et de tout le texte à l'intérieur du liseré
   (<carte>(2).texte.png), le grain reste sur le bord et le liseré.
 - img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
-  moyenne des contours de toutes les R2).
+  moyenne des contours de toutes les R2), sans la goutte des PV ni le bandeau du nom qui passent dessus.
 Le détecteur de texte (text_lines) sert à tools/agrandir.py.
 Masques blancs avec l'effet dans le canal alpha (lu par mask-image). Demande Pillow, numpy et onnxruntime.
 """
@@ -157,8 +157,20 @@ def frame(files):
     band = ((np.abs(dx - line) < 6) & (dy >= line - 6)) | ((np.abs(dy - line) < 6) & (dx >= line - 6))
     region = (band | ((dx < 48) & (dy < 48))).astype(np.float32)
     m = np.clip((acc / np.percentile(acc[region > 0], 99.3) - .45) / .3, 0, 1) * region
+    m *= 1 - common_shapes()  # la goutte des PV passe sur le trait du cadre : pas d'effet sur elle
     img = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(.6))
     alpha_png(np.asarray(img, np.float32) / 255).save(FRAME, 'WEBP', quality=80, method=6)
+
+
+def common_shapes():
+    """Goutte des PV et bandeau du nom, là où ils sont sur au moins 30 % des cartes (tools/.cache/calques/*(3).formes.png),
+    élargis de 3 px, adoucis (688 × 960, 0 à 1)."""
+    fs = sorted((ROOT / 'tools' / '.cache' / 'calques').glob('*(3).formes.png'))
+    if not fs:
+        return np.zeros(CARD[::-1], np.float32)
+    acc = sum(np.asarray(Image.open(f).convert('L').resize(CARD, Image.BILINEAR), np.float32) / 255 for f in fs) / len(fs)
+    img = Image.fromarray(((acc > .3) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1))
+    return np.asarray(img, np.float32) / 255
 
 
 def step1_files(path):

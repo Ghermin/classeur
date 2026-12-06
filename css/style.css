@@ -355,24 +355,33 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
 }
 
-/* R1 (et R3 / R4 pour le moment) : un arc-en-ciel léger sur le fond seulement (--fm : le fond moins tous les calques
-   posés dessus, qui ne prennent que le reflet, .glare). Presque rien à plat ; il apparaît dès qu'on bouge un peu la
-   carte (l'opacité monte vite avec l'inclinaison) et ses bandes, larges et douces, glissent vite (fond agrandi : un
-   petit mouvement change la couleur), plus vives là où tombe la lumière. Deux couches du même arc-en-ciel : .holo le
-   teinte (mode color : visible sur un fond pâle, que color-dodge blanchirait), .foil l'allume (color-dodge : visible
-   sur un fond sombre, où color ne change presque rien). */
-.cf.has-photo:is(.g1, .g3, .g4) :is(.holo, .foil) {
-  background-image:
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, #c8c8c8 30%, #777 75%),
-    repeating-linear-gradient(115deg, hsl(0 75% 66%) 0%, hsl(45 80% 64%) 4%, hsl(110 65% 60%) 8%, hsl(185 75% 62%) 12%, hsl(250 70% 70%) 16%, hsl(315 72% 68%) 20%, hsl(360 75% 66%) 24%);
-  background-size: 100% 100%, 350% 350%;
-  background-position: 0 0, var(--bgx) var(--bgy);
-  background-blend-mode: multiply;
-  -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
-  mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+/* R1 (et R3 / R4 pour le moment) : un reflet arc-en-ciel discret, là où tombe la lumière. La source de lumière suit
+   la souris (--mx, --my) : l'arc-en-ciel est vif autour d'elle et s'efface en s'éloignant (--spot), et ses bandes,
+   larges et douces, glissent quand on bouge (fond agrandi : un petit mouvement change la couleur). Presque rien à plat.
+   Sur le fond (--fm : le fond moins tous les calques posés dessus), deux couches du même arc-en-ciel : .holo le teinte
+   (mode color : visible sur un fond pâle, que color-dodge blanchirait), .foil l'allume (color-dodge : visible sur un
+   fond sombre, où color ne change presque rien). Sur toute la carte, calques compris, un reflet à peine irisé (.rim),
+   en plus du reflet blanc (.glare). */
+.cf.has-photo:is(.g1, .g3, .g4) {
+  --spot: radial-gradient(farthest-corner circle at var(--mx) var(--my), #000 0%, rgb(0 0 0 / .45) 30%, rgb(0 0 0 / .1) 75%);
 }
-.cf.has-photo:is(.g1, .g3, .g4) .holo { mix-blend-mode: color; opacity: clamp(0, calc((var(--hyp) - .1) * 1.2), .3); }
-.cf.has-photo:is(.g1, .g3, .g4) .foil { mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .8), .22); }
+.cf.has-photo:is(.g1, .g3, .g4) :is(.holo, .foil, .rim) {
+  background-image: repeating-linear-gradient(115deg, hsl(0 75% 66%) 0%, hsl(45 80% 64%) 4%, hsl(110 65% 60%) 8%, hsl(185 75% 62%) 12%, hsl(250 70% 70%) 16%, hsl(315 72% 68%) 20%, hsl(360 75% 66%) 24%);
+  background-size: 350% 350%;
+  background-position: var(--bgx) var(--bgy);
+}
+.cf.has-photo:is(.g1, .g3, .g4) :is(.holo, .foil) {
+  -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat, var(--spot);
+  -webkit-mask-composite: source-in;
+  mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat, var(--spot);
+  mask-composite: intersect;
+}
+.cf.has-photo:is(.g1, .g3, .g4) .holo { mix-blend-mode: color; opacity: clamp(0, calc((var(--hyp) - .1) * .9), .22); }
+.cf.has-photo:is(.g1, .g3, .g4) .foil { mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .6), .15); }
+.cf.has-photo:is(.g1, .g3, .g4) .rim {
+  mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .3), .08);
+  -webkit-mask: var(--spot); mask: var(--spot);
+}
 
 /* R2 : grain scintillant. Des points fins et clairsemés, fixes sur la carte, éclairés par la lumière (--light) :
    quand on incline, la lumière se déplace et allume d'autres points ; teinte argentée, à peine irisée. */

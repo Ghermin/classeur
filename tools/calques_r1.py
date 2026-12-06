@@ -120,6 +120,64 @@ def r1_cards():
     return [c for c in ids if P.card(c, 1).exists()]
 
 
+def straight_frame(f, c=72):
+    """Le cadre net : ses quatre côtés droits (le bord intérieur de chaque côté, la médiane le long de sa partie
+    droite) ; ses coins (arrondi, encoche, étoile), un seul dessin pour le haut (le coin en haut à droite, en miroir
+    à gauche : la goutte cache l'autre) et un pour le bas (la moyenne des deux, en miroir), bord lissé."""
+    edge = _edge
+    xl = edge(f[250:700, :W // 2])
+    xr = W - edge(f[250:700, ::-1][:, :W // 2])
+    yt = edge(f[:H // 2, 220:470].T)
+    yb = H - edge(f[::-1][:H // 2, 220:470].T)
+    out = ~box(xl, yt, xr, yb)
+    tr = f[:c, W - c:].astype(np.float32)
+    bot = (f[H - c:, W - c:].astype(np.float32) + f[H - c:, :c][:, ::-1]) / 2
+    tr = cv2.GaussianBlur(tr, (0, 0), .8) > .5
+    bot = cv2.GaussianBlur(bot, (0, 0), .8) > .5
+    out[:c, W - c:] = tr
+    out[:c, :c] = tr[:, ::-1]
+    out[H - c:, W - c:] = bot
+    out[H - c:, :c] = bot[:, ::-1]
+    return out
+
+
+def _edge(rows):
+    """Premier pixel hors du cadre, depuis le bord, sur chaque rangée ; la médiane."""
+    return int(np.median([np.argmin(r) if not r.all() else len(r) for r in rows]))
+
+
+def _line_edge(p, e):
+    """Sur un profil de luminance pris depuis le bord, le bord intérieur du trait du cadre près de e : le creux du
+    trait, puis le premier pixel revenu à mi-chemin de l'illustration (celui d'avant, à moitié trait, reste au cadre)."""
+    m = e - 5 + int(np.argmin(p[e - 5:e + 4]))
+    target = (p[m] + p[m + 1:m + 7].max()) / 2
+    for i in range(m + 1, m + 7):
+        if p[i] >= target:
+            return i
+    return e
+
+
+def snap_frame(r1, f):
+    """Le cadre du gabarit calé sur le trait de la carte : chaque côté droit va jusqu'au bord intérieur du trait de
+    cette carte, au pixel près (la médiane le floute d'un ou deux pixels : les cartes des autres boosters sont
+    ramenées à 688 × 960) ; les coins suivent, décalés d'autant."""
+    lum = r1.mean(-1)
+    b = f > .5
+    xl, yt = _edge(b[250:700, :W // 2]), _edge(b[:H // 2, 220:470].T)
+    xr, yb = _edge(b[250:700, ::-1][:, :W // 2]), _edge(b[::-1][:H // 2, 220:470].T)
+    cl = _line_edge(lum[250:700, :60].mean(0), xl)
+    cr = _line_edge(lum[250:700, ::-1][:, :60].mean(0), xr)
+    ct = _line_edge(lum[:60, 220:470].mean(1), yt)
+    cb = _line_edge(lum[::-1][:60, 220:470].mean(1), yb)
+    out = (~box(cl, ct, W - cr, H - cb)).astype(np.float32)
+    c = 72
+    for (ys, xs, dx, dy) in ((slice(0, c), slice(0, c), cl - xl, ct - yt), (slice(0, c), slice(W - c, W), xr - cr, ct - yt),
+                             (slice(H - c, H), slice(0, c), cl - xl, yb - cb), (slice(H - c, H), slice(W - c, W), xr - cr, yb - cb)):
+        moved = cv2.warpAffine(f, np.float32([[1, 0, dx], [0, 1, dy]]), (W, H), borderMode=cv2.BORDER_REPLICATE)
+        out[ys, xs] = moved[ys, xs]
+    return out
+
+
 def gabarit_path(k):
     return P.MASQUES / f'gabarit-r1.{k}.png'
 
@@ -160,8 +218,8 @@ def gabarits(force=False):
     pv = ((mirror & ~inner) | (~mirror & differs & ~inner)) & corner
     pv = cv2.morphologyEx(pv.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     pv = fill(cv2.GaussianBlur(biggest(pv).astype(np.float32), (0, 0), 1) > .5)
-    frame = ~inner | ~alpha
-    frame = np.where(corner, frame[:, ::-1], frame)
+    pv = cv2.GaussianBlur(pv.astype(np.float32), (0, 0), 1.6) > .5  # contour lisse : la goutte n'a que des courbes
+    frame = straight_frame(~inner | ~alpha)
     islands = inner & ~raw_inner & stable
     nom = fill(biggest(islands & box(150, 30, 560, 140)))
     nom = cv2.GaussianBlur(cv2.morphologyEx(nom.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
@@ -178,29 +236,35 @@ def gabarits(force=False):
     return out
 
 
-def glyphs(r1, raw, zone, min_area=6):
-    """Les caractères et icônes imprimés (blancs cernés de gris foncé) : leurs pixels foncés ou blancs là où la R1
-    diffère de l'illustration, refermés et bouchés, sans les élargir ; un ensemble par caractère."""
-    lum = r1.mean(-1)
-    sat = r1.max(-1) - r1.min(-1)
-    ink = ((lum < 110) | (lum > 225)) & (sat < 60) & (raw > SEUIL) & zone
-    ink = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
-    k, lab, st, _ = cv2.connectedComponentsWithStats(ink)
-    ink = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= min_area])
-    return fill(ink) & zone
+def outlined(r1, raw, zone, maxh, min_area=3):
+    """Ce qui est imprimé cerné de gris foncé (caractères, icônes), au pixel près : le contour foncé (là où la carte
+    diffère de l'illustration, en morceaux pas plus hauts que maxh), et ce qu'il enferme seulement si c'est blanc (le
+    cœur d'un trait, l'intérieur d'une icône) ; l'intérieur d'un « o » ou le ciel entre une flèche et sa légende
+    restent l'illustration."""
+    lum, sat = r1.mean(-1), r1.max(-1) - r1.min(-1)
+    white = (lum > 200) & (sat < 50)
+    dark = (lum < 135) & (sat < 70) & (raw > SEUIL) & zone
+    k, lab, st, _ = cv2.connectedComponentsWithStats(dark.astype(np.uint8), connectivity=8)
+    d = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= min_area and st[i, 3] <= maxh])
+    closed = cv2.morphologyEx(d.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)))
+    k, lab, st, _ = cv2.connectedComponentsWithStats((1 - closed) * zone.astype(np.uint8), connectivity=4)
+    y0, y1 = np.where(zone.any(1))[0][[0, -1]]
+    x0, x1 = np.where(zone.any(0))[0][[0, -1]]
+    cores = np.zeros((H, W), bool)
+    for i in range(1, k):
+        x, y, bw, bh, a = st[i]
+        if x <= x0 or y <= y0 or x + bw > x1 or y + bh > y1:
+            continue  # touche le bord de la zone : le dehors
+        part = lab == i
+        if (white & part).sum() >= .5 * a:
+            cores |= part
+    return d | cores
 
 
 def icons(r1, raw, zone):
-    """Les icônes du coin et leurs légendes : chaque dessin (et chaque caractère) jusqu'à son contour foncé, rien à
-    côté. Le contour foncé (gris, là où la carte diffère de l'illustration) est refermé puis l'intérieur bouché ; les
-    restes (moins de 25 px) écartés. (Les icônes du jeu du Drive, icones-jeu/UI_Gcg_Tag_*, ne collent pas au trait
-    près : plus fines, dessinées autrement ; elles ne servent pas ici.)"""
-    lum, sat = r1.mean(-1), r1.max(-1) - r1.min(-1)
-    dark = (lum < 125) & (sat < 70) & (raw > SEUIL) & zone
-    dark = cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
-    k, lab, st, _ = cv2.connectedComponentsWithStats(dark)
-    dark = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= 25])
-    return fill(dark)
+    """Les icônes du coin et leurs légendes, jusqu'à leur contour foncé et rien à côté (outlined). (Les icônes du jeu
+    du Drive, icones-jeu/UI_Gcg_Tag_*, ne collent pas au trait près : plus fines, dessinées autrement.)"""
+    return outlined(r1, raw, zone, 80, 20)
 
 
 def layers(cid):
@@ -226,9 +290,13 @@ def layers(cid):
     cv2.rectangle(rect, (x0, y0 + rad), (x1, y1 - rad), 1, -1)
     for cx, cy in ((x0 + rad, y0 + rad), (x1 - rad, y0 + rad), (x0 + rad, y1 - rad), (x1 - rad, y1 - rad)):
         cv2.circle(rect, (cx, cy), rad, 1, -1, cv2.LINE_AA)
-    # Ligne du bas : marques et rareté du gabarit ; le numéro (il change) : seulement ses caractères.
-    numero = one_line(glyphs(r1, raw, box(400, y1 + 3, 585, H - bottom - 2)), r1)
-    texte = np.maximum.reduce([rect.astype(np.float32), soft(numero, .4), g['marques'], g['rarete']])
+    # Ligne du bas : les marques et le numéro, caractère par caractère sur la carte ; la rareté, du gabarit.
+    rarete = cv2.dilate((g['rarete'] > .3).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    # seulement là où elles sont imprimées sur toutes les cartes (marques à gauche, numéro à droite) : pas un trait
+    # de l'illustration entre les deux
+    ys = (y1 + 3, H - bottom - 2)
+    ligne = (outlined(r1, raw, box(50, ys[0], 260, ys[1]), 18) | outlined(r1, raw, box(486, ys[0], 604, ys[1]), 18)) & ~rarete
+    texte = np.maximum.reduce([rect.astype(np.float32), soft(ligne, .35), g['rarete']])
 
     m3 = P.load_l(P.MASQUES / f'{cid}(3).perso.png', P.CARD)
     perso = cv2.warpPerspective(m3, h, P.CARD)
@@ -238,7 +306,7 @@ def layers(cid):
         'fond': a,  # toute la carte : les autres calques se posent dessus et y cachent l'effet
         'perso': perso * a,
         'texte': texte * a,
-        'contour': np.maximum(g['contour'], 1 - a),
+        'contour': np.maximum(snap_frame(r1, g['contour']), 1 - a),
         'pv': g['pv'] * a,
         'nom': g['nom'] * a,
         'icones': soft(icones, .6) * a,
@@ -262,7 +330,7 @@ def load(cid):
     return {k: P.load_l(out_path(cid, k), P.CARD) for k in CALQUES}
 
 
-COULEURS = {'fond': (80, 200, 255), 'perso': (255, 80, 200), 'texte': (255, 255, 255), 'contour': (255, 170, 0),
+COULEURS = {'fond': (80, 200, 255), 'perso': (255, 80, 200), 'texte': (255, 214, 10), 'contour': (255, 170, 0),
             'pv': (255, 60, 60), 'nom': (120, 255, 120), 'icones': (170, 120, 255)}
 
 

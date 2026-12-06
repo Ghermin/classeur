@@ -427,7 +427,7 @@ dialog.zoom.show-m .cf.has-photo.g2 .mview::after {
 /* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère
    de la vue « Masques » seulement (pas des couleurs du décor). */
 .k-m { --mc: var(--pg-accent); }
-.k-fond { --mc: #38c6ff; } .k-perso { --mc: #ff4fb8; } .k-texte { --mc: #ffffff; } .k-contour { --mc: #ff9f1a; }
+.k-fond { --mc: #38c6ff; } .k-perso { --mc: #ff4fb8; } .k-texte { --mc: #ffd60a; } .k-contour { --mc: #ff9f1a; }
 .k-pv { --mc: #ff3b3b; } .k-nom { --mc: #4ade80; } .k-icones { --mc: #a78bfa; }
 .mv {
   display: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 5;

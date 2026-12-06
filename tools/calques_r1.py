@@ -95,46 +95,6 @@ def bands(o):
             width(o[300:600, ::-1].mean(0)), width(o[::-1, 250:450].mean(1)))
 
 
-def detect_shapes(cid):
-    """La goutte des PV et le bandeau du nom vus sur une carte (des cheveux ou un bout d'illustration peuvent s'y
-    coller : le gabarit commun les écarte)."""
-    r1, d, _, _, alpha = compare(cid)
-    o = d > SEUIL
-    left, top, right, bottom = bands(o)
-    band = ~box(left, top, W - right, H - bottom)
-    beige = np.median(r1[band & alpha & box(0, 300, W, 600)], 0)
-    off_beige = np.abs(r1 - beige).sum(-1) > 60
-    # goutte : en haut à gauche, ce que la R1 a posé, sauf le beige du cadre (ouverture : l'ombre du cadre s'en détache)
-    pv = biggest(cv2.morphologyEx((o & box(0, 0, 175, 175) & ~(band & ~off_beige)).astype(np.uint8), cv2.MORPH_OPEN,
-                                  cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))))
-    pv = fill(cv2.morphologyEx(pv.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)))
-    nom = biggest(o & box(150, top + 4, 560, 140))
-    nom = fill(cv2.morphologyEx(nom.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)))
-    return {'pv': pv, 'nom': nom}
-
-
-def gabarit_path(k):
-    return P.MASQUES / f'gabarit-r1.{k}.png'
-
-
-def gabarits(force=False):
-    """La goutte des PV et le bandeau du nom sont les mêmes sur toutes les R1, au même endroit : leur forme est la
-    médiane de ce qu'on voit sur toutes les R1 du booster 1 (les cheveux qui passent devant n'y restent pas), bord
-    lissé. Gardés dans tools/.cache/masques/gabarit-r1.<pv|nom>.png ; --gabarits les refait."""
-    if not force and all(gabarit_path(k).exists() for k in ('pv', 'nom')):
-        return {k: P.load_l(gabarit_path(k), P.CARD) for k in ('pv', 'nom')}
-    ids = [c for c in P.personnages() if P.card(c, 1).exists() and (P.BASE / f'{c}(3).png').exists()]
-    seen = [detect_shapes(c) for c in ids]
-    out = {}
-    for k in ('pv', 'nom'):
-        med = np.median(np.stack([s[k] for s in seen]).astype(np.float32), 0)
-        med = cv2.GaussianBlur(med, (0, 0), 2) > .5  # bord lissé (les marches de la médiane)
-        out[k] = soft(fill(biggest(med)), .7)
-        P.save_l(out[k], gabarit_path(k))
-    print(f'gabarits refaits sur {len(ids)} cartes')
-    return out
-
-
 def one_line(m, r1, half=9):
     """Une ligne de caractères : seulement ses rangées (la plus chargée, ± half), et les morceaux qui ont un cœur
     blanc comme les caractères imprimés (pas un bout de l'illustration foncé : une chaussure, le sceau)."""
@@ -149,6 +109,75 @@ def one_line(m, r1, half=9):
     return np.isin(lab, keep)
 
 
+GABARITS = ('contour', 'pv', 'nom', 'marques', 'rarete')
+
+
+def r1_cards():
+    """Toutes les R1 de personnage (tous les boosters) qui ont leur image @2x."""
+    import re
+    cat = (P.ROOT / 'js' / 'catalog.js').read_text(encoding='utf-8')
+    ids = sorted(set(re.findall(r'"(GCG\d\dB-C\d{3})"', cat)))
+    return [c for c in ids if P.card(c, 1).exists()]
+
+
+def gabarit_path(k):
+    return P.MASQUES / f'gabarit-r1.{k}.png'
+
+
+def gabarits(force=False):
+    """Ce qui est le même sur toutes les R1, au même endroit : le cadre (contour), la goutte des PV, le bandeau du
+    nom, les marques (©miHoYo ©SHININGSOUL) et la rareté. Relevé sur la médiane de toutes les R1 de personnage (90,
+    tous boosters, ramenées à 688 × 960) : là où presque toutes les cartes ont la même couleur que la médiane, c'est
+    le gabarit ; l'illustration, elle, change d'une carte à l'autre.
+    - l'illustration : la zone qui change, d'un seul tenant depuis le centre, ses îlots compris (bandeau, marques…) ;
+      son bord est le bord intérieur du trait du cadre, au pixel près ;
+    - contour : le reste de la carte, sauf la goutte ; sous la goutte, le coin en haut à droite en miroir (le cadre
+      est symétrique) ;
+    - goutte : en haut à gauche, ce qui diffère du coin d'en face en miroir (sa pointe sur le cadre comprise) ;
+    - bandeau, marques, rareté : les îlots du gabarit à leur place.
+    Gardés dans tools/.cache/masques/gabarit-r1.<calque>.png (et la médiane, gabarit-r1.mediane.png) ; --gabarits
+    les refait."""
+    if not force and all(gabarit_path(k).exists() for k in GABARITS):
+        return {k: P.load_l(gabarit_path(k), P.CARD) for k in GABARITS}
+    ids = r1_cards()
+    st = np.stack([np.asarray(Image.open(P.card(c, 1)).convert('RGBA').resize(P.CARD, Image.LANCZOS), np.int16)
+                   for c in ids])
+    med = np.median(st, 0)
+    near = (np.abs(st[..., :3] - med[..., :3]).sum(-1) < 40).mean(0)
+    alpha = med[..., 3] > 127
+    rgb = med[..., :3]
+    Image.fromarray(rgb.astype(np.uint8)).save(P.MASQUES / 'gabarit-r1.mediane.png')
+    # stable : presque toutes les cartes y ont la couleur de la médiane ; les fentes d'un pixel (contours des chiffres,
+    # décalés d'un pixel d'une carte à l'autre) refermées, sinon l'illustration s'infiltre dans la goutte
+    stable = cv2.morphologyEx((near > .5).astype(np.uint8), cv2.MORPH_CLOSE,
+                              cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))).astype(bool)
+    _, lab = cv2.connectedComponents((~stable & alpha).astype(np.uint8), connectivity=4)
+    raw_inner = lab == lab[H // 2, W // 2]
+    inner = fill(raw_inner)
+    corner = box(0, 0, 180, 180)
+    mirror = inner[:, ::-1]
+    differs = np.abs(rgb - rgb[:, ::-1]).sum(-1) > 60
+    pv = ((mirror & ~inner) | (~mirror & differs & ~inner)) & corner
+    pv = cv2.morphologyEx(pv.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    pv = fill(cv2.GaussianBlur(biggest(pv).astype(np.float32), (0, 0), 1) > .5)
+    frame = ~inner | ~alpha
+    frame = np.where(corner, frame[:, ::-1], frame)
+    islands = inner & ~raw_inner & stable
+    nom = fill(biggest(islands & box(150, 30, 560, 140)))
+    nom = cv2.GaussianBlur(cv2.morphologyEx(nom.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+                           .astype(np.float32), (0, 0), .8) > .5
+    lum, sat = rgb.mean(-1), rgb.max(-1) - rgb.min(-1)
+    ink = islands & ((lum < 120) | (lum > 215)) & (sat < 60)
+    marques = one_line(fill(ink & box(40, 890, 330, 935)), rgb)
+    rarete = fill(biggest(fill(ink & box(585, 890, 650, 935))))
+    out = {'contour': soft(frame, .5), 'pv': soft(pv, .5), 'nom': soft(nom, .5), 'marques': soft(marques, .4),
+           'rarete': soft(rarete, .4)}
+    for k, m in out.items():
+        P.save_l(m, gabarit_path(k))
+    print(f'gabarits refaits sur {len(ids)} cartes')
+    return out
+
+
 def glyphs(r1, raw, zone, min_area=6):
     """Les caractères et icônes imprimés (blancs cernés de gris foncé) : leurs pixels foncés ou blancs là où la R1
     diffère de l'illustration, refermés et bouchés, sans les élargir ; un ensemble par caractère."""
@@ -161,15 +190,27 @@ def glyphs(r1, raw, zone, min_area=6):
     return fill(ink) & zone
 
 
+def icons(r1, raw, zone):
+    """Les icônes du coin et leurs légendes : chaque dessin (et chaque caractère) jusqu'à son contour foncé, rien à
+    côté. Le contour foncé (gris, là où la carte diffère de l'illustration) est refermé puis l'intérieur bouché ; les
+    restes (moins de 25 px) écartés. (Les icônes du jeu du Drive, icones-jeu/UI_Gcg_Tag_*, ne collent pas au trait
+    près : plus fines, dessinées autrement ; elles ne servent pas ici.)"""
+    lum, sat = r1.mean(-1), r1.max(-1) - r1.min(-1)
+    dark = (lum < 125) & (sat < 70) & (raw > SEUIL) & zone
+    dark = cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+    k, lab, st, _ = cv2.connectedComponentsWithStats(dark)
+    dark = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= 25])
+    return fill(dark)
+
+
 def layers(cid):
     r1, d, raw, h, alpha = compare(cid)
     o = d > SEUIL
     left, top, right, bottom = bands(o)
-    g = gabarits()
-    pv, nom = g['pv'], g['nom']
+    g = gabarits()  # cadre, goutte, bandeau, marques et rareté : les mêmes sur toutes les R1
 
-    # Icônes du coin : chaque icône et sa légende, jusqu'à leur contour foncé.
-    icones = glyphs(r1, raw, box(W - right - 95, top + 4, W - right, 250), 25)
+    # Icônes du coin : chaque dessin et sa légende, jusqu'à leur contour foncé.
+    icones = icons(r1, raw, box(W - right - 95, top + 4, W - right, 250))
 
     # Rectangle du texte : la grande tache du bas (le voile blanc), ramenée à un rectangle aux coins arrondis.
     low = o & box(left, 520, W - right, H - bottom)
@@ -185,27 +226,9 @@ def layers(cid):
     cv2.rectangle(rect, (x0, y0 + rad), (x1, y1 - rad), 1, -1)
     for cx, cy in ((x0 + rad, y0 + rad), (x1 - rad, y0 + rad), (x0 + rad, y1 - rad), (x1 - rad, y1 - rad)):
         cv2.circle(rect, (cx, cy), rad, 1, -1, cv2.LINE_AA)
-    # Ligne du bas (marques, numéro, rareté) : seulement les caractères, pas de rectangle autour.
-    lignes = one_line(glyphs(r1, raw, box(left + 4, y1 + 3, W - right - 4, H - bottom - 2)), r1)
-    texte = rect.astype(bool) | lignes
-
-    # Cadre : ce qui touche le bord de la carte une fois retirés goutte, bandeau, icônes, texte et rareté (les
-    # ornements des coins y restent, la rareté et les icônes non).
-    pose = (pv > .5) | (nom > .5) | icones | texte
-    pose = cv2.dilate(pose.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
-    k, lab = cv2.connectedComponents((o & ~pose).astype(np.uint8))
-    edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
-    contour = np.isin(lab, edge[edge > 0])
-    # seulement le cadre : près de sa bande (ou dans un coin) et de ses couleurs, beige ou brun (pas une chaussure
-    # de l'illustration qui touche le bord)
-    band = ~box(left, top, W - right, H - bottom)
-    near = cv2.dilate(band.astype(np.uint8), np.ones((31, 31), np.uint8)).astype(bool)
-    near |= box(0, 0, 70, 70) | box(W - 70, 0, W, 70) | box(0, H - 70, 70, H) | box(W - 70, H - 70, W, H)
-    beige = np.median(r1[band & alpha & box(0, 300, W, 600)], 0)
-    rr, gg, bb = r1[..., 0], r1[..., 1], r1[..., 2]
-    framecol = (np.abs(r1 - beige).sum(-1) < 90) | ((rr >= gg) & (gg >= bb) & (rr - bb > 30) & (r1.mean(-1) < 200))
-    contour = (contour & near & framecol) | band | ~alpha
-    contour = fill_small(cv2.morphologyEx(contour.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)))
+    # Ligne du bas : marques et rareté du gabarit ; le numéro (il change) : seulement ses caractères.
+    numero = one_line(glyphs(r1, raw, box(400, y1 + 3, 585, H - bottom - 2)), r1)
+    texte = np.maximum.reduce([rect.astype(np.float32), soft(numero, .4), g['marques'], g['rarete']])
 
     m3 = P.load_l(P.MASQUES / f'{cid}(3).perso.png', P.CARD)
     perso = cv2.warpPerspective(m3, h, P.CARD)
@@ -214,10 +237,10 @@ def layers(cid):
     out = {
         'fond': a,  # toute la carte : les autres calques se posent dessus et y cachent l'effet
         'perso': perso * a,
-        'texte': soft(texte, .6) * a,
-        'contour': soft(contour, .6) * a,
-        'pv': pv * a,
-        'nom': nom * a,
+        'texte': texte * a,
+        'contour': np.maximum(g['contour'], 1 - a),
+        'pv': g['pv'] * a,
+        'nom': g['nom'] * a,
         'icones': soft(icones, .6) * a,
     }
     return out, r1.astype(np.uint8)

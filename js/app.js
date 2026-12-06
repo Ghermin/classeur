@@ -135,7 +135,7 @@ const calqueUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/calques/${encod
 const hasCalques = (id, g) => CALQUES.has(`${id}#${g}`);
 function masksHtml(id, g) {
   const layers = hasCalques(id, g)
-    ? CALQUES_NOMS.map((k) => `<i class="mv k-${k}" style="--mk:url('${calqueUrl(id, g, k)}')"></i>`).join('') : '';
+    ? CALQUES_NOMS.map((k) => `<i class="mv k-${k}" data-k="${k}" data-url="${calqueUrl(id, g, k)}" style="--mk:url('${calqueUrl(id, g, k)}')"></i>`).join('') : '';
   return `<i class="mview"></i>${layers}`;
 }
 
@@ -546,6 +546,7 @@ function drawZoom({ dir = 0, vert = false, flip = false } = {}) {
   const cf = showFace($('#z-stage'), current.g, { dir, vert, back: zoomBack, flip });
   onTap(cf, () => closeDialog($('#dlg-zoom')));
   syncMaskList();
+  stackMasks();
   const flipBtn = $('#z-flip');
   flipBtn.setAttribute('aria-pressed', zoomBack);
   flipBtn.setAttribute('aria-label', zoomBack ? 'Voir la face de la carte' : 'Voir le dos de la carte');
@@ -638,10 +639,36 @@ $('#z-mlist').addEventListener('change', () => {
     any ||= box.checked;
   }
   dlg.classList.toggle('masks', any);
+  stackMasks();
 });
+// Empilement : un calque montré cache ceux de dessous (dans l'ordre de CALQUES_NOMS, du fond aux icônes) ; chacun
+// n'est donc dessiné que là où aucun calque montré au-dessus de lui n'est posé (la goutte par-dessus le contour…).
+function stackMasks() {
+  const dlg = $('#dlg-zoom');
+  const shown = CALQUES_NOMS.filter((k) => dlg.classList.contains(`show-${k}`));
+  for (const el of document.querySelectorAll('#z-stage .mv[data-k]')) {
+    const above = shown.slice(shown.indexOf(el.dataset.k) + 1);
+    const cf = el.closest('.cf');
+    const urls = [el.dataset.url, ...above.map((k) => cf.querySelector(`.mv[data-k="${k}"]`).dataset.url)];
+    const img = urls.map((u) => `url("${u}")`).join(', ');
+    const ops = urls.map((_, i) => (i === 0 ? 'subtract' : 'add')).slice(0, -1).concat('add');
+    const wops = urls.map((_, i) => (i === 0 ? 'source-out' : 'source-over')).slice(0, -1).concat('source-over');
+    Object.assign(el.style, {
+      maskImage: img, maskComposite: ops.join(', '), maskSize: '100% 100%', maskRepeat: 'no-repeat',
+      webkitMaskImage: img, webkitMaskComposite: wops.join(', '), webkitMaskSize: '100% 100%', webkitMaskRepeat: 'no-repeat',
+    });
+  }
+}
+// Carte avec calques : un empilement (le fond reçoit le holo, les autres calques posés dessus le cachent là où ils
+// sont) ; la « Zone de l'effet » (son résultat aplati, .m.webp) n'y est pas proposée. Sans calques : elle seule.
 function syncMaskList() {
   const own = hasCalques(current.id, current.g);
-  for (const box of $('#z-mlist').querySelectorAll('input')) if (box.value !== 'm') box.disabled = !own;
+  for (const box of $('#z-mlist').querySelectorAll('input')) {
+    const off = box.value === 'm' ? own : !own;
+    box.disabled = off;
+    box.closest('label').hidden = box.value === 'm' && own;
+    if (off && box.checked) { box.checked = false; $('#z-mlist').dispatchEvent(new Event('change')); }
+  }
 }
 $('#z-flip').addEventListener('click', () => {
   zoomBack = !zoomBack;

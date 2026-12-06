@@ -129,6 +129,16 @@ const VALIDES = new Set(['GCG01B']);
 const wipHtml = (card) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VALIDES.has(card.set)
   ? '<span class="wip" aria-hidden="true">Work in progress</span>' : '';
 
+// Vue « Masques » de la carte en grand : la zone de l'effet (.mview, --fm) et, pour les cartes dont les calques sont
+// publiés (js/calques.js, tools/calques_r1.py), chaque calque dans sa couleur ; les cases cochées dans #z-mlist.
+const calqueUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/calques/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
+const hasCalques = (id, g) => CALQUES.has(`${id}#${g}`);
+function masksHtml(id, g) {
+  const layers = hasCalques(id, g)
+    ? CALQUES_NOMS.map((k) => `<i class="mv k-${k}" style="--mk:url('${calqueUrl(id, g, k)}')"></i>`).join('') : '';
+  return `<i class="mview"></i>${layers}`;
+}
+
 function faceHtml(card, g, { big = false } = {}) {
   const icon = card.type === 'personnage' ? (card.element || 'neutre') : card.sub === 'resonance' && card.element ? card.element : card.sub;
   const meta = card.type === 'personnage' ? (ELEMENTS[card.element] || 'Personnage') : SUBS[card.type][card.sub];
@@ -140,7 +150,7 @@ function faceHtml(card, g, { big = false } = {}) {
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}"${shine.style}>
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>
-      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i><i class="mview"></i>${wipHtml(card)}
+      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
     </div>`;
   }
   return `
@@ -502,10 +512,10 @@ function showFace(stage, g, { dir = 0, vert = false, back = false, flip = false 
   return cf;
 }
 
-// Un appui bref sans glisser.
+// Un appui bref sans glisser (bouton principal seulement : un clic droit ne fait rien).
 function onTap(el, fn) {
   let down = null;
-  el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+  el.addEventListener('pointerdown', (e) => { down = e.button === 0 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
   el.addEventListener('pointerup', (e) => {
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && e.timeStamp - down.t < 450) fn();
     down = null;
@@ -535,6 +545,7 @@ function drawZoom({ dir = 0, vert = false, flip = false } = {}) {
   if (!zoomBack) new Image().src = dosUrl(c.id, current.g); // (préchargé : retourner la carte ne fait pas attendre)
   const cf = showFace($('#z-stage'), current.g, { dir, vert, back: zoomBack, flip });
   onTap(cf, () => closeDialog($('#dlg-zoom')));
+  syncMaskList();
   const flipBtn = $('#z-flip');
   flipBtn.setAttribute('aria-pressed', zoomBack);
   flipBtn.setAttribute('aria-label', zoomBack ? 'Voir la face de la carte' : 'Voir le dos de la carte');
@@ -590,7 +601,7 @@ function stepCard(step) {
 {
   const box = $('#z-stage');
   let down = null;
-  box.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+  box.addEventListener('pointerdown', (e) => { down = e.button === 0 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
   box.addEventListener('pointerup', (e) => {
     if (!down) return;
     const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t;
@@ -612,11 +623,26 @@ $('#z-own').addEventListener('click', () => {
 });
 $('#z-prev').addEventListener('click', () => stepCard(-1));
 $('#z-next').addEventListener('click', () => stepCard(1));
-// « Masques » : montre où va l'effet de la rareté (tools/masques.py), au lieu de l'effet ; reste d'une carte à l'autre.
+// « Masques » : ouvre la liste des masques ; chaque case cochée montre le sien dans sa couleur, à la place des effets.
+// Les cases restent d'une carte à l'autre ; celles des calques sont grisées sur les cartes qui n'en ont pas.
 $('#z-masks').addEventListener('click', (e) => {
-  const on = $('#dlg-zoom').classList.toggle('masks');
-  e.currentTarget.setAttribute('aria-pressed', on);
+  const list = $('#z-mlist');
+  list.hidden = !list.hidden;
+  e.currentTarget.setAttribute('aria-expanded', !list.hidden);
 });
+$('#z-mlist').addEventListener('change', () => {
+  const dlg = $('#dlg-zoom');
+  let any = false;
+  for (const box of $('#z-mlist').querySelectorAll('input')) {
+    dlg.classList.toggle(`show-${box.value}`, box.checked);
+    any ||= box.checked;
+  }
+  dlg.classList.toggle('masks', any);
+});
+function syncMaskList() {
+  const own = hasCalques(current.id, current.g);
+  for (const box of $('#z-mlist').querySelectorAll('input')) if (box.value !== 'm') box.disabled = !own;
+}
 $('#z-flip').addEventListener('click', () => {
   zoomBack = !zoomBack;
   drawZoom({ flip: !reduceMotion.matches });

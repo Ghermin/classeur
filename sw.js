@@ -1,9 +1,9 @@
 // Hors ligne : réseau d'abord (mises à jour immédiates), cache si pas de connexion.
-const CACHE = 'classeur-tcg-v35';
-const IMG = 'classeur-tcg-img-v24'; // images des cartes, gardées d'une version à l'autre ; changer le nom si des images ou des masques changent
+const CACHE = 'classeur-tcg-v36';
+const IMG = 'classeur-tcg-img-v25'; // images des cartes, gardées d'une version à l'autre ; changer le nom si des images ou des masques changent
 const ASSETS = [
   './', 'index.html', 'css/playground.css', 'css/style.css', 'manifest.webmanifest',
-  'js/catalog.js', 'js/images.js', 'js/dos.js', 'js/personnages.js', 'js/glyphs.js', 'js/app.js',
+  'js/catalog.js', 'js/images.js', 'js/dos.js', 'js/calques.js', 'js/personnages.js', 'js/glyphs.js', 'js/app.js',
   'icons/icon.svg', 'icons/favicon.ico', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];
 self.addEventListener('install', e => {

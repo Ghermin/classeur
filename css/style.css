@@ -405,24 +405,50 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
    (--fc) dans l'autre couleur du projet. Le personnage (et le texte des R2) reste net. Les effets sont cachés. */
 .mview, .mview::before, .mview::after { display: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 dialog.zoom.masks .cf.has-photo :is(.holo, .rim, .foil, .glare) { visibility: hidden; }
-dialog.zoom.masks .cf.has-photo .mview {
+dialog.zoom.show-m .cf.has-photo .mview {
   display: block; z-index: 3; background: var(--pg-accent); opacity: .62;
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
 }
-dialog.zoom.masks .cf.has-photo.g2 .mview { -webkit-mask: none; mask: none; background: none; opacity: 1; }
-dialog.zoom.masks .cf.has-photo.g2 .mview::before {
+dialog.zoom.show-m .cf.has-photo.g2 .mview { -webkit-mask: none; mask: none; background: none; opacity: 1; }
+dialog.zoom.show-m .cf.has-photo.g2 .mview::before {
   content: ""; display: block; background: var(--pg-accent); opacity: .62;
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
 }
-dialog.zoom.masks .cf.has-photo.g2 .mview::after {
+dialog.zoom.show-m .cf.has-photo.g2 .mview::after {
   content: ""; display: block; background: var(--pg-accent-2); opacity: .9;
   -webkit-mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat, linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: source-over, xor;
   mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat add, linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   padding: 2.4cqi;
 }
+
+/* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère
+   de la vue « Masques » seulement (pas des couleurs du décor). */
+.k-m { --mc: var(--pg-accent); }
+.k-fond { --mc: #38c6ff; } .k-perso { --mc: #ff4fb8; } .k-texte { --mc: #ffffff; } .k-contour { --mc: #ff9f1a; }
+.k-pv { --mc: #ff3b3b; } .k-nom { --mc: #4ade80; } .k-icones { --mc: #a78bfa; }
+.mv {
+  display: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 5;
+  background: var(--mc); opacity: .6;
+  -webkit-mask: var(--mk) center / 100% 100% no-repeat; mask: var(--mk) center / 100% 100% no-repeat;
+}
+.mv.k-fond { z-index: 3; } .mv.k-perso { z-index: 4; }
+dialog.zoom.show-fond .mv.k-fond, dialog.zoom.show-perso .mv.k-perso, dialog.zoom.show-texte .mv.k-texte,
+dialog.zoom.show-contour .mv.k-contour, dialog.zoom.show-pv .mv.k-pv, dialog.zoom.show-nom .mv.k-nom,
+dialog.zoom.show-icones .mv.k-icones { display: block; }
+.z-mlist {
+  position: fixed; z-index: 3; top: calc(max(12px, env(safe-area-inset-top)) + 48px); left: 12px; margin: 0;
+  display: grid; gap: 2px; padding: 8px 12px 10px; border: 0; border-radius: 14px;
+  background: rgba(20, 20, 24, .82); color: #fff; font: 500 13px var(--pg-font);
+}
+.z-mlist[hidden] { display: none; }
+.z-mlist legend { float: left; padding: 0 0 4px; font-weight: 600; opacity: .7; }
+.z-mlist label { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
+.z-mlist label:has(:disabled) { opacity: .4; cursor: default; }
+.z-mlist label i { width: 10px; height: 10px; border-radius: 50%; background: var(--mc); }
+.z-mlist input { accent-color: var(--pg-accent); margin: 0; }
 
 /* Carte en grand ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
 .cf.big { border-radius: 4.5% / 3.2%; }

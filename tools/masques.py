@@ -17,6 +17,9 @@ seulement si l'image change).
 - Personnages dont l'étape 1 est faite (tools/personnage.py, tools/.cache/masques/<carte>.perso.png) : leur masque à
   eux, à la taille des @2x (688 × 960) ; R2 : hors du personnage et de tout le texte à l'intérieur du liseré
   (<carte>(2).texte.png), le grain reste sur le bord et le liseré.
+- R1 dont les calques sont faits (tools/calques_r1.py : fond, perso, texte, contour, pv, nom, icones) : le holo va sur
+  le fond, là où rien n'est posé dessus ; chaque calque publié aussi dans img/<série>/calques/<carte>(1).<calque>.webp
+  pour la vue « Masques » de la page, et la liste des cartes qui les ont dans js/calques.js.
 - img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
   moyenne des contours de toutes les R2), sans la goutte des PV ni le bandeau du nom qui passent dessus.
 Le détecteur de texte (text_lines) sert à tools/agrandir.py.
@@ -173,9 +176,20 @@ def common_shapes():
     return np.asarray(img, np.float32) / 255
 
 
+def layered(path):
+    """R1 dont les calques sont faits (tools/calques_r1.py)."""
+    if grade_of(path) != '1':
+        return False
+    import calques_r1
+    return calques_r1.has_layers(path.stem[:-3])
+
+
 def step1_files(path):
-    """Le masque du personnage de l'étape 1 (et le texte des R2), s'il existe."""
+    """Le masque du personnage de l'étape 1 (et le texte des R2, les calques des R1), s'il existe."""
     f = [MASQUES / f'{path.stem}.perso.png']
+    if layered(path):
+        import calques_r1
+        f += [calques_r1.out_path(path.stem[:-3], k) for k in calques_r1.CALQUES]
     if grade_of(path) == '2':
         f.append(MASQUES / f'{path.stem}.texte.png')
     return f if f[0].exists() else []
@@ -190,6 +204,12 @@ def masks(path):
     if step1:  # étape 1 faite : son masque, à la taille des @2x
         load = lambda f: np.asarray(Image.open(f).convert('L').resize(CARD, Image.BILINEAR), np.float32) / 255
         alpha = np.asarray(im.resize(CARD, Image.BILINEAR), np.float32)[..., 3] / 255
+        if layered(path):
+            import calques_r1
+            ls = calques_r1.load(path.stem[:-3])
+            out = {'m': alpha_png(calques_r1.holo(ls) * alpha)}
+            out.update({k: alpha_png(v) for k, v in ls.items()})
+            return out, im.resize(CARD, Image.LANCZOS)
         m = (1 - load(step1[0])) * alpha
         if len(step1) > 1 and step1[1].exists():
             m *= 1 - load(step1[1])
@@ -213,6 +233,7 @@ def make(job):
     for kind, img in masks(path)[0].items():
         # Écrit à côté puis mis en place : un calcul interrompu ne laisse pas de fichier vide.
         out = outputs(path)[kind]
+        out.parent.mkdir(exist_ok=True)
         tmp = out.with_name(out.name + '.tmp')
         img.save(tmp, 'WEBP', quality=70, method=6)
         os.replace(tmp, out)
@@ -220,7 +241,24 @@ def make(job):
 
 
 def outputs(path):
-    return {'m': path.with_name(f'{path.stem}.m.webp')}
+    out = {'m': path.with_name(f'{path.stem}.m.webp')}
+    if layered(path):
+        import calques_r1
+        out.update({k: path.parent / 'calques' / f'{path.stem}.{k}.webp' for k in calques_r1.CALQUES})
+    return out
+
+
+def write_list():
+    """js/calques.js : les cartes dont les calques sont publiés (vue « Masques »)."""
+    import json
+    import calques_r1
+    keys = sorted(f"{p.name.split('(')[0]}#1" for p in IMG.glob('*/calques/*(1).fond.webp'))
+    head = ('// Généré par tools/masques.py : les cartes (« numéro#rareté ») dont les calques sont publiés dans',
+            '// img/<série>/calques/<numéro>(<rareté>).<calque>.webp (tools/calques_r1.py), et les calques dans l' + "'" + 'ordre.',
+            "'use strict';", '',
+            f'const CALQUES = new Set({json.dumps(keys)});',
+            f'const CALQUES_NOMS = {json.dumps(list(calques_r1.CALQUES))};', '')
+    (ROOT / 'js' / 'calques.js').write_text(chr(10).join(head), encoding='utf-8')
 
 
 def up_to_date(path):
@@ -267,6 +305,7 @@ def main():
         frame(files)
     with ProcessPoolExecutor() as ex:
         res = list(ex.map(make, [(p, force) for p in files], chunksize=8))
+    write_list()
     size = sum(p.stat().st_size for p in IMG.rglob('*.m.webp'))
     print(f"{res.count('fait')} cartes faites, {res.count('gardé')} gardées, masques : {size / 1e6:.1f} Mo")
 

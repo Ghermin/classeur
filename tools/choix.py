@@ -7,14 +7,16 @@ remarque), posée sur la carte : 1-sans-texte/choix/<carte>.png, que tools/base.
 
 Selon la version choisie :
 - scan de la vraie carte : la méthode « scan complet », validée sur Mona R3. Le scan entier, à l'endroit, ses
-  couleurs ramenées à celles de la carte (polynôme appris hors des textes), réduit à 688 × 960 et agrandi ×4
-  (realesrgan-x4plus-anime, couleurs vues de loin recalées) ; recalé sur l'image de référence (la carte sans texte
-  complétée par le scan, <carte>.scan.png, agrandie comme dans tools/base.py), ses couleurs raccordées localement à
-  elle (écart lent, couleur par couleur) ; ce qui manque au scan (coins arrondis, bords) pris sur elle avec une
-  couture de 48 px. 1376 × 1920, gardée telle quelle par tools/base.py. Pas de sceau : le vrai dos n'en a pas.
+  couleurs ramenées à celles de la carte (polynôme appris hors des textes), son liseré de bord retiré (MARGE) ; recalé
+  sur l'image de référence (la carte sans texte complétée par le scan, <carte>.scan.png), à la taille de la carte, ses
+  couleurs raccordées localement à elle (écart lent, couleur par couleur) ; ce qui manque au scan (le dos est cadré
+  un peu plus serré : une bande en haut, les coins) pris sur elle, recalée localement le long de la couture, couleurs
+  raccordées, fondu sur 24 px (comble). Pas de sceau : le vrai dos n'en a pas.
 - Text Remover (ezremove), GPT Image 2.6 Flare, Nano Banana, bruts : l'image entière redessinée, recalée sur la carte
   (homographie, points SIFT hors des textes et du sceau), à sa propre résolution (840, 864 ou 1061 px de large, pas
-  réduite à la taille de la carte) ; agrandie ensuite par tools/base.py.
+  réduite à la taille de la carte) ; les bords qu'elle ne couvre pas, le Text Remover (comble).
+Tout le montage (recalage, collages, couleurs) se fait avant l'agrandissement : tools/base.py agrandit ensuite l'image
+finie, une seule fois, ce qui adoucit aussi les coutures.
 - montages et essais (v1, v2, v3, essai scan complet de Mona) : l'image choisie, figée au moment de la revue dans
   choix/<carte>.figee.png (ses sources ont changé depuis) ; jamais refaite, seulement retouchée.
 Puis RETOUCHES : les remarques de la revue sur les couleurs (fond raccordé à ce qui l'entoure).
@@ -37,6 +39,7 @@ SRC = STEP1 / 'sources'
 OUT = STEP1 / 'choix'
 TSV = STEP1 / 'choix-versions.tsv'
 SIZE = basemod.SIZE
+MARGE = 28  # liseré du bord de la carte scannée retiré du scan (px du scan, 1376 de large)
 SEAL = (184 / 1376, 1664 / 1920, 236 / 1376)  # le sceau (centre, rayon), en fraction de la largeur / hauteur
 # Remarques de la revue : le fond derrière la goutte des PV et le bandeau du nom (posés depuis GPT Flare) n'a pas la
 # couleur du fond autour. Voir retouche.
@@ -44,13 +47,19 @@ RETOUCHES = {
     'GCG01B-C007(4)',  # Xiangling : vert différent derrière la goutte et derrière le nom
     'GCG01B-C015(4)',  # Collei : zone sous le bandeau sans les bons verts du fond
 }
+# Remarques de la 2e revue (2026-12-06), posées sur la version choisie (voir revue2) :
+BORD_GAUCHE = {'GCG01B-C006(3)': 7}  # Diluc : liseré du scan resté au bord gauche (2 px clairs, 4 sombres) ; px à 1376
+LUNE_FLARE = {'GCG01B-C009(3)'}  # Sara : la lune derrière la goutte, le bandeau et les icônes, prise sur GPT Flare brut
+ICONE = {'GCG01B-C012(3)': (360 / 688, 700 / 960, 440 / 688, 760 / 960)}  # Jean : icône des dégâts physiques restée
+# sur la jambe (cadre où la chercher, en fraction de la carte) ; remplacée par GPT Flare brut (la carte complétée
+# par le scan en garde un trait brun).
 CALQUES = ROOT / 'tools' / '.cache' / 'calques'  # <carte>.formes.png : goutte et bandeau
 Image.MAX_IMAGE_PIXELS = None
 
 
 def kind(titre):
     for prefix, k in (('Scan de la vraie carte', 'scan'), ('Text Remover V2', 'ezremove'),
-                      ('GPT Image 2.6 Flare', 'repasse-gpt26'), ('Nano Banana', 'repasse')):
+                      ('GPT Image 2.6 Flare, brut', 'repasse-gpt26'), ('Nano Banana, brut', 'repasse')):
         if titre.startswith(prefix):
             return k
     return 'figée'
@@ -113,8 +122,7 @@ def recale(stem, raw, size=None):
         tr = SRC / f'{stem}.ezremove.png'
         fill = (recale(stem, rgb(tr), size)[0] if tr.exists() and not np.array_equal(raw, rgb(tr))
                 else cv2.resize(card, size, interpolation=cv2.INTER_CUBIC))
-        cover = np.clip(cv2.distanceTransform(inside.astype(np.uint8), cv2.DIST_L2, 5) / 6, 0, 1)[..., None]
-        out = (out * cover + fill * (1 - cover) + .5).astype(np.uint8)
+        out = comble(out, cv2.erode(inside.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool), fill, 12)
     # écart à la carte hors des textes, et part de la carte que l'image ne couvre pas
     known = avoid_mask(stem, csize, 13) > 0
     small = cv2.resize(out, csize, interpolation=cv2.INTER_AREA)
@@ -149,64 +157,134 @@ def u8(x):
     return (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)
 
 
-def agrandi(images):
-    """Réduites à 688 × 960 puis agrandies comme dans tools/base.py (×4 anime, couleurs vues de loin recalées)."""
-    small = [np.asarray(Image.fromarray(a).resize((688, 960), Image.LANCZOS)) for a in images]
-    return [basemod.lock_colors(b, s) for b, s in zip(basemod.upscale(basemod.ART, small), small)]
+def _align(img, fill, band):
+    """fill recalé sur img (ECC affine) d'après les pixels de band ; refusé s'il dérive (plus de 3 % d'échelle ou de
+    biais, ou plus de 40 px de déplacement) : sur une bande presque unie, ECC peut partir n'importe où."""
+    h, w = img.shape[:2]
+    g = lambda a: cv2.GaussianBlur(cv2.cvtColor(a, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255, (0, 0), 1.5)
+    try:
+        _, warp = cv2.findTransformECC(g(img), g(fill), np.eye(2, 3, dtype=np.float32), cv2.MOTION_AFFINE,
+                                       (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-6),
+                                       band.astype(np.uint8), 5)
+    except cv2.error:
+        return fill, None
+    if np.abs(warp[:, :2] - np.eye(2)).max() > .03 or np.abs(warp[:, 2]).max() > 40:
+        return fill, None
+    return cv2.warpAffine(fill, warp, (w, h), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP,
+                          borderMode=cv2.BORDER_REFLECT), warp
 
 
-def scan_complet(stem, sc, ref):
-    """Le scan (agrandi, aux couleurs de la carte) recalé sur l'image de référence, couleurs raccordées localement,
-    ce qui lui manque pris sur elle (voir l'en-tête)."""
-    H_, W_ = ref.shape[:2]
-    zone = zone_of(stem, SIZE)
-    seal = seal_of(SIZE)
+def comble(img, ok, fill, seam, band=None):
+    """img là où ok, fill ailleurs : les couleurs de fill décalées sur celles de img dans la bande de img qui borde le
+    manque (band, par défaut 4 × seam ; écart lissé, prolongé dans le manque), puis fondu doux sur seam px."""
+    if ok.all():
+        return img
+    dist = cv2.distanceTransform(ok.astype(np.uint8), cv2.DIST_L2, 5)
+    if band is None:
+        band = ok & (dist < 4 * seam)
+    f, fl = img.astype(np.float32) / 255, fill.astype(np.float32) / 255
+    lo = lambda a, s_: cv2.GaussianBlur(a, (0, 0), s_)
+    off, wo = _nconv(lo(f, 2) - lo(fl, 2), band, seam)
+    far, _ = _nconv(lo(f, 2) - lo(fl, 2), band, 4 * seam)
+    fl = fl + np.where((wo > .05)[..., None], off, far)
+    cover = np.clip(dist / seam, 0, 1)
+    cover = (cover * cover * (3 - 2 * cover))[..., None]
+    return u8(f * cover + fl * (1 - cover))
+
+
+def comble_scan(img, ok, sc, Hm, m, rr, ref, thin=16, seam=16):
+    """Ce qui manque au scan recalé (img là où ok) : près du bord du scan (moins de thin px), le scan lui-même
+    prolongé en miroir (aucun dessin étranger : le sceau de la face reste dehors), ses coins arrondis bouchés depuis
+    lui ; plus loin (la bande du haut, quand le dos est cadré plus serré que la face), la carte sans texte (ref)
+    recalée localement sur le haut du scan (_align), couleurs raccordées."""
+    h, w = img.shape[:2]
+    H, W = sc.shape[:2]
+    shift = np.array([[1, 0, m], [0, 1, m], [0, 0, 1]], np.float64)  # (le scan sans son liseré)
+    hm = Hm @ shift
+    inner = np.ascontiguousarray(sc[m:H - m, m:W - m])
+    big = (2 * w, 2 * h)
+    refl = cv2.resize(cv2.warpPerspective(inner, np.diag([2., 2., 1.]) @ hm, big, flags=cv2.INTER_CUBIC,
+                                          borderMode=cv2.BORDER_REFLECT), (w, h), interpolation=cv2.INTER_AREA)
+    corner = cv2.warpPerspective(255 - np.ascontiguousarray(rr[m:H - m, m:W - m]), hm, (w, h),
+                                 flags=cv2.INTER_NEAREST, borderMode=cv2.BORDER_REFLECT) > 0
+    corner = cv2.dilate(corner.astype(np.uint8), np.ones((5, 5), np.uint8))
+    refl = cv2.inpaint(refl, corner, 5, cv2.INPAINT_TELEA)
+    dist_gap = cv2.distanceTransform((~ok).astype(np.uint8), cv2.DIST_L2, 5)  # (profondeur dans le manque)
+    deep = ~ok & (dist_gap > thin)
+    c = 3 * thin  # (les coins : jamais la face, son sceau est en bas à gauche)
+    for ys, xs in ((slice(0, c), slice(0, c)), (slice(0, c), slice(w - c, w)), (slice(h - c, h), slice(0, c)),
+                   (slice(h - c, h), slice(w - c, w))):
+        deep[ys, xs] = False
+    out = np.where(ok[..., None], img, refl)
+    note = ''
+    if deep.any():
+        ys = np.where(deep.any(1))[0]
+        reach = cv2.dilate(deep.astype(np.uint8), _ell(thin + 4 * seam)).astype(bool)
+        band = ok & reach
+        rows = np.zeros((h, w), bool)
+        rows[max(0, ys.min() - 4 * seam):min(h, ys.max() + thin + 4 * seam + 1)] = True
+        aligned, warp = _align(img, ref, band & rows)
+        note = '' if warp is None else f', bande recalée de {np.hypot(*warp[:, 2]):.1f} px'
+        ok2 = ~deep
+        out = comble(out, ok2, aligned, seam, band=band & rows)
+    cover = np.clip(cv2.distanceTransform(ok.astype(np.uint8), cv2.DIST_L2, 5) / 4, 0, 1)[..., None]
+    return u8((img * cover + out * (1 - cover)) / 255), note
+
+
+def scan_complet(stem):
+    """Le scan (aux couleurs de la carte) recalé sur la carte sans texte complétée par le scan (<carte>.scan.png),
+    à la taille de la carte, couleurs raccordées localement à elle ; ce qui manque au scan pris sur elle (voir
+    comble). Pas encore agrandi : tools/base.py le fait, une seule fois, sur l'image finie."""
+    card = card_of(stem)
+    size = card.shape[1::-1]
+    ref = cv2.resize(rgb(STEP1 / f'{stem}.scan.png'), size, interpolation=cv2.INTER_AREA)
+    zone = zone_of(stem, size)
+    seal = seal_of(size)
+    sc = scan_couleurs(stem)
     h, w = sc.shape[:2]
-    r = 64  # coins arrondis du scan (fond du scanner) exclus
+    r, m = 64, MARGE  # coins arrondis du scan (fond du scanner), et son liseré (bord de la carte scannée), exclus
     rr = np.zeros((h, w), np.uint8)
-    cv2.rectangle(rr, (r, 0), (w - r, h), 255, -1)
-    cv2.rectangle(rr, (0, r), (w, h - r), 255, -1)
-    for cx, cy in ((r, r), (w - r, r), (r, h - r), (w - r, h - r)):
+    cv2.rectangle(rr, (m + r, m), (w - m - r, h - m), 255, -1)
+    cv2.rectangle(rr, (m, m + r), (w - m, h - m - r), 255, -1)
+    for cx, cy in ((m + r, m + r), (w - m - r, m + r), (m + r, h - m - r), (w - m - r, h - m - r)):
         cv2.circle(rr, (cx, cy), r, 255, -1)
-    rr = cv2.erode(rr, np.ones((9, 9), np.uint8))
     g = lambda a: cv2.cvtColor(a, cv2.COLOR_RGB2GRAY)
-    avoid = cv2.dilate((zone | seal).astype(np.uint8), np.ones((19, 19), np.uint8)) == 0
+    avoid = cv2.dilate((zone | seal).astype(np.uint8), np.ones((9, 9), np.uint8)) == 0
     s = cv2.SIFT_create(8000)
     kb, db = s.detectAndCompute(g(ref), avoid.astype(np.uint8) * 255)
     ks, ds = s.detectAndCompute(g(sc), rr)
     good = [a for a, b in cv2.BFMatcher().knnMatch(ds, db, k=2) if a.distance < .75 * b.distance]
-    Hm, inl = cv2.findHomography(np.float32([ks[m.queryIdx].pt for m in good]),
-                                 np.float32([kb[m.trainIdx].pt for m in good]), cv2.RANSAC, 3.0)
-    warped = cv2.warpPerspective(sc, Hm, SIZE, flags=cv2.INTER_CUBIC)
-    valid = cv2.warpPerspective(rr, Hm, SIZE, flags=cv2.INTER_NEAREST) > 127
-    valid = cv2.erode(valid.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+    Hm, inl = cv2.findHomography(np.float32([ks[q.queryIdx].pt for q in good]),
+                                 np.float32([kb[q.trainIdx].pt for q in good]), cv2.RANSAC, 2.0)
+    # recalé à 2 × la carte puis réduit (moyenne des pixels : pas de crénelage)
+    big = cv2.warpPerspective(sc, np.diag([2., 2., 1.]) @ Hm, (2 * size[0], 2 * size[1]), flags=cv2.INTER_CUBIC)
+    warped = cv2.resize(big, size, interpolation=cv2.INTER_AREA)
+    valid = cv2.warpPerspective(rr, Hm, size, flags=cv2.INTER_NEAREST) > 127
+    valid = cv2.erode(valid.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     # couleurs raccordées localement (écart lent entre la référence et le scan, couleur par couleur)
     of, wf = ref.astype(np.float32) / 255, warped.astype(np.float32) / 255
-    known_b = ~cv2.dilate((zone | seal).astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool) & valid
+    known_b = ~cv2.dilate((zone | seal).astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool) & valid
     known = known_b.astype(np.float32)
     lo = lambda a, s_: cv2.GaussianBlur(a, (0, 0), s_)
-    diff = (lo(of, 3) - lo(wf, 3)) * known[..., None]
-    slow = lo(diff, 40) / np.maximum(lo(known, 40), 1e-3)[..., None]
-    far = lo(diff, 120) / np.maximum(lo(known, 120), 1e-3)[..., None]
-    slow = np.where(lo(known, 40)[..., None] > .05, slow, far)
+    diff = (lo(of, 1.5) - lo(wf, 1.5)) * known[..., None]
+    slow = lo(diff, 20) / np.maximum(lo(known, 20), 1e-3)[..., None]
+    far = lo(diff, 60) / np.maximum(lo(known, 60), 1e-3)[..., None]
+    slow = np.where(lo(known, 20)[..., None] > .05, slow, far)
     sample = wf[known_b][::max(1, int(known_b.sum()) // 20000)].astype(np.float32)
     _, _, centers = cv2.kmeans(sample, 10, None, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 30, 1e-3), 3,
                                cv2.KMEANS_PP_CENTERS)
-    wk_all = np.exp(-((lo(wf, 2)[..., None, :] - centers) ** 2).sum(-1) / (2 * .06 ** 2))
+    wk_all = np.exp(-((lo(wf, 1)[..., None, :] - centers) ** 2).sum(-1) / (2 * .06 ** 2))
     wk_all /= wk_all.sum(-1, keepdims=True) + 1e-6
     cnum, cden = np.zeros_like(wf), np.zeros(zone.shape, np.float32)
     for k in range(len(centers)):
         wk = wk_all[..., k]
-        cnum += wk[..., None] * lo(diff * wk[..., None], 40)
-        cden += wk * lo(known * wk, 40)
+        cnum += wk[..., None] * lo(diff * wk[..., None], 20)
+        cden += wk * lo(known * wk, 20)
     trust = np.clip(cden / .02, 0, 1)[..., None]
     mapped = np.clip(wf + trust * cnum / np.maximum(cden, 1e-6)[..., None] + (1 - trust) * slow, 0, 1)
-    err = np.abs(lo(of, 3) - lo(mapped, 3)).mean(-1)[known_b].mean()
-    # ce qui manque, pris sur la référence (couture de 48 px, fondu doux)
-    cover = np.clip(cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5) / 48, 0, 1)
-    cover = (cover * cover * (3 - 2 * cover))[..., None]
-    merged = u8(mapped * cover + of * (1 - cover))
-    return merged, f'{int(inl.sum())} points, écart {err:.3f}, pris sur la référence {1 - valid.mean():.2%}'
+    err = np.abs(lo(of, 1.5) - lo(mapped, 1.5)).mean(-1)[known_b].mean()
+    merged, note = comble_scan(u8(mapped), valid, sc, Hm, m, rr, ref)
+    return merged, f'{int(inl.sum())} points, écart {err:.3f}, hors du scan {1 - valid.mean():.2%}{note}'
 
 
 def _ell(r):
@@ -228,11 +306,46 @@ def _nconv(x, m, s):
     return cv2.GaussianBlur(x * m[..., None], (0, 0), s) / np.maximum(d, 1e-4)[..., None], d
 
 
+def revue2(stem, a):
+    """Les remarques de la 2e revue : bord gauche refait en miroir (BORD_GAUCHE) ; lune prise sur GPT Flare brut
+    recalé, dans les formes du haut (goutte, bandeau, icônes) élargies de 40 px, couleurs raccordées, fondu sur 16 px
+    (LUNE_FLARE) ; icône restée effacée : là où l'image garde encore l'icône de la carte (même dessin à moins de
+    40 / 255 près, sur fond clair différent de l'icône dorée), avec son contour, élargie de 4 px, GPT Flare brut
+    recalé, couleurs raccordées (ICONE)."""
+    h, w = a.shape[:2]
+    if stem in BORD_GAUCHE:
+        n = round(BORD_GAUCHE[stem] * w / 1376)
+        a = a.copy()
+        a[:, :n] = a[:, 2 * n:n:-1]
+    if stem in LUNE_FLARE:
+        fl, _ = recale(stem, rgb(SRC / f'{stem}.repasse-gpt26.png'), (w, h))
+        zone = zone_of(stem, (w, h))
+        zone[int(h * .45):] = False
+        zone = cv2.dilate(zone.astype(np.uint8), _ell(round(40 * w / 688))).astype(bool)
+        a = comble(a, ~zone, fl, round(16 * w / 688))
+    if stem in ICONE:
+        x0, y0, x1, y1 = (round(v * s_) for v, s_ in zip(ICONE[stem], (w, h, w, h)))
+        card = cv2.resize(card_of(stem), (w, h), interpolation=cv2.INTER_AREA).astype(int)
+        box = np.zeros((h, w), bool)
+        box[y0:y1, x0:x1] = True
+        same = (np.abs(a.astype(int) - card).max(-1) < 40) & box
+        gold = (card[..., 0] - card[..., 2] > 30) & box  # (l'icône est dorée, le pantalon blanc bleuté)
+        ref, _ = recale(stem, rgb(SRC / f'{stem}.repasse-gpt26.png'), (w, h))
+        # l'icône entière (contour brun compris) : ce qui diffère de Flare et touche le doré
+        cand = ((np.abs(a.astype(int) - ref.astype(int)).max(-1) > 20) & box) | (same & gold)
+        _, cc = cv2.connectedComponents(cand.astype(np.uint8))
+        keep = np.isin(cc, np.unique(cc[same & gold])) & (cc > 0)
+        icon = cv2.dilate(keep.astype(np.uint8), _ell(round(4 * w / 688))).astype(bool)
+        a = comble(a, ~icon, ref, 3)
+    return a
+
+
 def retouche(stem, a, grow=14):
-    """Le fond derrière la goutte et le bandeau (leurs formes, élargies) ramené à celui d'autour : un dégradé lisse
+    """Les remarques de la 2e revue (revue2), puis le fond derrière la goutte et le bandeau (leurs formes, élargies) ramené à celui d'autour : un dégradé lisse
     est ajusté sur le fond autour (Lab ; pixels proches de sa couleur, sur 90 px) ; dans la forme, l'écart entre ce
     dégradé et les pixels de fond (vus de près, 6 px) est ajouté à tout ce qui n'est pas loin du fond (la tige qui
     passe derrière garde son dessin ; les cheveux, sombres, ne bougent pas), fondu sur les bords."""
+    a = revue2(stem, a)
     if stem not in RETOUCHES:
         return a
     h, w = a.shape[:2]
@@ -266,13 +379,10 @@ def main(args):
     notes = {}
     todo = [s for s in sorted(choix) if (not wanted or s in wanted)]
     scan_cards = [s for s in todo if choix[s][2] == 'scan' and (redo or not (OUT / f'{s}.png').exists())]
-    if scan_cards:
-        refs = agrandi([rgb(STEP1 / f'{s}.scan.png') for s in scan_cards])  # (= leur image de base d'avant le choix)
-        scs = agrandi([scan_couleurs(s) for s in scan_cards])
-        for s, sc, ref in zip(scan_cards, scs, refs):
-            out, notes[s] = scan_complet(s, sc, ref)
-            Image.fromarray(retouche(s, out)).save(OUT / f'{s}.png', optimize=True)
-            print(f'{s} scan complet : {notes[s]}', flush=True)
+    for s in scan_cards:
+        out, notes[s] = scan_complet(s)
+        Image.fromarray(retouche(s, out)).save(OUT / f'{s}.png', optimize=True)
+        print(f'{s} scan complet : {notes[s]}', flush=True)
     for s in todo:
         n, titre, k = choix[s]
         p = OUT / f'{s}.png'

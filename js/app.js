@@ -150,7 +150,7 @@ function faceHtml(card, g, { big = false } = {}) {
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}"${shine.style}>
       <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>
-      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
+      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
     </div>`;
   }
   return `

@@ -348,7 +348,8 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
   background: radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .6) 4%, rgba(255, 255, 255, .14) 28%, rgba(0, 0, 0, .16) 95%);
 }
 .foil, .rim { opacity: 0; }
-.tile:not(.owned) :is(.foil, .rim) { display: none; }
+.sheen { display: none; }
+.tile:not(.owned) :is(.foil, .rim, .sheen) { display: none; }
 /* Masque du fond : partout sauf le personnage (sans masque : toute la carte) */
 .cf.has-photo .holo {
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
@@ -381,6 +382,18 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo:is(.g1, .g3, .g4) .rim {
   mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .3), .08);
   -webkit-mask: var(--spot); mask: var(--spot);
+}
+/* R1 : là où il n'y a pas de holo (hors de --fm : cadre, texte, coût, bandeau, icônes, personnage), un petit reflet,
+   comme si la lumière (la souris) éclairait le vernis de la carte ; presque rien à plat. */
+.cf.has-photo.g1 .sheen {
+  display: block; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  mix-blend-mode: screen;
+  background: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, rgb(255 255 255 / .55) 12%, rgb(255 255 255 / 0) 36%);
+  opacity: clamp(0, calc((var(--hyp) - .1) * .6), .16);
+  -webkit-mask: linear-gradient(#000 0 0), var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0), var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+  mask-composite: exclude;
 }
 
 /* R2 : grain scintillant. Des points fins et clairsemés, fixes sur la carte, éclairés par la lumière (--light) :
@@ -421,7 +434,7 @@ select:focus, .form input:focus { outline: 0; border-color: var(--pg-accent); }
 /* Bouton « Masques » de la vue en grand : en couleur, où va l'effet (--fm) ; en R2, le bord de la carte et le liseré
    (--fc) dans l'autre couleur du projet. Le personnage (et le texte des R2) reste net. Les effets sont cachés. */
 .mview, .mview::before, .mview::after { display: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-dialog.zoom.masks .cf.has-photo :is(.holo, .rim, .foil, .glare) { visibility: hidden; }
+dialog.zoom.masks .cf.has-photo :is(.holo, .rim, .foil, .sheen, .glare) { visibility: hidden; }
 dialog.zoom.show-m .cf.has-photo .mview {
   display: block; z-index: 3; background: var(--pg-accent); opacity: .62;
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;

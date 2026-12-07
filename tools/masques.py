@@ -19,12 +19,14 @@ livre) : le personnage est repris en entier, derrière le texte aussi (tools/.ca
   tout le texte). R3 / R4 : pour le moment comme les R1 (leurs effets propres et leurs calques sont en pause : tag git
   calques-en-pause) ; celles dont le masque a été édité (tools/detourage.py, tools/personnage.py, tools/.cache/
   masques/<carte>.perso.png) prennent ce masque, à la taille des @2x (688 × 960).
+  Les autres R3 prennent le personnage commun aux R1, R2 et R3 (tools/calques_r1.py, commun : personnages/commun/).
 - R1 et R2 dont les calques sont faits (tools/calques_r1.py, tools/calques_r2.py : fond, perso, texte, contour, pv,
-  nom, icones) : R1, le holo va sur le fond, là où rien n'est posé dessus ; R2, le grain va partout, à 10 % sous les
-  autres calques ; chaque calque publié aussi dans img/<série>/calques/<carte>(<rareté>).<calque>.webp pour la vue
-  « Masques » de la page, et la liste des cartes qui les ont dans js/calques.js.
-- img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
-  moyenne des contours de toutes les R2), sans la goutte des PV ni le bandeau du nom qui passent dessus.
+  nom, icones) : R1, le holo va sur le fond, là où rien n'est posé dessus ; R2, le grain aussi, plus le liseré visible
+  (pas sous les calques), et .c.webp : le liseré visible seul (calques_r2.EXTRAS), pour son reflet ; chaque calque
+  publié aussi dans img/<série>/calques/<carte>(<rareté>).<calque>.webp pour la vue « Masques » de la page, et la
+  liste des cartes qui les ont dans js/calques.js.
+- img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins (relevé sur la moyenne des contours de
+  toutes les R2), sans la goutte des PV ni le bandeau du nom qui passent dessus ; seulement pour les R2 sans calques.
 Le détecteur de texte (text_lines) sert à tools/agrandir.py.
 Masques blancs avec l'effet dans le canal alpha (lu par mask-image). Demande Pillow, numpy et onnxruntime.
 """
@@ -42,6 +44,7 @@ MODEL = ROOT / 'tools' / '.cache' / 'modele' / 'isnetis.onnx'
 PERSONS = ROOT / 'tools' / '.cache' / 'personnages'
 PERSONS_34 = PERSONS / 'textes-bouches'  # R3 / R4 : détourés sur la carte aux textes bouchés (seg_34)
 MASQUES = ROOT / 'tools' / '.cache' / 'masques'  # calques des R1, masques édités (tools/calques_r1.py, tools/personnage.py)
+COMMUN = ROOT / 'tools' / '.cache' / 'personnages' / 'commun'  # le personnage commun aux R1, R2, R3 (calques_r1.commun)
 CARD = (688, 960)
 FRAME = IMG / 'cadre-2.webp'
 TEXT_TOP = .655  # haut du cadre du texte (fraction de la hauteur)
@@ -256,7 +259,11 @@ def step1_files(path):
     if mod:
         return [mod.out_path(path.stem[:-3], k) for k in mod.CALQUES]
     f = MASQUES / f'{path.stem}.perso.png'
-    return [f] if f.exists() else []
+    if f.exists():
+        return [f]
+    # R3 : le personnage commun aux R1, R2 et R3 (calques_r1.commun, gardé dans son repère), s'il est fait
+    c = COMMUN / f'{path.stem[:-3]}.png'
+    return [c] if grade_of(path) == '3' and c.exists() else []
 
 
 def masks(path):
@@ -272,6 +279,7 @@ def masks(path):
         if mod:
             ls = mod.load(path.stem[:-3])
             out = {'m': alpha_png(mod.holo(ls) * alpha)}
+            out.update({k: alpha_png(fn(ls) * alpha) for k, fn in getattr(mod, 'EXTRAS', {}).items()})
             out.update({k: alpha_png(v) for k, v in ls.items()})
             return out, im.resize(CARD, Image.LANCZOS)
         m = (1 - load(step1[0])) * alpha
@@ -316,6 +324,7 @@ def outputs(path):
     out = {'m': path.with_name(f'{path.stem}.m.webp')}
     mod = layered(path)
     if mod:
+        out.update({k: path.with_name(f'{path.stem}.{k}.webp') for k in getattr(mod, 'EXTRAS', {})})
         out.update({k: path.parent / 'calques' / f'{path.stem}.{k}.webp' for k in mod.CALQUES})
     return out
 

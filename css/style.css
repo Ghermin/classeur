@@ -303,18 +303,14 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    Calée sur des photos de vraies cartes (annonces eBay en lumière directe) et la fiche des finitions de Shining Soul.
    Le personnage n'est jamais couvert par une texture, à aucune rareté (il continue sous le cadre du texte).
    R1 pelliculage holo « verre irisé » (玻璃幻彩镭射) : arc-en-ciel très discret, hors du personnage
-   R2 grain scintillant fin et argenté (细闪) sur le fond : des points fixes sur la carte, qui s'allument là où tombe
-       la lumière ; le trait doré du cadre, les étoiles des coins et le bord de la carte sont irisés
+   R2 grain scintillant fin (细闪) sur le fond : des points fixes sur la carte, en arc-en-ciel là où tombe la lumière ;
+       le liseré et les étoiles des coins brillent aux couleurs de la carte
    R3 / R4 : pour le moment le même effet que les R1 (leurs propres effets seront refaits sur une base propre)
-   Tout suit le dessin de chaque carte : masques calculés par tools/masques.py (--fm fond, --fc cadre des R2). Comme
+   Tout suit le dessin de chaque carte : masques calculés par tools/masques.py (--fm fond, --fc liseré des R2). Comme
    une vraie carte : presque rien à plat, l'effet s'allume quand on l'incline (--hyp = inclinaison, 0 à 1). Les points
    du grain des R2 restent fixes sur la carte : seule la lumière, et donc ceux qui brillent, change. */
 .cf.has-photo {
   --hyp: .12;
-  --spark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='97' height='97'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='1' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='26 0 0 0 -16.6 26 0 0 0 -16.6 26 0 0 0 -16.6 0 0 0 0 1'/%3E%3CfeGaussianBlur stdDeviation='.4'/%3E%3C/filter%3E%3Crect width='97' height='97' filter='url(%23n)'/%3E%3C/svg%3E");
-  --rainbow: repeating-linear-gradient(115deg, hsl(0 88% 52%) 0%, hsl(45 90% 50%) 5%, hsl(120 78% 44%) 10%, hsl(190 88% 50%) 15%, hsl(260 84% 57%) 20%, hsl(320 84% 52%) 25%, hsl(360 88% 52%) 30%);
-  /* La lumière : forte au point visé, s'éteint en s'éloignant (les points ne brillent que là). */
-  --light: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, #9a9a9a 22%, #3a3a3a 55%, #161616 100%);
 }
 .cf.has-photo :is(.holo, .tint, .rim, .foil) {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
@@ -326,7 +322,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 }
 .foil, .rim, .tint { opacity: 0; }
 .sheen { display: none; }
-.tile:not(.owned) :is(.foil, .rim, .sheen, .tint) { display: none; }
+.tile:not(.owned) :is(.foil, .rim, .sheen, .tint, .lisere) { display: none; }
 /* Masque du fond : partout sauf le personnage (sans masque : toute la carte) */
 .cf.has-photo .holo {
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
@@ -341,11 +337,11 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    fond sombre, où color ne change presque rien). Sur un fond très pâle (Ganyu), color ne peut presque rien teinter
    et color-dodge reste blanc : .tint pose le même arc-en-ciel en multiply, qui colore le clair et presque pas le
    sombre (Chongyun ne change pas ; demandé le 2026-12-07). Sur toute la carte, calques compris, un reflet à peine irisé (.rim),
-   en plus du reflet blanc (.glare). */
-.cf.has-photo:is(.g1, .g3, .g4) {
+   en plus du reflet blanc (.glare). R2 : le même reflet, mais l'arc-en-ciel du fond seulement sur les points (plus bas). */
+.cf.has-photo:is(.g1, .g2, .g3, .g4) {
   --spot: radial-gradient(farthest-corner circle at var(--mx) var(--my), #000 0%, rgb(0 0 0 / .45) 30%, rgb(0 0 0 / .1) 75%);
 }
-.cf.has-photo:is(.g1, .g3, .g4) :is(.holo, .tint, .foil, .rim) {
+.cf.has-photo:is(.g1, .g2, .g3, .g4) :is(.holo, .tint, .foil, .rim) {
   background-image: repeating-linear-gradient(115deg, hsl(0 75% 66%) 0%, hsl(45 80% 64%) 4%, hsl(110 65% 60%) 8%, hsl(185 75% 62%) 12%, hsl(250 70% 70%) 16%, hsl(315 72% 68%) 20%, hsl(360 75% 66%) 24%);
   background-size: 350% 350%;
   background-position: var(--bgx) var(--bgy);
@@ -359,13 +355,14 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo:is(.g1, .g3, .g4) .holo { mix-blend-mode: color; opacity: clamp(0, calc((var(--hyp) - .1) * .9), .22); }
 .cf.has-photo:is(.g1, .g3, .g4) .tint { mix-blend-mode: multiply; opacity: clamp(0, calc((var(--hyp) - .1) * 1.2), .5); }
 .cf.has-photo:is(.g1, .g3, .g4) .foil { mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .6), .15); }
-.cf.has-photo:is(.g1, .g3, .g4) .rim {
+.cf.has-photo:is(.g1, .g2, .g3, .g4) .rim {
   mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .3), .08);
   -webkit-mask: var(--spot); mask: var(--spot);
 }
-/* R1 : là où il n'y a pas de holo (hors de --fm : cadre, texte, coût, bandeau, icônes, personnage), un petit reflet,
-   comme si la lumière (la souris) éclairait le vernis de la carte ; presque rien à plat. */
-.cf.has-photo.g1 .sheen {
+/* R1 et R2 : là où il n'y a pas de holo (hors de --fm : texte, coût, bandeau, icônes, personnage ; en R1 le cadre),
+   un petit reflet, comme si la lumière (la souris) éclairait le vernis de la carte ; presque rien à plat (R2 : demandé
+   le 2026-12-07). */
+.cf.has-photo:is(.g1, .g2) .sheen {
   display: block; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
   mix-blend-mode: screen;
   background: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, rgb(255 255 255 / .55) 12%, rgb(255 255 255 / 0) 36%);
@@ -376,41 +373,61 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   mask-composite: exclude;
 }
 
-/* R2 : grain scintillant. Des points fins et clairsemés, fixes sur la carte, éclairés par la lumière (--light) :
-   quand on incline, la lumière se déplace et allume d'autres points. Les points seuls sont en arc-en-ciel, celui des
-   R1 (mêmes couleurs, mêmes bandes qui glissent quand on incline ; demandé le 2026-12-07) : ailleurs le produit reste
-   noir, et le noir ne change rien en color-dodge. Partout sur la carte, à 10 % sous les calques (--fm). */
-.cf.has-photo.g2 .holo {
-  opacity: calc(.05 + var(--hyp) * .75); mix-blend-mode: color-dodge;
-  background-image: var(--spark), var(--light),
-    repeating-linear-gradient(115deg, hsl(0 75% 66%) 0%, hsl(45 80% 64%) 4%, hsl(110 65% 60%) 8%, hsl(185 75% 62%) 12%, hsl(250 70% 70%) 16%, hsl(315 72% 68%) 20%, hsl(360 75% 66%) 24%);
-  background-size: 97px 97px, 100% 100%, 350% 350%;
-  background-position: 0 0, 0 0, var(--bgx) var(--bgy);
-  background-blend-mode: multiply;
+/* R2 : nuage de points (grain scintillant). Des points fins et clairsemés, fixes sur la carte (--spark-a : les points
+   dans la transparence, posés en masque ; ~30 % de points en moins, demandé le 2026-12-07 : seuil −17 au lieu de −16,6 ;
+   un motif de 509 px, pas plus petit : un motif de 97 px répété dessinait un quadrillage, vu le 2026-12-07),
+   et seuls les points prennent le reflet des R1, aux couleurs de la carte (--p1 à --p3), avec ses trois couches
+   (.holo color, .tint multiply, .foil color-dodge), ses bandes qui glissent et sa lumière qui suit la souris (--spot)
+   (demandé le 2026-12-07). Seulement sur le fond libre et sur le liseré visible (--fm) : pas sur les calques posés sur
+   le fond (personnage, texte, goutte, nom, icônes). */
+.cf.has-photo.g2 {
+  --spark-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='509' height='509'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='1' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 26 0 0 0 -17'/%3E%3CfeGaussianBlur stdDeviation='.4'/%3E%3C/filter%3E%3Crect width='509' height='509' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-/* R2 : le liseré et les 4 pictos des coins (--fc, le même gabarit pour toutes les R2 ; pas de bord plein, donc pas de
-   .rim : la bande de paillettes tout autour a été retirée le 2026-12-07) sont irisés : paillettes arc-en-ciel fixes
-   sur un arc-en-ciel léger (::before), toujours un peu visibles. */
-.cf.has-photo.g2 .rim { display: none; }
-.cf.has-photo.g2 .foil {
-  opacity: calc(.7 + var(--hyp) * .3); /* (un peu plus brillant, demandé le 2026-12-07) */
-  mix-blend-mode: color-dodge;
-  background-image: var(--spark), var(--rainbow);
-  background-size: 97px 97px, 220% 220%;
-  background-position: 0 0, var(--bgx) var(--bgy);
-  background-blend-mode: multiply;
+.cf.has-photo.g2 :is(.holo, .tint, .foil) {
+  -webkit-mask: var(--spark-a) 0 0 / 509px 509px repeat, var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat, var(--spot-pts);
+  -webkit-mask-composite: source-in;
+  mask: var(--spark-a) 0 0 / 509px 509px repeat, var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat, var(--spot-pts);
+  mask-composite: intersect;
+}
+/* (plus brillants, demandé le 2026-12-07 : on les voyait peu ; la lumière s'éteint moins vite autour de la souris) */
+.cf.has-photo.g2 { --spot-pts: radial-gradient(farthest-corner circle at var(--mx) var(--my), #000 0%, rgb(0 0 0 / .7) 35%, rgb(0 0 0 / .3) 80%); }
+/* Les points prennent les couleurs de la carte (--p1 à --p3, js/couleurs.js : ses teintes dominantes, vives et à
+   mi-clarté), en bandes qui glissent comme l'arc-en-ciel des R1 (demandé le 2026-12-07 : l'arc-en-ciel mettait du rose
+   sur Ganyu). Sans couleurs relevées : cyan, violet, or. */
+.cf.has-photo.g2 :is(.holo, .tint, .foil) {
+  --q1: var(--p1, hsl(185 90% 48%)); --q2: var(--p2, hsl(250 85% 60%)); --q3: var(--p3, hsl(45 95% 52%));
+  background-image: repeating-linear-gradient(115deg, var(--q1) 0%, var(--q2) 6%, var(--q3) 12%, var(--q1) 18%);
+}
+.cf.has-photo.g2 .holo { mix-blend-mode: color; opacity: clamp(.3, calc(.25 + var(--hyp) * 1.4), 1); }
+/* multiply : les mêmes couleurs, plus foncées et plus saturées (filter, avant le mélange) : sur un fond de la même teinte,
+   pâle (Ganyu), les points ressortent en paillettes plus profondes au lieu de se fondre */
+.cf.has-photo.g2 .tint { mix-blend-mode: multiply; opacity: clamp(.25, calc(.2 + var(--hyp) * 1.3), 1); filter: brightness(.7) saturate(1.4); }
+.cf.has-photo.g2 .foil { mix-blend-mode: color-dodge; opacity: clamp(.35, calc(.3 + var(--hyp) * 1.6), 1); }
+/* R2 : le liseré et les 4 étoiles des coins, là où ils se voient (--fc : sans ce qui est posé dessus), prennent un
+   reflet brillant aux couleurs dominantes de la carte (--c1 à --c3, js/couleurs.js), qui glisse quand on bouge la carte,
+   avec un éclat blanc qui suit (demandé le 2026-12-07). Dessous les points et le reflet irisé (.rim), qu'il prend aussi. */
+.lisere { display: none; }
+.cf.has-photo.g2 .lisere {
+  display: block; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  --l1: var(--c1, #e8c879); --l2: var(--c2, var(--l1)); --l3: var(--c3, var(--l2));
+  /* un éclat blanc autour de la lumière (--mx, --my : le curseur, l'inclinaison sur téléphone), une bande claire qui
+     glisse quand on bouge la carte, sur les couleurs de la carte (plus brillant, demandé le 2026-12-07) */
+  background-image:
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(255 255 255 / calc(.35 + var(--hyp) * .65)) 0%, rgb(255 255 255 / calc(.15 + var(--hyp) * .35)) 9%, transparent 24%),
+    linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .35) 48.5%, #fff 50%, rgb(255 255 255 / .35) 51.5%, transparent 55%),
+    linear-gradient(115deg, var(--l1) 0%, var(--l2) 17%, var(--l3) 33%, var(--l1) 50%, var(--l2) 67%, var(--l3) 83%, var(--l1) 100%);
+  background-size: 100% 100%, 300% 300%, 250% 250%;
+  background-position: 0 0, var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy);
+  filter: saturate(1.15);
+  opacity: 1;
   -webkit-mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
-.cf.has-photo.g2 .foil::before {
-  content: ""; position: absolute; inset: 0; opacity: .55;
-  background: var(--rainbow) var(--bgx) var(--bgy) / 220% 220%;
-}
 
-/* Bouton « Masques » de la vue en grand : en couleur, où va l'effet (--fm) ; en R2, le liseré et les pictos des coins
-   (--fc) dans l'autre couleur du projet. Le personnage (et le texte des R2) reste net. Les effets sont cachés. */
+/* Bouton « Masques » de la vue en grand : en couleur, où va l'effet (--fm) ; en R2, le liseré visible et les étoiles
+   des coins (--fc) dans l'autre couleur du projet. Le personnage (et le texte des R2) reste net. Les effets sont cachés. */
 .mview, .mview::before, .mview::after { display: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare) { visibility: hidden; }
+dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere) { visibility: hidden; }
 dialog.zoom.show-m .cf.has-photo .mview {
   display: block; z-index: 3; background: var(--pg-accent); opacity: .62;
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;

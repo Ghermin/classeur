@@ -3,13 +3,17 @@
     python tools/calques_r1.py [<numéro>…]          # sans numéro : toutes les R1 du catalogue
     python tools/calques_r1.py --planche <numéro>…  # planche de contrôle dans le dossier temporaire
     python tools/calques_r1.py --gabarits …         # refait les gabarits (relevés sur toutes les R1)
+    python tools/calques_r1.py --doux               # en douceur (on joue à côté) : priorité basse, 2 processus
 
 Quatre dispositions (js/catalog.js) : personnage (C), action (A), légende (A de catégorie legende : autre cadre, autre
 bandeau, la gemme sous le coût), jeton (T : pas de bandeau, le nom dans le texte). Les calques, de bas en haut :
 - fond : toute la carte ; il reçoit le holo, que les calques posés dessus cachent là où ils sont (.m.webp en est le
   résultat aplati) ;
-- perso : le personnage (ou l'objet) : le masque de la R3 s'il a été édité (tools/detourage.py, tools/personnage.py),
-  recalé ; sinon le détourage de la R1 (tools/.cache/personnages/<carte>(1).png) ;
+- perso : le personnage (ou l'objet), le même pour la R1, la R2 et la R3 (commun : gardé dans le repère de la R3,
+  tools/.cache/personnages/commun/, recalé sur chaque rareté) : le masque de la R3 s'il a été édité (tools/detourage.py,
+  tools/personnage.py) ; sinon l'union des détourages de la R3 aux textes bouchés et de la R2 ; plus les retouches à
+  la main (tools/retouches-perso.json : les pieds que la détection laisse) ; armes, artefacts, objets et techniques
+  (OBJETS) : unis à BiRefNet (isnetis ne voit pas l'objet ; demandé le 2026-12-07 : traités comme le personnage) ;
 - texte : le rectangle du texte (le voile blanc) et la ligne du bas (marques, numéro, rareté) ;
 - contour : le cadre beige tout autour ;
 - pv : la goutte des PV (personnage), le coût (action, légende : avec la gemme) ;
@@ -605,10 +609,171 @@ def banner_score(al, forme, med):
     return (np.abs(al.astype(np.float32) - med).sum(-1) < 40)[core].mean()
 
 
-def perso(cid, h=None):
-    if h is not None:
-        return cv2.warpPerspective(P.load_l(P.MASQUES / f'{cid}(3).perso.png', P.CARD), h, P.CARD)
-    return P.load_l(P.CACHE / 'personnages' / f'{cid}(1).png', P.CARD)
+OBJETS = ('arme', 'artefact', 'objet', 'technique')  # catégories du catalogue traitées comme le personnage
+BIREFNET = P.CACHE / 'personnages' / 'birefnet'  # BiRefNet sur la carte (<carte>(<rareté>).png), là où isnetis rate
+
+
+def objets():
+    """Les cartes (numéros) dont la catégorie est dans OBJETS."""
+    src = (P.ROOT / 'js' / 'catalog.js').read_text(encoding='utf-8')
+    return {c for c, cat in re.findall(r'\["(GCG[^"]*)","[^"]*","[^"]*","[^"]*","([^"]*)"', src) if cat in OBJETS}
+
+
+def voile(m):
+    """Un détourage raté : isnetis rend alors un voile gris sur toute la carte (beaucoup de pixels à moitié pris, presque
+    aucun franchement pris) au lieu d'un masque net, ou prend presque toute la carte (plus de 85 %)."""
+    pris = (m > .5).mean()
+    return pris > .85 or (pris > .3 and (m > .95).mean() < .5 * pris)
+
+
+def birefnet(cid, g):
+    """BiRefNet sur la carte (gardé dans BIREFNET) : il prend mieux le premier plan qu'isnetis (objets, personnages
+    sur un décor chargé). Plusieurs Go par processus : à calculer d'avance dans un seul (precalcul_birefnet)."""
+    f = BIREFNET / f'{cid}({g}).png'
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        m = P.birefnet(Image.open(P.card(cid, g)).convert('RGB'))
+        Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).save(f)
+    return P.load_l(f, P.CARD)
+
+
+def precalcul_birefnet(paires):
+    """Calcule ici, l'un après l'autre, les BiRefNet qui manquent (paires (carte, rareté)), avant les processus."""
+    manque = [(c, g) for c, g in paires if not (BIREFNET / f'{c}({g}).png').exists()]
+    for i, (c, g) in enumerate(manque, 1):
+        birefnet(c, g)
+        print(f'\rBiRefNet {i}/{len(manque)}', end='', flush=True)
+    if manque:
+        print()
+
+
+# ------------------------------------------------------------------ le personnage, le même pour R1, R2 et R3
+
+COMMUN = P.CACHE / 'personnages' / 'commun'  # <carte>.png : le personnage dans le repère de la R3 (sinon R2, sinon R1)
+R3_AUTO = P.CACHE / 'personnages' / 'textes-bouches'  # détourages des R3 sur la carte aux textes bouchés (masques.seg_34)
+RETOUCHES = Path(__file__).with_name('retouches-perso.json')  # compléments tracés à la main (pieds, semelles…)
+
+
+def repere(cid):
+    """La rareté dans le repère de laquelle le personnage commun est gardé : la R3 (son illustration va jusqu'au bord et
+    son détourage voit sous le texte), sinon la R2, sinon la R1."""
+    return next(g for g in (3, 2, 1) if P.card(cid, g).exists())
+
+
+def recale(cid, a, b, m):
+    """m (repère de la rareté a) dans le repère de la rareté b ; None si le recalage a échoué (trop peu de points)."""
+    if a == b:
+        return m
+    h = P.homography(P.rgb(P.card(cid, a)), P.rgb(P.card(cid, b)))
+    return None if np.allclose(h, np.eye(3)) else cv2.warpPerspective(m, h, P.CARD)
+
+
+def _isnetis(cid, g):
+    return P.load_l(P.CACHE / 'personnages' / f'{cid}({g}).png', P.CARD)
+
+
+def birefnet_r2_requis(cid, dispo):
+    """La R2 a besoin de BiRefNet : objets ; actions et légendes dont le détourage isnetis est un voile."""
+    return P.card(cid, 2).exists() and (cid in _objets() or (dispo in ('action', 'legende') and voile(_isnetis(cid, 2))))
+
+
+def perso_r2(cid, dispo, m1):
+    """Le personnage vu sur la R2 (m1 : celui de la R1, dans son repère)."""
+    m = _isnetis(cid, 2)
+    w1 = recale(cid, 1, 2, m1) if not voile(m1) else None
+    w1 = w1 if w1 is not None else np.zeros_like(m)
+    if cid in _objets():
+        # armes, artefacts, objets, techniques : traités comme le personnage (sans effet dessus), BiRefNet les prend
+        return np.maximum.reduce([m if not voile(m) else np.zeros_like(m), birefnet(cid, 2), w1])
+    pris, pris1 = (m > .5).mean(), (w1 > .5).mean()
+    # (ou net mais très au-delà du personnage de la R1 : Paimon et la bulle du décor derrière elle)
+    if dispo in ('action', 'legende') and (voile(m) or (pris > .5 and pris > 2 * pris1 + .1)):
+        # isnetis a pris tout le décor (l'arche derrière le masque de renard, le tourbillon des résonances) : BiRefNet,
+        # qui prend mieux le premier plan, uni au personnage de la R1
+        return np.maximum(birefnet(cid, 2), w1)
+    return m
+
+
+def retouches(cid, m, ref):
+    """Les compléments donnés à la main (RETOUCHES, repère de la rareté ref, 688 × 960 ; demandé le 2026-12-07 : les
+    pieds que la détection laisse) : « remplir », des points [x, y, tolérance] d'où la zone de même couleur est ajoutée ;
+    « grabcut », des rectangles [x0, y0, x1, y1] où GrabCut complète le personnage ; « ajouter » / « retirer », des
+    polygones [[x, y], …]."""
+    import json
+    if not RETOUCHES.exists():
+        return m
+    r = json.loads(RETOUCHES.read_text(encoding='utf-8')).get(cid)
+    if not r:
+        return m
+    m = m.copy()
+    rgb = P.rgb(P.card(cid, ref))
+    for pt in r.get('remplir', []):
+        x, y, tol = (pt + [10])[:3]
+        mask = np.zeros((H + 2, W + 2), np.uint8)
+        cv2.floodFill(rgb.copy(), mask, (int(x), int(y)), 0, (tol,) * 3, (tol,) * 3, 4 | cv2.FLOODFILL_MASK_ONLY | (255 << 8))
+        zone = cv2.dilate(mask[1:-1, 1:-1], ell(5)) > 0  # avec le trait qui la cerne
+        m[zone] = 1
+    for x0, y0, x1, y1 in r.get('grabcut', []):
+        # GrabCut : les couleurs du personnage et du décor apprises sur toute la carte (le masque tel quel), seul ce
+        # rectangle peut changer ; ce qu'il y trouve du personnage est ajouté (des jambes sous le texte, des bottes)
+        lab = np.where(m > .5, cv2.GC_FGD, cv2.GC_BGD).astype(np.uint8)
+        lab[y0:y1, x0:x1] = np.where(m[y0:y1, x0:x1] > .5, cv2.GC_PR_FGD, cv2.GC_PR_BGD)
+        cv2.grabCut(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), lab, None, np.zeros((1, 65)), np.zeros((1, 65)), 6,
+                    cv2.GC_INIT_WITH_MASK)
+        fg = np.isin(lab[y0:y1, x0:x1], (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.float32)
+        m[y0:y1, x0:x1] = np.maximum(m[y0:y1, x0:x1], fg)
+    for cle, v in (('ajouter', 1), ('retirer', 0)):
+        for poly in r.get(cle, []):
+            z = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(z, [np.int32(poly)], 1)
+            m[z > 0] = v
+    return m
+
+
+def commun(cid, dispo, refaire=False):
+    """Le personnage de la carte (demandé le 2026-12-07 : le même calque pour la R1, la R2 et la R3), dans le repère de
+    la R3 (repere) : le masque de la R3 édité dans l'outil s'il y en a un ; sinon l'union du détourage de la R3 aux
+    textes bouchés (les jambes sous le texte) et de celui de la R2 (perso_r2), chacun s'il n'est pas raté ; la R1 seule
+    si la carte n'a ni R2 ni R3 ; puis les retouches à la main. Gardé dans COMMUN."""
+    f = COMMUN / f'{cid}.png'
+    if f.exists() and not refaire:
+        return P.load_l(f, P.CARD)
+    ref = repere(cid)
+    m1 = _isnetis(cid, 1)
+    if cid in _objets():
+        m1 = np.maximum(m1 if not voile(m1) else 0, birefnet(cid, 1))
+    if edited_r3(cid):
+        m = P.load_l(P.MASQUES / f'{cid}(3).perso.png', P.CARD)
+    else:
+        parts = []
+        if P.card(cid, 2).exists():
+            w = recale(cid, 2, ref, perso_r2(cid, dispo, m1))
+            if w is not None:
+                parts.append(w)
+        a3 = R3_AUTO / f'{cid}(3).png'
+        if ref == 3 and a3.exists():
+            m3 = P.load_l(a3, P.CARD)
+            pris, pris1 = (m3 > .5).mean(), (m1 > .5).mean()
+            if not voile(m3) and not (dispo in ('action', 'legende') and pris > .5 and pris > 2 * pris1 + .1):
+                parts.append(m3)
+        if not parts:
+            w = recale(cid, 1, ref, m1) if not voile(m1) else None
+            parts.append(w if w is not None else np.zeros((H, W), np.float32))
+        m = np.maximum.reduce(parts)
+    m = retouches(cid, m, ref)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    P.save_l(m, f)
+    return m
+
+
+def perso(cid, dispo, g=1, refaire=False):
+    """Le calque perso de la rareté g : le personnage commun recalé ; si le recalage échoue, le détourage de la carte."""
+    m = recale(cid, repere(cid), g, commun(cid, dispo, refaire))
+    if m is None:
+        m = _isnetis(cid, g)
+        if cid in _objets():
+            m = np.maximum(m if not voile(m) else 0, birefnet(cid, g))
+    return m
 
 
 # ------------------------------------------------------------------ les calques d'une carte
@@ -623,9 +788,6 @@ def layers(cid, dispo):
     gc = gabarits_cartes()
     cadre_doux = follow(gc['legende.cadre'] if dispo == 'legende' else ref_frame(), offs, 1.)
     cadre = cadre_doux > .5
-    h = None
-    if dispo == 'personnage' and edited_r3(cid):
-        h = P.homography(P.rgb(P.card(cid, 3)), P.rgb(P.card(cid, 1)))
 
     rect, (x0, y0, x1, y1) = text_rect(r1, fx, fy)
     rarete = follow(g['rarete'], offs)
@@ -650,7 +812,7 @@ def layers(cid, dispo):
             ic = np.maximum(ic, soft(follow(pastilles(al, gc[f'{modele}.pastille'], unfollow_med(modele), PAS[modele]), offs) > .5, .5))
     out = {
         'fond': a,  # toute la carte : les autres calques se posent dessus et y cachent l'effet
-        'perso': perso(cid, h) * a,
+        'perso': perso(cid, dispo, 1, refaire=True) * a,
         'texte': texte * a,
         'contour': np.maximum(cadre_doux, 1 - a),
         'pv': pv * a,
@@ -706,6 +868,16 @@ def planche(ls, r1):
     return np.concatenate([np.concatenate(tiles[i:i + 3], 1) for i in (0, 3, 6)], 0)
 
 
+_objets_cache = None
+
+
+def _objets():
+    global _objets_cache
+    if _objets_cache is None:
+        _objets_cache = objets()
+    return _objets_cache
+
+
 def one(args):
     cid, dispo, sheet = args
     ls, r1 = layers(cid, dispo)
@@ -728,11 +900,16 @@ def main():
     marques('--gabarits' in sys.argv)
     for d in ('action', 'legende'):
         unfollow_med(d)
+    doux = '--doux' in sys.argv
+    if doux:
+        import masques
+        masques.gentle()
+    precalcul_birefnet([(c, 1) for c in ids if c in _objets()] + [(c, 2) for c in ids if birefnet_r2_requis(c, cs[c])])
     sheet = '--planche' in sys.argv
     jobs = [(c, cs[c], sheet) for c in ids]
     if len(jobs) > 4:
         from multiprocessing import Pool
-        with Pool() as pool:
+        with Pool(2 if doux else None) as pool:
             for i, r in enumerate(pool.imap_unordered(one, jobs), 1):
                 if i % 100 == 0 or i == len(jobs):
                     print(f'{i}/{len(jobs)}', flush=True)

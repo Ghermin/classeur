@@ -106,7 +106,9 @@ function initials(name) {
 // Image d'une carte : celle de cette rareté (img/), sinon celle d'une autre rareté de la même carte.
 const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.webp` : null);
 // Masque (tools/masques.py) : --fm, où se pose le holo (jamais sur le personnage), à toutes les raretés.
-// R2 : --fc, le trait doré du cadre et les étoiles des coins, le même pour toutes les R2.
+// R2 : --fc, le liseré et les étoiles des coins, là où ils se voient (.c.webp : sans ce qui est posé dessus,
+// personnage, texte, goutte… ; sans calques : img/cadre-2.webp, commun), et --c1 à --c3, les couleurs dominantes de
+// la carte (js/couleurs.js), pour le reflet du liseré ; --p1 à --p3, les mêmes teintes, vives, pour les points du grain.
 // R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
@@ -119,7 +121,12 @@ function shineAttrs(id, g, { lazy = false } = {}) {
     if (lazy && g !== '2') data = ` data-fm="${maskUrl(id, g, 'm')}"`;
     else vars.push(`--fm:url('${maskUrl(id, g, 'm')}')`);
   }
-  if (g === '2') vars.push(`--fc:url('${FRAME_R2}')`);
+  if (g === '2') {
+    vars.push(`--fc:url('${CALQUES.has(`${id}#2`) ? maskUrl(id, g, 'c') : FRAME_R2}')`);
+    const [lis = '', pts = ''] = (COULEURS_R2.get(id) || '').split(';');
+    lis.split(',').filter(Boolean).forEach((c, i) => vars.push(`--c${i + 1}:${c}`));
+    pts.split(',').filter(Boolean).forEach((c, i) => vars.push(`--p${i + 1}:${c}`));
+  }
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
 }
 function imageUrl(id, g) {
@@ -162,7 +169,7 @@ function faceHtml(card, g, { big = false } = {}) {
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}"${shine.style}>
       ${imgs}
-      <i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i><i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
+      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i><i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
     </div>`;
   }
   return `
@@ -262,7 +269,8 @@ function prefetchNeighbours() {
     const url = v && imageUrl(v.c.id, v.g);
     if (!url || prefetched.has(url)) continue;
     prefetched.add(url);
-    for (const u of [url, url.replace(/\.webp$/, '@2x.webp'), url.replace(/\.webp$/, '.m.webp')]) {
+    const extra = v.g === '2' && hasCalques(v.c.id, v.g) ? [url.replace(/\.webp$/, '.c.webp')] : [];
+    for (const u of [url, url.replace(/\.webp$/, '@2x.webp'), url.replace(/\.webp$/, '.m.webp'), ...extra]) {
       const im = new Image();
       im.fetchPriority = 'low';
       im.src = u;

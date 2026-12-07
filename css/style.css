@@ -398,28 +398,34 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   --q1: var(--p1, hsl(185 90% 48%)); --q2: var(--p2, hsl(250 85% 60%)); --q3: var(--p3, hsl(45 95% 52%));
   background-image: repeating-linear-gradient(115deg, var(--q1) 0%, var(--q2) 6%, var(--q3) 12%, var(--q1) 18%);
 }
-.cf.has-photo.g2 .holo { mix-blend-mode: color; opacity: clamp(.3, calc(.25 + var(--hyp) * 2.2), 1); }
+/* Selon la clarté du fond de la carte (--lum, 0 sombre à 1 clair, js/couleurs.js ; demandé le 2026-12-08) : sur un
+   fond sombre, les points s'allument moins (.foil, color-dodge, très fort sur le sombre) ; sur un fond clair, ils
+   ressortent plus (.holo et .tint, qui se voient sur le clair, plus forts, et des paillettes plus profondes). */
+.cf.has-photo.g2 { --lum: .47; --sombre: calc(.35 + var(--lum) * 1.1); --clair: calc(.45 + var(--lum) * 1.3); }
+.cf.has-photo.g2 .holo { mix-blend-mode: color; opacity: clamp(calc(.3 * var(--clair)), calc((.25 + var(--hyp) * 2.2) * var(--clair)), 1); }
 /* multiply : les mêmes couleurs, plus foncées et plus saturées (filter, avant le mélange) : sur un fond de la même teinte,
    pâle (Ganyu), les points ressortent en paillettes plus profondes au lieu de se fondre */
-.cf.has-photo.g2 .tint { mix-blend-mode: multiply; opacity: clamp(.25, calc(.2 + var(--hyp) * 1.8), 1); filter: brightness(.7) saturate(1.4); }
+.cf.has-photo.g2 .tint { mix-blend-mode: multiply; opacity: clamp(calc(.25 * var(--clair)), calc((.2 + var(--hyp) * 1.8) * var(--clair)), 1); filter: brightness(calc(.88 - var(--lum) * .35)) saturate(1.5); }
 /* (plus visibles quand on bouge la carte, demandé le 2026-12-07 : ils s'allument plus vite avec l'inclinaison) */
-.cf.has-photo.g2 .foil { mix-blend-mode: color-dodge; opacity: clamp(.35, calc(.3 + var(--hyp) * 2.6), 1); filter: brightness(calc(1 + var(--hyp) * 1.5)); }
-/* R2 : le liseré et les 4 étoiles des coins, là où ils se voient (--fc : sans ce qui est posé dessus), prennent un
-   reflet brillant aux couleurs dominantes de la carte (--c1 à --c3, js/couleurs.js), qui glisse quand on bouge la carte,
-   avec un éclat blanc qui suit (demandé le 2026-12-07). Dessous les points et le reflet irisé (.rim), qu'il prend aussi. */
+.cf.has-photo.g2 .foil { mix-blend-mode: color-dodge; opacity: clamp(calc(.35 * var(--sombre)), calc((.3 + var(--hyp) * 2.6) * var(--sombre)), 1); filter: brightness(calc(1 + var(--hyp) * 1.5 * var(--sombre))); }
+/* R2 : le liseré et les 4 étoiles des coins, là où ils se voient (--fc : sans ce qui est posé dessus), gardent la
+   couleur du liseré imprimé (--c1, et --c2 / --c3 une nuance plus claire et une plus profonde, js/couleurs.js ; demandé
+   le 2026-12-08 : aux couleurs de l'illustration, il paraissait argenté) et brillent dans cette couleur : un reflet
+   qui glisse quand on bouge la carte, un éclat qui suit la lumière, tous deux de sa couleur éclaircie (demandé le
+   2026-12-07). Dessous les points et le reflet irisé (.rim), qu'il prend aussi. */
 .lisere { display: none; }
 .cf.has-photo.g2 .lisere {
   display: block; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
   --l1: var(--c1, #e8c879); --l2: var(--c2, var(--l1)); --l3: var(--c3, var(--l2));
-  /* un éclat blanc autour de la lumière (--mx, --my : le curseur, l'inclinaison sur téléphone), une bande claire qui
-     glisse quand on bouge la carte, sur les couleurs de la carte (plus brillant, demandé le 2026-12-07) */
+  --lx: color-mix(in srgb, var(--l2), #fff 55%);
+  /* un éclat de sa couleur, éclaircie, autour de la lumière (--mx, --my : le curseur, l'inclinaison sur téléphone), une
+     bande claire qui glisse quand on bouge la carte, sur sa couleur et ses deux nuances */
   background-image:
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(255 255 255 / calc(.35 + var(--hyp) * .65)) 0%, rgb(255 255 255 / calc(.15 + var(--hyp) * .35)) 9%, transparent 24%),
-    linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .35) 48.5%, #fff 50%, rgb(255 255 255 / .35) 51.5%, transparent 55%),
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(from var(--lx) r g b / calc(.35 + var(--hyp) * .65)) 0%, rgb(from var(--lx) r g b / calc(.15 + var(--hyp) * .35)) 9%, transparent 24%),
+    linear-gradient(115deg, transparent 45%, rgb(from var(--lx) r g b / .4) 48.5%, var(--lx) 50%, rgb(from var(--lx) r g b / .4) 51.5%, transparent 55%),
     linear-gradient(115deg, var(--l1) 0%, var(--l2) 17%, var(--l3) 33%, var(--l1) 50%, var(--l2) 67%, var(--l3) 83%, var(--l1) 100%);
   background-size: 100% 100%, 300% 300%, 250% 250%;
   background-position: 0 0, var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy);
-  filter: saturate(1.15);
   opacity: 1;
   -webkit-mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;

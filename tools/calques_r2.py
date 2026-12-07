@@ -147,7 +147,7 @@ def couleurs(cid, n=3):
     (lue sur ses côtés droits), un peu plus et un peu moins : il ressort sur le fond autant que sur la vraie carte (aux
     couleurs de la carte, sans plus, il se perdait sur un fond pâle comme celui de Ganyu). Et les mêmes teintes, vives
     et à mi-clarté, pour les points du grain (demandé le 2026-12-07 : l'arc-en-ciel mettait du rose sur Ganyu) ; un
-    gris reste un gris clair. Rend (liseré, points), trois couleurs chacun."""
+    gris reste un gris clair. Rend (liseré, points, [clarté du fond])."""
     ls = load(cid)
     w = ls['fond'] * (1 - np.maximum.reduce([ls[k] for k in ('contour', 'texte', 'pv', 'nom', 'icones')]))
     full = P.rgb(P.card(cid, 2))
@@ -171,19 +171,28 @@ def couleurs(cid, n=3):
     colores = [c for c in choix if c[2] > .15]
     choix = (colores + [c for c in choix if c[2] <= .15])[:n] if len(colores) < n else colores[:n]
     hexa = lambda h, l, s: '#%02x%02x%02x' % tuple(round(v * 255) for v in colorsys.hls_to_rgb(h, l, s))
-    lisere = [hexa(h, min(max(clair + d, .15), .85), max(sat, .45) if sat > .15 else sat)
-              for (h, _, sat), d in zip(choix, (0, .1, -.08))]
+    # le liseré : sa propre couleur, celle qui est imprimée (demandé le 2026-12-08 : aux couleurs de l'illustration, il
+    # paraissait argenté), plus une nuance plus claire et une plus profonde pour le reflet ; lue sur ses côtés droits,
+    # sinon (illustration par-dessus) la médiane de ce qui s'en voit
+    vu = full[lisere(ls) > .7]
+    if len(vu) > 50 and np.linalg.norm(trait * 255 - np.median(vu, 0)) > 70:
+        trait = np.median(vu, 0) / 255
+    h0, l0, s0 = colorsys.rgb_to_hls(*trait)
+    lis = [hexa(h0, l0, s0), hexa(h0, min(l0 + .2, .9), min(s0 * 1.15, 1)), hexa(h0, max(l0 - .12, .1), min(s0 * 1.2, 1))]
     points = [hexa(h, .58, max(sat, .75)) if sat > .15 else hexa(h, .82, sat) for h, _, sat in choix]
-    return lisere, points
+    # la clarté du fond libre (0 sombre, 1 clair) : les points sont moins forts sur un fond sombre, plus sur un clair
+    lum = float((im[cv2.resize(w, (172, 240), interpolation=cv2.INTER_AREA) > .9] @ [.2126, .7152, .0722]).mean() / 255)
+    return lis, points, [f'{lum:.2f}']
 
 
 def write_couleurs():
-    """js/couleurs.js : les couleurs dominantes de chaque R2 qui a ses calques (reflet du liseré, --c1 à --c3 ; points
-    du grain, --p1 à --p3)."""
+    """js/couleurs.js : pour chaque R2 qui a ses calques, la couleur de son liseré (--c1 à --c3), les couleurs
+    dominantes de la carte pour les points du grain (--p1 à --p3) et la clarté de son fond (--lum)."""
     cs = {c: ';'.join(','.join(x) for x in couleurs(c)) for c in sorted(cartes()) if has_layers(c)}
     (P.ROOT / 'js' / 'couleurs.js').write_text('\n'.join((
-        '// Généré par tools/calques_r2.py : les couleurs dominantes de chaque R2 (numéro : « liseré ; points », trois',
-        '// couleurs chacun), pour le reflet de son liseré et les points de son grain.', "'use strict';", '',
+        '// Généré par tools/calques_r2.py : pour chaque R2 (numéro : « liseré ; points ; clarté »), la couleur de son',
+        '// liseré et deux nuances, trois couleurs de la carte pour les points du grain, la clarté de son fond (0 à 1).',
+        "'use strict';", '',
         f'const COULEURS_R2 = new Map(Object.entries({json.dumps(cs)}));', '')), encoding='utf-8')
     return len(cs)
 

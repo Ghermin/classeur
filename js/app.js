@@ -107,8 +107,9 @@ function initials(name) {
 const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.webp` : null);
 // Masque (tools/masques.py) : --fm, où se pose le holo (jamais sur le personnage), à toutes les raretés.
 // R2 : --fc, le liseré et les étoiles des coins, là où ils se voient (.c.webp : sans ce qui est posé dessus,
-// personnage, texte, goutte… ; sans calques : img/cadre-2.webp, commun), et --c1 à --c3, les couleurs dominantes de
-// la carte (js/couleurs.js), pour le reflet du liseré ; --p1 à --p3, les mêmes teintes, vives, pour les points du grain.
+// personnage, texte, goutte… ; sans calques : img/cadre-2.webp, commun), et (js/couleurs.js) --c1 à --c3, la couleur du
+// liseré imprimé et deux nuances, pour son reflet ; --p1 à --p3, les couleurs de la carte, vives, pour les points du
+// grain ; --lum, la clarté du fond (points moins forts sur le sombre, plus sur le clair).
 // R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
@@ -123,9 +124,10 @@ function shineAttrs(id, g, { lazy = false } = {}) {
   }
   if (g === '2') {
     vars.push(`--fc:url('${CALQUES.has(`${id}#2`) ? maskUrl(id, g, 'c') : FRAME_R2}')`);
-    const [lis = '', pts = ''] = (COULEURS_R2.get(id) || '').split(';');
+    const [lis = '', pts = '', lum = ''] = (COULEURS_R2.get(id) || '').split(';');
     lis.split(',').filter(Boolean).forEach((c, i) => vars.push(`--c${i + 1}:${c}`));
     pts.split(',').filter(Boolean).forEach((c, i) => vars.push(`--p${i + 1}:${c}`));
+    if (lum) vars.push(`--lum:${lum}`);
   }
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
 }
@@ -645,14 +647,19 @@ function stepGrade(step, opts) {
 }
 
 // La carte suivante (step 1) ou précédente (-1) dans la grille : la prochaine case d'un autre numéro, dans la rareté
-// qu'on regarde si la grille montre cette carte dans cette rareté.
+// qu'on regarde (demandé le 2026-12-08 : même si la grille montre cette carte dans une autre rareté) ; si la carte ne
+// l'a pas, la plus proche qu'elle a.
 function nextCard(step) {
   let i = shown.findIndex((v) => v.c.id === current.id && v.g === current.g);
   if (i < 0) i = shown.findIndex((v) => v.c.id === current.id);
   if (i < 0) return null;
   for (let j = i + step; j >= 0 && j < shown.length; j += step) {
-    const id = shown[j].c.id;
-    if (id !== current.id) return shown.find((v) => v.c.id === id && v.g === current.g) || shown[j];
+    const { c } = shown[j];
+    if (c.id === current.id) continue;
+    const gs = c.grades || [];
+    const g = gs.includes(current.g) ? current.g
+      : [...gs].sort((a, b) => Math.abs(GRADE_ORDER.indexOf(a) - GRADE_ORDER.indexOf(current.g)) - Math.abs(GRADE_ORDER.indexOf(b) - GRADE_ORDER.indexOf(current.g)))[0] || shown[j].g;
+    return { c, g };
   }
   return null;
 }

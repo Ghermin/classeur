@@ -1,7 +1,7 @@
 // Hors ligne : réseau d'abord (mises à jour immédiates), cache si pas de connexion.
-const CACHE = 'classeur-tcg-v45';
+const CACHE = 'classeur-tcg-v46';
 const IMG = 'classeur-tcg-img-v34'; // photos des cartes, gardées d'une version à l'autre ; changer le nom si des photos changent
-const MASQUES = 'classeur-tcg-masques-v1'; // masques et calques (.m.webp, calques/) : changer le nom si des masques changent
+const MASQUES = 'classeur-tcg-masques-v2'; // masques et calques (.m.webp, calques/) : changer le nom si des masques changent
 // (à part : refaire les masques ne fait pas retélécharger les photos)
 const isMask = (path) => path.endsWith('.m.webp') || path.includes('/calques/');
 const ASSETS = [

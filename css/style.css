@@ -377,41 +377,37 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 }
 
 /* R2 : grain scintillant. Des points fins et clairsemés, fixes sur la carte, éclairés par la lumière (--light) :
-   quand on incline, la lumière se déplace et allume d'autres points ; teinte argentée, à peine irisée. */
+   quand on incline, la lumière se déplace et allume d'autres points. Les points seuls sont en arc-en-ciel, celui des
+   R1 (mêmes couleurs, mêmes bandes qui glissent quand on incline ; demandé le 2026-12-07) : ailleurs le produit reste
+   noir, et le noir ne change rien en color-dodge. Partout sur la carte, à 10 % sous les calques (--fm). */
 .cf.has-photo.g2 .holo {
   opacity: calc(.05 + var(--hyp) * .75); mix-blend-mode: color-dodge;
   background-image: var(--spark), var(--light),
-    linear-gradient(115deg, #b9c2d0 0%, #ffffff 18%, #ffe1ee 32%, #dff6ff 46%, #fffbe2 60%, #eadcff 74%, #ffffff 86%, #b9c2d0 100%);
-  background-size: 97px 97px, 100% 100%, 300% 300%;
+    repeating-linear-gradient(115deg, hsl(0 75% 66%) 0%, hsl(45 80% 64%) 4%, hsl(110 65% 60%) 8%, hsl(185 75% 62%) 12%, hsl(250 70% 70%) 16%, hsl(315 72% 68%) 20%, hsl(360 75% 66%) 24%);
+  background-size: 97px 97px, 100% 100%, 350% 350%;
   background-position: 0 0, 0 0, var(--bgx) var(--bgy);
   background-blend-mode: multiply;
 }
-/* R2 : le bord de la carte, le trait doré du cadre et les étoiles des coins (--fc, le même gabarit pour toutes
-   les R2) sont irisés : paillettes arc-en-ciel fixes sur un arc-en-ciel léger (::before), toujours un peu visibles. */
-.cf.has-photo.g2 :is(.rim, .foil) {
-  opacity: calc(.45 + var(--hyp) * .55); mix-blend-mode: color-dodge;
+/* R2 : le liseré et les 4 pictos des coins (--fc, le même gabarit pour toutes les R2 ; pas de bord plein, donc pas de
+   .rim : la bande de paillettes tout autour a été retirée le 2026-12-07) sont irisés : paillettes arc-en-ciel fixes
+   sur un arc-en-ciel léger (::before), toujours un peu visibles. */
+.cf.has-photo.g2 .rim { display: none; }
+.cf.has-photo.g2 .foil {
+  opacity: calc(.7 + var(--hyp) * .3); /* (un peu plus brillant, demandé le 2026-12-07) */
+  mix-blend-mode: color-dodge;
   background-image: var(--spark), var(--rainbow);
   background-size: 97px 97px, 220% 220%;
   background-position: 0 0, var(--bgx) var(--bgy);
   background-blend-mode: multiply;
-}
-.cf.has-photo.g2 :is(.rim, .foil)::before {
-  content: ""; position: absolute; inset: 0; opacity: .45;
-  background: var(--rainbow) var(--bgx) var(--bgy) / 220% 220%;
-}
-.cf.has-photo.g2 .rim {
-  padding: 2.4cqi;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-.cf.has-photo.g2 .foil {
-  opacity: calc(.6 + var(--hyp) * .4);
   -webkit-mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
   mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
+.cf.has-photo.g2 .foil::before {
+  content: ""; position: absolute; inset: 0; opacity: .55;
+  background: var(--rainbow) var(--bgx) var(--bgy) / 220% 220%;
+}
 
-/* Bouton « Masques » de la vue en grand : en couleur, où va l'effet (--fm) ; en R2, le bord de la carte et le liseré
+/* Bouton « Masques » de la vue en grand : en couleur, où va l'effet (--fm) ; en R2, le liseré et les pictos des coins
    (--fc) dans l'autre couleur du projet. Le personnage (et le texte des R2) reste net. Les effets sont cachés. */
 .mview, .mview::before, .mview::after { display: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare) { visibility: hidden; }
@@ -428,10 +424,8 @@ dialog.zoom.show-m .cf.has-photo.g2 .mview::before {
 }
 dialog.zoom.show-m .cf.has-photo.g2 .mview::after {
   content: ""; display: block; background: var(--pg-accent-2); opacity: .9;
-  -webkit-mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat, linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: source-over, xor;
-  mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat add, linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  padding: 2.4cqi;
+  -webkit-mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
 
 /* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère

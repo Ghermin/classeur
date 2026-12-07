@@ -11,7 +11,9 @@ La R2 est la même impression que la R1, sauf le cadre : l'illustration va jusqu
 - contour : pas de cadre plein, seulement le liseré et les 4 pictos des coins (img/cadre-2.webp, le même pour toutes
   les R2 ; les légendes ont le leur, aux coins en crochets : masques/gabarit-r2.legende.contour.png) ;
 - perso : le masque de la R3 s'il a été édité (tools/detourage.py), recalé ; sinon le détourage de la R2
-  (tools/.cache/personnages/<carte>(2).png, fait par tools/masques.py) : l'illustration déborde du cadre des R1 ;
+  (tools/.cache/personnages/<carte>(2).png, fait par tools/masques.py : l'illustration déborde du cadre des R1), uni
+  pour les personnages à celui de la R3 sur la carte aux textes bouchés, recalé (personnages/textes-bouches/ : la
+  même illustration ; il reprend ce qui passe sous et derrière le rectangle du texte, les jambes de Ganyu) ;
 - texte, pv, nom, icones : ceux de la R1, recalés sur la R2 (homographie sur l'illustration commune).
 Sorties tools/.cache/masques/<carte>(2).<calque>.png (0 à 1), lues par tools/masques.py.
 """
@@ -73,11 +75,21 @@ def cadre(dispo):
     return _cadres[key]
 
 
+R3_AUTO = P.CACHE / 'personnages' / 'textes-bouches'  # détourages des R3 sur la carte aux textes bouchés (masques.seg_34)
+
+
 def perso(cid, r2):
     if C1.edited_r3(cid):
         h = P.homography(P.rgb(P.card(cid, 3)), r2)
         return cv2.warpPerspective(P.load_l(P.MASQUES / f'{cid}(3).perso.png', P.CARD), h, P.CARD)
-    return P.load_l(P.CACHE / 'personnages' / f'{cid}(2).png', P.CARD)
+    m = P.load_l(P.CACHE / 'personnages' / f'{cid}(2).png', P.CARD)
+    auto3 = R3_AUTO / f'{cid}(3).png'
+    if auto3.exists() and P.card(cid, 3).exists():
+        # la même illustration, détourée sans le texte : le personnage sous et derrière le rectangle du texte (jambes)
+        h = P.homography(P.rgb(P.card(cid, 3)), r2)
+        if not np.allclose(h, np.eye(3)):  # (l'identité : recalage raté, trop peu de points communs)
+            m = np.maximum(m, cv2.warpPerspective(P.load_l(auto3, P.CARD), h, P.CARD))
+    return m
 
 
 def layers(cid, dispo):

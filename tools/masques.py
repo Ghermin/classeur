@@ -96,14 +96,34 @@ def seg_source(path):
 
 def printed(im):
     """R3 / R4 : ce qui est imprimé par-dessus l'illustration (0 / 1, à la taille de im) : les lignes de texte
-    (détecteur ; aussi les légendes des icônes et le nom), la goutte des PV et le bandeau du nom (gabarit), la ligne du
-    bas (marques, numéro, rareté). Élargi de 2 px."""
+    (détecteur ; aussi les légendes des icônes et le nom), la goutte des PV et le bandeau du nom (gabarit). Élargi de
+    2 px ; dans la ligne du bas (marques, numéro, rareté : sous BAS), les caractères en blocs pleins, élargis de 6 px.
+    Pas toute la bande du bas (jusqu'au 2026-12-07) : bouchée d'un bord à l'autre, le modèle y perdait les jambes."""
     import cv2
     w, h = im.size
     lines = text_lines(im) > .25
     shapes = cv2.resize(common_shapes(), (w, h)) > .3
-    bottom = (np.arange(h)[:, None] / h > .935) & np.ones((1, w), bool)
-    return cv2.dilate((lines | shapes | bottom).astype(np.uint8), np.ones((5, 5), np.uint8))
+    out = cv2.dilate((lines | shapes).astype(np.uint8), np.ones((5, 5), np.uint8))
+    y = int(h * BAS)
+    bas = cv2.morphologyEx(lines[y:].astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 25), np.uint8))
+    out[y:] |= cv2.dilate(bas, np.ones((13, 13), np.uint8))
+    return out
+
+
+BAS = .935  # où commence la ligne du bas des R3 / R4, en part de la hauteur
+
+
+def keep_from_above(m, y):
+    """Sous la ligne y, seulement ce qui prolonge le personnage d'au-dessus (les jambes), pas les restes des marques
+    bouchées pris pour un objet."""
+    import cv2
+    n, lab = cv2.connectedComponents((m > .5).astype(np.uint8))
+    haut = np.unique(lab[max(0, y - 3):y])
+    garde = np.isin(lab[y:], haut[haut > 0])
+    garde = cv2.dilate(garde.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
+    m = m.copy()
+    m[y:] *= garde
+    return m
 
 
 def seg_34(src, dst):
@@ -114,6 +134,7 @@ def seg_34(src, dst):
     im = Image.open(src).convert('RGB')
     filled = Image.fromarray(cv2.inpaint(np.asarray(im), printed(im), 5, cv2.INPAINT_TELEA))
     m = np.maximum(personnage.isnetis(filled), personnage.birefnet(filled))
+    m = keep_from_above(m, int(m.shape[0] * BAS))
     dst.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).save(dst)
 

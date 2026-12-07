@@ -578,12 +578,12 @@ function onTap(el, fn) {
   });
 }
 
-// La carte en grand, ouverte directement depuis le classeur. À gauche, ses raretés (un appui, ou un glissé vertical
-// sur la carte : vers le haut, la rareté suivante) et la coche « je l'ai » de celle qu'on regarde. Flèches (boutons ou
-// clavier) et glissé horizontal : la carte suivante ou précédente du classeur (dans l'ordre et avec les filtres de la
-// grille). Un appui sur la carte la referme ; « Retourner » montre son dos (changer de rareté garde le côté regardé).
+// La carte en grand, ouverte directement depuis le classeur. À gauche, ses raretés (un appui, ou un glissé horizontal
+// sur la carte : vers la gauche, la rareté suivante) et la coche « je l'ai » de celle qu'on regarde. Flèches (boutons ou
+// clavier) et glissé vertical (vers le haut : la suivante) : la carte suivante ou précédente du classeur (dans l'ordre
+// et avec les filtres de la grille). Un appui sur la carte la referme ; « Retourner » montre son dos (changer de rareté garde le côté regardé).
 let zoomBack = false;
-function openCard(id, g, dir = 0) {
+function openCard(id, g, dir = 0, { vert = false } = {}) {
   if (!byId.get(id)) return;
   current = { id, g };
   setHash(id, g);
@@ -593,7 +593,7 @@ function openCard(id, g, dir = 0) {
     $('#z-stage').innerHTML = '';
     $('#z-stage')._n = 0;
   }
-  drawZoom({ dir });
+  drawZoom({ dir, vert });
   if (!dlg.open) dlg.showModal();
 }
 function drawZoom({ dir = 0, vert = false, flip = false } = {}) {
@@ -622,17 +622,18 @@ function drawGrades() {
   own.setAttribute('aria-label', `Je l'ai en ${GRADES[current.g].label}`);
 }
 
-function pickGrade(g) {
+// vert : la nouvelle rareté arrive par le bas ou le haut (pastilles, flèches haut / bas), sinon par un côté (glissé).
+function pickGrade(g, { vert = true } = {}) {
   if (g === current.g) return;
   const dir = stepOf(current.g, g);
   current.g = g;
   setHash(current.id, g);
-  drawZoom({ dir, vert: true });
+  drawZoom({ dir, vert });
 }
-function stepGrade(step) {
+function stepGrade(step, opts) {
   const gs = byId.get(current.id).grades;
   const g = gs[gs.indexOf(current.g) + step];
-  if (g) pickGrade(g);
+  if (g) pickGrade(g, opts);
 }
 
 // La carte suivante (step 1) ou précédente (-1) dans la grille : la prochaine case d'un autre numéro, dans la rareté
@@ -647,14 +648,15 @@ function nextCard(step) {
   }
   return null;
 }
-function stepCard(step) {
+function stepCard(step, { vert = false } = {}) {
   const v = nextCard(step);
   if (!v) return;
   zoomBack = false;
-  openCard(v.c.id, v.g, step);
+  openCard(v.c.id, v.g, step, { vert });
 }
 
-// Glissé sur la carte : horizontal, la carte suivante ou précédente ; vertical, la rareté.
+// Glissé sur la carte (demandé le 2026-12-07) : horizontal, la rareté (vers la gauche : la suivante, qui arrive par la
+// droite) ; vertical, la carte suivante ou précédente (vers le haut : la suivante, qui arrive par le bas).
 {
   const box = $('#z-stage');
   let down = null;
@@ -664,8 +666,8 @@ function stepCard(step) {
     const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t;
     down = null;
     if (dt > 1200) return;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepCard(dx < 0 ? 1 : -1);
-    else if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.5) stepGrade(dy < 0 ? 1 : -1);
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepGrade(dx < 0 ? 1 : -1, { vert: false });
+    else if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.5) stepCard(dy < 0 ? 1 : -1, { vert: true });
   });
   box.addEventListener('pointercancel', () => { down = null; });
 }

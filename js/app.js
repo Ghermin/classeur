@@ -6,9 +6,9 @@
 const KEY = 'classeur-tcg:v1';
 const KEY_UI = 'classeur-tcg:ui';
 
-// Raretés : R1 à R4 sur la carte (et SP, illustration alternative, pour les promos qui en auraient).
-const GRADES = { '1': { label: 'R1' }, '2': { label: 'R2' }, '3': { label: 'R3' }, '4': { label: 'R4' }, 'SP': { label: 'SP' } };
-const GRADE_ORDER = ['1', '2', '3', '4', 'SP'];
+// Raretés : R1 à R4 sur la carte.
+const GRADES = { '1': { label: 'R1' }, '2': { label: 'R2' }, '3': { label: 'R3' }, '4': { label: 'R4' } };
+const GRADE_ORDER = ['1', '2', '3', '4'];
 
 const TYPES = { personnage: 'Personnage', action: 'Action', jeton: 'Accessoire' };
 const SUBS = {
@@ -50,7 +50,7 @@ function clean(s) {
   const out = { owned: {}, updated: s.updated || null, exported: s.exported || null };
   // Anciennes sauvegardes : une quantité par carte ; on ne garde que « je l'ai ».
   for (const [k, v] of Object.entries(s.owned || {})) {
-    if (Number(v) > 0 && /^[\w-]+#(?:[1-4]|SP)$/.test(k)) out.owned[k] = 1;
+    if (Number(v) > 0 && /^[\w-]+#[1-4]$/.test(k)) out.owned[k] = 1;
   }
   return out;
 }
@@ -110,11 +110,17 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
-function shineAttrs(id, g) {
+// Vignettes de la grille (lazy) : hors R2, leurs effets sont nuls au repos et elles ne s'inclinent qu'à la souris ; leur
+// masque n'est donc chargé qu'au premier survol (data-fm, posé par le survol de la grille) : rien au doigt.
+function shineAttrs(id, g, { lazy = false } = {}) {
   const vars = [];
-  if (IMAGES.has(`${id}#${g}`) && g !== 'SP') vars.push(`--fm:url('${maskUrl(id, g, 'm')}')`);
+  let data = '';
+  if (IMAGES.has(`${id}#${g}`)) {
+    if (lazy && g !== '2') data = ` data-fm="${maskUrl(id, g, 'm')}"`;
+    else vars.push(`--fm:url('${maskUrl(id, g, 'm')}')`);
+  }
   if (g === '2') vars.push(`--fc:url('${FRAME_R2}')`);
-  return { style: vars.length ? ` style="${vars.join(';')}"` : '' };
+  return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
 }
 function imageUrl(id, g) {
   const own = bundled(id, g);
@@ -130,27 +136,33 @@ const wipHtml = (card) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VALIDE
   ? '<span class="wip" aria-hidden="true">Work in progress</span>' : '';
 
 // Vue « Masques » de la carte en grand : la zone de l'effet (.mview, --fm) et, pour les cartes dont les calques sont
-// publiés (js/calques.js, tools/calques_r1.py), chaque calque dans sa couleur ; les cases cochées dans #z-mlist.
+// publiés (js/calques.js, tools/calques_r1.py, tools/calques_r2.py), chaque calque dans sa couleur ; les cases cochées
+// dans #z-mlist. Ordre d'empilement par rareté : en R2, le personnage et la goutte passent par-dessus le liseré.
+const calquesNoms = (g) => (String(g) === '2' ? CALQUES_NOMS_R2 : CALQUES_NOMS);
 const calqueUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/calques/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
 const hasCalques = (id, g) => CALQUES.has(`${id}#${g}`);
 function masksHtml(id, g) {
   const layers = hasCalques(id, g)
-    ? CALQUES_NOMS.map((k) => `<i class="mv k-${k}" data-k="${k}" data-url="${calqueUrl(id, g, k)}" style="--mk:url('${calqueUrl(id, g, k)}')"></i>`).join('') : '';
+    ? calquesNoms(g).map((k) => `<i class="mv k-${k}" data-k="${k}" data-url="${calqueUrl(id, g, k)}" style="--mk:url('${calqueUrl(id, g, k)}')"></i>`).join('') : '';
   return `<i class="mview"></i>${layers}`;
 }
 
 function faceHtml(card, g, { big = false } = {}) {
   const icon = card.type === 'personnage' ? (card.element || 'neutre') : card.sub === 'resonance' && card.element ? card.element : card.sub;
   const meta = card.type === 'personnage' ? (ELEMENTS[card.element] || 'Personnage') : SUBS[card.type][card.sub];
-  // Carte en grand : l'image en double taille, agrandie par tools/agrandir.py.
-  const photo = imageUrl(card.id, g)?.replace(/\.webp$/, big ? '@2x.webp' : '.webp');
+  // Carte en grand : l'image en double taille, agrandie par tools/agrandir.py (cf-hd), par-dessus l'image du classeur,
+  // déjà chargée en général : la carte s'affiche tout de suite, la @2x arrive en fondu dès qu'elle est là.
+  const photo = imageUrl(card.id, g);
   if (photo) {
-    const shine = shineAttrs(card.id, g);
-    const lazy = big ? '' : ' loading="lazy"';
+    const shine = shineAttrs(card.id, g, { lazy: !big });
+    const imgs = big
+      ? `<img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async">
+      <img class="cf-photo cf-hd" src="${photo.replace(/\.webp$/, '@2x.webp')}" alt="" draggable="false" decoding="async">`
+      : `<img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async" loading="lazy">`;
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}"${shine.style}>
-      <img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async"${lazy}>
-      <i class="holo"></i><i class="rim"></i><i class="foil"></i><i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
+      ${imgs}
+      <i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i><i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
     </div>`;
   }
   return `
@@ -170,17 +182,11 @@ function faceHtml(card, g, { big = false } = {}) {
     </div>`;
 }
 
-// Dos d'une carte (tools/dos.py), montré seulement dans la vue en grand, sans holo ni calque : pour un personnage qui en
-// a un, sa carte sans aucun texte (la R3 pour les R1 à R3, la R4 pour la R4) ; sinon le dos commun (celui du jeu
-// numérique, élargi aux proportions des cartes).
-function dosUrl(id, g) {
-  const k = g === '4' ? '4' : '3';
-  if (['1', '2', '3', '4'].includes(g) && DOS.has(`${id}#${k}`)) return `img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${k})`)}.dos.webp?v=${DOS_V}`;
-  return 'img/dos-commun.webp';
-}
-const backHtml = (card, g) => `
+// Dos des cartes (tools/dos.py), montré seulement dans la vue en grand, sans holo ni calque : le dos commun, scanné
+// sur une vraie carte.
+const backHtml = () => `
     <div class="cf dos big">
-      <img class="cf-photo" src="${dosUrl(card.id, g)}" alt="Dos de la carte" draggable="false" decoding="async">
+      <img class="cf-photo" src="img/dos-commun.webp" alt="Dos de la carte" draggable="false" decoding="async">
     </div>`;
 
 // ------------------------------------------------------------------ filtres
@@ -234,10 +240,33 @@ function fillPick(box, key, options, value) {
   return v;
 }
 
-// Image @2x absente (pas encore agrandie par tools/agrandir.py) : on reprend l'image normale.
+// Image @2x de la carte en grand : montrée en fondu une fois chargée et décodée ; absente (pas encore agrandie par
+// tools/agrandir.py) : l'image du classeur, en dessous, reste seule.
 function fallback1x(root) {
-  for (const img of root.querySelectorAll('img[src*="@2x"]')) {
-    img.addEventListener('error', () => { img.src = img.src.replace('@2x', ''); }, { once: true });
+  for (const img of root.querySelectorAll('img.cf-hd')) {
+    // (decode borné : il ne répond pas toujours, page en arrière-plan par exemple)
+    const show = () => Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 300))])
+      .then(() => img.classList.add('ready'));
+    if (img.complete && img.naturalWidth) show();
+    else img.addEventListener('load', show, { once: true });
+    img.addEventListener('error', () => img.remove(), { once: true });
+  }
+}
+
+// Précharge (en priorité basse, une fois la carte affichée) les images et le masque des cartes voisines : passer à la
+// suivante ou à la précédente ne fait pas attendre.
+const prefetched = new Set();
+function prefetchNeighbours() {
+  for (const step of [1, -1]) {
+    const v = nextCard(step);
+    const url = v && imageUrl(v.c.id, v.g);
+    if (!url || prefetched.has(url)) continue;
+    prefetched.add(url);
+    for (const u of [url, url.replace(/\.webp$/, '@2x.webp'), url.replace(/\.webp$/, '.m.webp')]) {
+      const im = new Image();
+      im.fetchPriority = 'low';
+      im.src = u;
+    }
   }
 }
 
@@ -416,7 +445,9 @@ const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 $('#grid').addEventListener('pointermove', (e) => {
   if (!finePointer.matches || e.pointerType !== 'mouse') return;
   const cf = e.target.closest('.tile.owned .tile-open')?.querySelector('.cf');
-  if (cf) tiltAt(cf, e);
+  if (!cf) return;
+  if (cf.dataset.fm) { cf.style.setProperty('--fm', `url('${cf.dataset.fm}')`); delete cf.dataset.fm; }
+  tiltAt(cf, e);
 });
 $('#grid').addEventListener('pointerout', (e) => {
   const box = e.target.closest('.tile-open');
@@ -424,19 +455,43 @@ $('#grid').addEventListener('pointerout', (e) => {
   if (cf && !box.contains(e.relatedTarget)) untilt(cf);
 });
 
-// Gyroscope dans la carte en grand (Android ; iOS demande une autorisation, on s'en passe) : la carte suit le téléphone, en
-// douceur (il faut l'incliner de 40° pour aller au bout), et l'effet un peu plus fort qu'à la souris.
+// Gyroscope dans la carte en grand : la carte suit le téléphone, et l'effet un peu plus fort qu'à la souris. Les
+// mouvements se lisent par rapport à la façon dont on tient le téléphone (`rest`, qui la rattrape en ~4 s) : quel que
+// soit l'angle, un petit mouvement allume l'effet (30° pour aller au bout). Au repos, la lumière vient d'un peu au-dessus
+// à gauche (`REST_X`, `REST_Y`) : un reflet léger reste, comme une carte tenue sous une lampe.
 let gyroEl = null;
+let rest = null;
+const REST_X = 0.4, REST_Y = 0.37;
 function onOrient(e) {
   if (!gyroEl || !gyroEl.isConnected || gyroEl.matches(':hover') || e.beta == null) return;
-  const x = Math.max(0, Math.min(1, 0.5 + (e.gamma || 0) / 80));
-  const y = Math.max(0, Math.min(1, 0.5 + ((e.beta || 0) - 45) / 80));
-  tilt(gyroEl, x, y, 1.2);
+  const b = e.beta, gm = e.gamma || 0, t = e.timeStamp;
+  // (après une pause, ou si le téléphone a fait un grand tour : on repart de la position actuelle)
+  if (!rest || t - rest.t > 1000 || Math.abs(b - rest.b) > 60 || Math.abs(gm - rest.g) > 60) rest = { b, g: gm, t };
+  const k = Math.min(1, (t - rest.t) / 4000);
+  rest.b += (b - rest.b) * k;
+  rest.g += (gm - rest.g) * k;
+  rest.t = t;
+  const c = (v) => Math.max(0, Math.min(1, v));
+  tilt(gyroEl, c(REST_X + (gm - rest.g) / 60), c(REST_Y + (b - rest.b) / 60), 1.2);
   gyroEl.classList.add('active');
 }
-if ('DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission !== 'function') {
-  addEventListener('deviceorientation', onOrient);
+// iOS (et les Chrome récents) demandent l'autorisation, à demander pendant un appui : à l'ouverture d'une carte, ou au
+// premier appui dans la carte en grand si elle a été ouverte par un lien. Ailleurs, on écoute directement.
+let gyroOn = false;
+function startGyro() {
+  if (gyroOn || !('DeviceOrientationEvent' in window) || finePointer.matches) return;
+  gyroOn = true;
+  const ask = DeviceOrientationEvent.requestPermission;
+  if (typeof ask !== 'function') { addEventListener('deviceorientation', onOrient); return; }
+  // (on écoute quelle que soit la réponse : refusé, rien n'arrive ; demandé hors d'un appui, on redemandera au suivant)
+  ask.call(DeviceOrientationEvent).catch(() => { gyroOn = false; })
+    .finally(() => addEventListener('deviceorientation', onOrient));
 }
+if (typeof window.DeviceOrientationEvent?.requestPermission === 'function') {
+  const onTap = (e) => { if (e.target.closest?.('.tile-open, #dlg-zoom')) startGyro(); };
+  document.addEventListener('click', onTap, true);
+  document.addEventListener('touchend', onTap, true);
+} else startGyro();
 
 // ------------------------------------------------------------------ carte en grand
 
@@ -477,7 +532,7 @@ function showFace(stage, g, { dir = 0, vert = false, back = false, flip = false 
   const n = (stage._n = (stage._n || 0) + 1);
   const olds = [...stage.querySelectorAll('.cf')];
   const card = byId.get(current.id);
-  stage.insertAdjacentHTML('beforeend', back ? backHtml(card, g) : faceHtml(card, g, { big: true }));
+  stage.insertAdjacentHTML('beforeend', back ? backHtml() : faceHtml(card, g, { big: true }));
   const cf = stage.lastElementChild;
   if (flip) cf.classList.add('flip');
   cf.classList.toggle('vert', vert);
@@ -497,12 +552,13 @@ function showFace(stage, g, { dir = 0, vert = false, back = false, flip = false 
   };
   if (flip) leave(); // on retourne la carte : l'ancienne face tourne tout de suite, la nouvelle suit une fois prête
   const slow = setTimeout(() => { if (n === stage._n) stage.classList.add('loading'); }, 120);
-  Promise.all([...cf.querySelectorAll('img')].map(loaded)).then(() => {
+  Promise.all([...cf.querySelectorAll('img:not(.cf-hd)')].map(loaded)).then(() => {
     clearTimeout(slow);
     if (n !== stage._n) { cf.remove(); return; }
     stage.classList.remove('loading');
     requestAnimationFrame(() => {
       cf.classList.remove('enter');
+      if (!back) setTimeout(prefetchNeighbours, 600);
       if (flip) setTimeout(() => cf.classList.remove('flip'), 500);
       leave();
     });
@@ -542,7 +598,7 @@ function openCard(id, g, dir = 0) {
 }
 function drawZoom({ dir = 0, vert = false, flip = false } = {}) {
   const c = byId.get(current.id);
-  if (!zoomBack) new Image().src = dosUrl(c.id, current.g); // (préchargé : retourner la carte ne fait pas attendre)
+  if (!zoomBack) new Image().src = 'img/dos-commun.webp'; // (préchargé : retourner la carte ne fait pas attendre)
   const cf = showFace($('#z-stage'), current.g, { dir, vert, back: zoomBack, flip });
   onTap(cf, () => closeDialog($('#dlg-zoom')));
   syncMaskList();
@@ -641,11 +697,11 @@ $('#z-mlist').addEventListener('change', () => {
   dlg.classList.toggle('masks', any);
   stackMasks();
 });
-// Empilement : un calque montré cache ceux de dessous (dans l'ordre de CALQUES_NOMS, du fond aux icônes) ; chacun
+// Empilement : un calque montré cache ceux de dessous (dans l'ordre de calquesNoms, du fond aux icônes) ; chacun
 // n'est donc dessiné que là où aucun calque montré au-dessus de lui n'est posé (la goutte par-dessus le contour…).
 function stackMasks() {
   const dlg = $('#dlg-zoom');
-  const shown = CALQUES_NOMS.filter((k) => dlg.classList.contains(`show-${k}`));
+  const shown = calquesNoms(current.g).filter((k) => dlg.classList.contains(`show-${k}`));
   for (const el of document.querySelectorAll('#z-stage .mv[data-k]')) {
     const above = shown.slice(shown.indexOf(el.dataset.k) + 1);
     const cf = el.closest('.cf');

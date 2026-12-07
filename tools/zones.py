@@ -1,10 +1,10 @@
-"""Zones d'une carte pour l'outil d'édition des masques (tools/detourage.py) : l'image de base sans texte découpée en
-morceaux, qu'un clic ajoute au masque du personnage ou en retire d'un coup.
+"""Zones d'une carte pour l'outil d'édition des masques (tools/detourage.py) : la carte d'origine agrandie (@2x)
+découpée en morceaux, qu'un clic ajoute au masque du personnage ou en retire d'un coup.
 
-    python tools/zones.py [<carte>…] [--refaire]   # sans carte : les R3 / R4 qui ont une image de base et pas de zones
+    python tools/zones.py [<carte>…] [--refaire]   # sans carte : les R3 / R4 dont un masque a été édité, sans zones
                                                     # (carte = « GCG01B-C001(3) »)
 
-Découpage, sur l'image de base ramenée à 688 × 960 : SAM (sam_vit_b, tools/.cache/sam/, sur la carte graphique par
+Découpage, sur la carte @2x (688 × 960) : SAM (sam_vit_b, tools/.cache/sam/, sur la carte graphique par
 DirectML) sur une grille de points, sur la carte entière puis sur ses quatre quarts agrandis (un petit élément pâle qui
 se fond dans le fond, croissant de glace ou flocon, s'y détache), les petits morceaux par-dessus les grands ; chaque
 morceau recoupé là où passe le masque actuel du personnage, puis le long des contours nets qui l'enferment ; dans les
@@ -21,11 +21,11 @@ part ; les miettes et les traits eux-mêmes reviennent aux zones voisines : ce s
 celles de l'outil par défaut). Les grosses (<carte>.gros.png) : les fines réunies selon le morceau de SAM où elles sont
 surtout.
 SAM est la partie lente (~1 min par carte) : ses masques sont gardés dans
-tools/.cache/zones/sam/<carte>.npz (refaits si l'image de base change), le reste se refait en quelques secondes
+tools/.cache/zones/sam/<carte>.npz (refaits si la carte change), le reste se refait en quelques secondes
 (--refaire, ou « Recalculer les zones » dans l'outil, après avoir corrigé le masque).
 Sorties : tools/.cache/zones/<carte>.png (fines) et <carte>.gros.png, 1376 × 1920, numéro de la zone = rouge + 256 ×
 vert. Porté de l'ancien
-tools/zones.py (tag calques-en-pause), sur les nouvelles images de base.
+tools/zones.py (tag calques-en-pause).
 """
 import sys
 from pathlib import Path
@@ -71,7 +71,7 @@ def session(name):
 
 
 def image(stem):
-    return np.asarray(Image.open(personnage.BASE / f'{stem}.png').convert('RGB').resize((W, H), Image.LANCZOS))
+    return np.asarray(Image.open(personnage.source(stem)).convert('RGB').resize((W, H), Image.LANCZOS))
 
 
 def current(stem):
@@ -145,9 +145,9 @@ def sam_masks(il):
 
 
 def masks_of(stem, il):
-    """Les masques de SAM de la carte, gardés dans zones/sam/<carte>.npz (refaits si l'image de base a changé)."""
+    """Les masques de SAM de la carte, gardés dans zones/sam/<carte>.npz (refaits si la carte a changé)."""
     f = SAMC / f'{stem}.npz'
-    t = (personnage.BASE / f'{stem}.png').stat().st_mtime_ns
+    t = personnage.source(stem).stat().st_mtime_ns
     if f.exists():
         d = np.load(f)
         if int(d['t']) == t:
@@ -580,7 +580,7 @@ def segment(stem):
     lab, first = trails(lab, il, minA, cur)
     lab = drop_small(lab, minA, first)
     # en pleine taille : le lineart solide d'abord (zones fines), les morceaux de SAM réunis par-dessus (grosses)
-    img = np.asarray(Image.open(personnage.BASE / f'{stem}.png').convert('RGB'))
+    img = np.asarray(personnage.image(stem))
     big = cv2.resize(lab.astype(np.uint16), personnage.SIZE, interpolation=cv2.INTER_NEAREST).astype(np.int32)
     keep = big >= first
     big = snap(color_split(big, img, .0008 * big.size), img, 4)  # deux couleurs nettement séparées : coupées ; bords de SAM (en escalier une fois agrandis) recalés sur l'image
@@ -594,7 +594,7 @@ def segment(stem):
 
 
 def stems():
-    return [f'{c}({g})' for c in personnage.personnages() for g in '34' if (personnage.BASE / f'{c}({g}).png').exists()]
+    return sorted(f.name[:-4] for f in personnage.MASQUES.glob('*-C*([34]).png'))
 
 
 def main():

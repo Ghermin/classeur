@@ -8,7 +8,7 @@ Quatre dispositions (js/catalog.js) : personnage (C), action (A), légende (A de
 bandeau, la gemme sous le coût), jeton (T : pas de bandeau, le nom dans le texte). Les calques, de bas en haut :
 - fond : toute la carte ; il reçoit le holo, que les calques posés dessus cachent là où ils sont (.m.webp en est le
   résultat aplati) ;
-- perso : le personnage (ou l'objet) : pour les personnages du booster 1, le masque de leur R3 (tools/personnage.py),
+- perso : le personnage (ou l'objet) : le masque de la R3 s'il a été édité (tools/detourage.py, tools/personnage.py),
   recalé ; sinon le détourage de la R1 (tools/.cache/personnages/<carte>(1).png) ;
 - texte : le rectangle du texte (le voile blanc) et la ligne du bas (marques, numéro, rareté) ;
 - contour : le cadre beige tout autour ;
@@ -38,7 +38,6 @@ import personnage as P
 CALQUES = ('fond', 'perso', 'texte', 'contour', 'pv', 'nom', 'icones')
 DISPOSITIONS = ('personnage', 'action', 'legende', 'jeton')
 W, H = P.CARD
-SEUIL = 45  # écart à l'image de base (somme des trois couleurs, lissé) au-delà duquel la R1 a posé quelque chose
 REF = 'GCG01B-C001'  # Ganyu : son cadre validé à l'œil (bord intérieur du trait à 31 px de chaque bord)
 REF_EDGE = 31
 # ce qui n'est que sur certaines cartes, toujours au même endroit : où (x0, y0, x1, y1, repère de Ganyu), un exemple de
@@ -118,19 +117,9 @@ def cartes():
     return out
 
 
-def compare(cid):
-    """Personnages du booster 1 : la R1, son écart à l'image de base sans texte de sa R3 recalée (brut),
-    l'homographie R3 → R1."""
-    r1 = P.rgb(P.card(cid, 1)).astype(np.float32)
-    r3 = P.rgb(P.card(cid, 3))
-    h = P.homography(r3, r1.astype(np.uint8))
-    base = np.asarray(Image.open(P.BASE / f'{cid}(3).png').convert('RGB').resize(P.CARD, Image.LANCZOS))
-    w = cv2.warpPerspective(base, h, P.CARD, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
-    return np.abs(r1 - w).sum(-1), h
-
-
-def has_base(cid):
-    return (P.BASE / f'{cid}(3).png').exists() and (P.MASQUES / f'{cid}(3).perso.png').exists()
+def edited_r3(cid):
+    """La R3 a un masque du personnage édité (tools/detourage.py) : la R1 le prend (calque perso)."""
+    return (P.MASQUES / f'{cid}(3).perso.png').exists() and P.card(cid, 3).exists()
 
 
 def alpha_of(cid):
@@ -318,7 +307,8 @@ def gabarits(force=False):
     le gabarit ; l'illustration, elle, change d'une carte à l'autre.
     - contour : le reste de la carte, sauf la goutte ; sous la goutte, le coin en haut à droite en miroir ;
     - goutte : en haut à gauche, ce qui diffère du coin d'en face en miroir (sa pointe sur le cadre comprise), au
-      pixel près sur les personnages du booster 1 (leur image sans texte) ;
+      pixel près sur les personnages du booster 1 (relevée le 2026-12-06 sur leurs images sans texte, retirées
+      depuis : gardée telle quelle, --gabarits ne la refait pas) ;
     - bandeau, rareté : les îlots du gabarit à leur place.
     Gardés dans tools/.cache/masques/gabarit-r1.<calque>.png ; --gabarits les refait."""
     keys = ('contour', 'pv', 'nom', 'rarete')
@@ -337,17 +327,9 @@ def gabarits(force=False):
     _, lab = cv2.connectedComponents((~stable & alpha).astype(np.uint8), connectivity=4)
     raw_inner = lab == lab[H // 2, W // 2]
     inner = fill(raw_inner)
-    differs = np.abs(rgb - rgb[:, ::-1]).sum(-1) > 60
     frame = straight_frame(~inner | ~alpha)
-    # la goutte : sur chaque personnage du booster 1, ce qui diffère de l'illustration dans le coin ; gardé là où
-    # la plupart des cartes le montrent. Hors du cadre en miroir ; sur le cadre, sa pointe : ce qui y diffère du
-    # coin d'en face.
-    seen = [cv2.GaussianBlur(compare(c)[0], (0, 0), .6) > SEUIL for c in ids if has_base(c)]
-    frac = np.mean(seen, 0)
-    wide = cv2.dilate(frame[:, ::-1].astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
-    pv = ((frac > .5) & ~wide | wide & differs & (frac > .5)) & box(0, 0, 180, 180)
-    pv = fill(biggest(cv2.morphologyEx(pv.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))))
-    pv = cv2.GaussianBlur(pv.astype(np.float32), (0, 0), .7) > .5
+    # la goutte : relevée une fois (2026-12-06, sur les images sans texte du booster 1, retirées depuis) : gardée
+    pv = P.load_l(gabarit_path('pv'), P.CARD) > .5
     islands = inner & ~raw_inner & stable
     nom = fill(biggest(islands & box(150, 30, 560, 140)))
     nom = cv2.GaussianBlur(cv2.morphologyEx(nom.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
@@ -441,29 +423,6 @@ def gabarits_cartes(force=False):
 
 # ------------------------------------------------------------------ ce qui change d'une carte à l'autre
 
-def outlined(r1, raw, zone, maxh, min_area=3):
-    """Le blanc qu'enferme un contour foncé (personnages du booster 1, avec l'écart à l'image de base) : le cœur
-    d'un trait, l'intérieur d'une icône ; l'intérieur d'un « o » ou le ciel entre une flèche et sa légende restent
-    l'illustration."""
-    lum, sat = lum_sat(r1)
-    white = (lum > 200) & (sat < 50)
-    dark = (lum < 135) & (sat < 70) & (raw > SEUIL) & zone
-    d = keep_parts(dark, lambda x, y, w, h, a: a >= min_area and h <= maxh)
-    closed = cv2.morphologyEx(d.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)))
-    k, lab, st, _ = cv2.connectedComponentsWithStats((1 - closed) * zone.astype(np.uint8), connectivity=4)
-    y0, y1 = np.where(zone.any(1))[0][[0, -1]]
-    x0, x1 = np.where(zone.any(0))[0][[0, -1]]
-    cores = np.zeros((H, W), bool)
-    for i in range(1, k):
-        x, y, bw, bh, a = st[i]
-        if x <= x0 or y <= y0 or x + bw > x1 or y + bh > y1:
-            continue  # touche le bord de la zone : le dehors
-        part = lab == i
-        if (white & part).sum() >= .5 * a:
-            cores |= part
-    return cores
-
-
 def ringed(m, r1, light, frac):
     """Les morceaux de m dont le liseré (~2 px tout autour) est surtout light (cernés de foncé, ou de blanc)."""
     k, lab, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8))
@@ -478,28 +437,16 @@ def ringed(m, r1, light, frac):
     return np.isin(lab, keep)
 
 
-def icons(r1, zone, frame, fx, raw=None):
+def icons(r1, zone, frame, fx):
     """Les icônes du coin et leurs légendes, blanches cernées de gris foncé. Leur blanc : l'encre blanche neutre
-    cernée de foncé (avec l'image de base : là où la carte en diffère, sans les longs traits d'un pixel — le bord
-    d'une forme blanche de l'illustration, recalée à un pixel près — plus le blanc qu'enferme un contour foncé,
-    outlined : sur un fond pâle, le blanc ne diffère pas de l'illustration). Morceaux réunis, petits trous bouchés,
+    cernée de foncé, en morceaux de la taille d'une icône (pas un ciel pâle, une forme blanche de l'illustration),
+    dans la colonne des icônes. Morceaux réunis, petits trous bouchés,
     gardés en colonne (centrés sur celle des icônes, l'un sous l'autre depuis le haut, pas plus de 45 px d'écart),
     puis leur contour foncé (~2 px)."""
     lum, sat = lum_sat(r1)
     wi = (lum > 170) & (sat < 28) & zone & ~frame
-    if raw is not None:
-        wi &= raw > SEUIL
-        dt = cv2.distanceTransform(np.pad(wi.astype(np.uint8), 1), cv2.DIST_L2, 3)[1:-1, 1:-1]
-        k, lab, st, _ = cv2.connectedComponentsWithStats(wi.astype(np.uint8))
-        mx = np.zeros(k)
-        np.maximum.at(mx, lab.ravel(), dt.ravel())
-        wi = np.isin(lab, [i for i in range(1, k) if st[i, 4] >= 3 and not (mx[i] < 1.4 and max(st[i, 2], st[i, 3]) >= 20)])
-        wi |= outlined(r1, raw, zone, 80, 20) & ~frame
-    else:
-        # sans l'image de base : seulement des morceaux de la taille d'une icône (pas un ciel pâle, une forme
-        # blanche de l'illustration), dans la colonne des icônes
-        wi = ringed(keep_parts(wi & box(fx(572), 0, fx(652), H), lambda x, y, w, h, a: a >= 3 and w <= 70 and h <= 70),
-                    r1, lum < 150, .5)
+    wi = ringed(keep_parts(wi & box(fx(572), 0, fx(652), H), lambda x, y, w, h, a: a >= 3 and w <= 70 and h <= 70),
+                r1, lum < 150, .5)
     g = fill_small(cv2.morphologyEx(wi.astype(np.uint8), cv2.MORPH_CLOSE, ell(5)).astype(bool), 150)
     g = keep_parts(g, lambda x, y, w, h, a: a >= 15)
     # en colonne : groupes (morceaux à moins de ~5 px les uns des autres), centrés sur la colonne, de haut en bas
@@ -676,9 +623,9 @@ def layers(cid, dispo):
     gc = gabarits_cartes()
     cadre_doux = follow(gc['legende.cadre'] if dispo == 'legende' else ref_frame(), offs, 1.)
     cadre = cadre_doux > .5
-    raw = h = None
-    if dispo == 'personnage' and has_base(cid):
-        raw, h = compare(cid)
+    h = None
+    if dispo == 'personnage' and edited_r3(cid):
+        h = P.homography(P.rgb(P.card(cid, 3)), P.rgb(P.card(cid, 1)))
 
     rect, (x0, y0, x1, y1) = text_rect(r1, fx, fy)
     rarete = follow(g['rarete'], offs)
@@ -689,7 +636,7 @@ def layers(cid, dispo):
     if dispo == 'personnage':
         pv = follow(g['pv'], offs)
         nom = follow(g['nom'], offs)
-        ic = soft(icons(r1, box(fx(560), fy(35), fx(657), fy(420)), cadre, fx, raw), .6)
+        ic = soft(icons(r1, box(fx(560), fy(35), fx(657), fy(420)), cadre, fx), .6)
     else:
         # les jetons n'ont (presque) pas de coût ; les invocations ont le bandeau et les pastilles des actions, les autres
         # (états, réactions) leur nom dans le texte

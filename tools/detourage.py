@@ -1,15 +1,15 @@
 """Outil d'édition des masques du personnage : python tools/detourage.py, puis http://127.0.0.1:8766/ (page :
 tools/detourage.html).
 
-Pour le moment, seulement le masque du personnage (et de ce qui est au premier plan) des R3 et des R4 dont l'étape 1
-est faite (images de base de tools/.cache/base/), sur l'image de base sans texte (1376 × 1920). Au départ, le
-détourage automatique (tools/personnage.py, <carte>.auto.png) ; au pinceau, au lasso ou par zones (tools/zones.py :
+Pour le moment, seulement le masque du personnage (et de ce qui est au premier plan) des R3 et des R4 de personnage,
+sur la carte d'origine agrandie (@2x, affichée en 1376 × 1920). Au départ, le détourage automatique (tools/personnage.py, <carte>.auto.png) ; au pinceau, au lasso ou par zones (tools/zones.py :
 un clic ajoute ou retire un morceau entier, un flocon, un éclat de glace ; Maj : les grosses zones), on ajoute ou on
 retire. Les zones sont calculées à la demande si elles manquent (~40 s à 1,5 min) ; « Recalculer les zones » les
 recoupe sur le masque enregistré. Bord (tools/affiner.py) : « Coller au lineart », « Lisser ».
 « Enregistrer » garde le masque dans tools/.cache/masques/<carte>.png, refait les masques de la carte à toutes les
-raretés (la R3 sert aussi aux R1 et R2 : tools/personnage.py) puis ceux de la page (tools/masques.py), et change IMG
-dans sw.js, une fois par commit. « Revenir à l'automatique » efface le masque édité.
+raretés (la R3 sert aussi aux R1 et R2 : tools/personnage.py, tools/calques_r1.py, tools/calques_r2.py) puis ceux de la page
+(tools/masques.py), et change MASQUES dans sw.js, une fois par commit. « Revenir à l'automatique » efface le masque
+édité : la carte reprend le détourage automatique, comme toutes les cartes sans masque édité.
 Le site est servi aussi (http://127.0.0.1:8766/index.html) pour voir le résultat avec le bouton « Masques ».
 """
 import io
@@ -31,7 +31,7 @@ import zones  # noqa: E402
 import affiner  # noqa: E402
 
 ROOT = personnage.ROOT
-BASE, MASQUES = personnage.BASE, personnage.MASQUES
+MASQUES = personnage.MASQUES
 PORT = 8766
 STEM = re.compile(r'^GCG[0-9A-Z]*-[A-Z]*\d+\([34]\)$')
 lock = threading.Lock()
@@ -51,25 +51,25 @@ def cards():
     for cid in personnage.personnages():
         for g in '34':
             stem = f'{cid}({g})'
-            if (BASE / f'{stem}.png').exists():
+            if personnage.source(stem).exists():
                 out.append({'id': stem, 'card': cid, 'g': g, 'name': n.get(cid, cid),
                             'edited': (MASQUES / f'{stem}.png').exists()})
     return out
 
 
 def check(stem):
-    if not STEM.match(stem) or not (BASE / f'{stem}.png').exists():
+    if not STEM.match(stem) or not personnage.source(stem).exists():
         raise KeyError(stem)
     return stem
 
 
 def base_jpeg(stem):
-    """L'image de base en JPEG (plus légère à charger que le PNG), gardée en mémoire."""
-    f = BASE / f'{stem}.png'
+    """La carte (@2x, agrandie à la taille des masques) en JPEG, gardée en mémoire."""
+    f = personnage.source(stem)
     key = (stem, f.stat().st_mtime)
     if key not in _jpeg:
         b = io.BytesIO()
-        Image.open(f).convert('RGB').save(b, 'JPEG', quality=92)
+        personnage.image(stem).save(b, 'JPEG', quality=92)
         _jpeg[key] = b.getvalue()
     return _jpeg[key]
 
@@ -100,7 +100,7 @@ def refine(stem, mode, data):
     """Le masque envoyé par l'outil (PNG en niveaux de gris), son bord collé au lineart ou lissé (tools/affiner.py)."""
     m = np.asarray(Image.open(io.BytesIO(data)).convert('L'), np.float32) / 255
     if mode == 'coller':
-        img = np.asarray(Image.open(BASE / f'{stem}.png').convert('RGB'))
+        img = np.asarray(personnage.image(stem))
         out = affiner.coller(m, img)
     else:
         out = affiner.lisser(m)
@@ -110,24 +110,28 @@ def refine(stem, mode, data):
 
 
 def bump_img():
-    """Change le nom du cache des images dans sw.js, une fois tant que sw.js n'est pas commité."""
+    """Change le nom du cache des masques dans sw.js, une fois tant que sw.js n'est pas commité."""
     sw = ROOT / 'sw.js'
     if subprocess.run(['git', 'diff', '--quiet', '--', 'sw.js'], cwd=ROOT).returncode:
         return
     s = sw.read_text('utf-8')
-    s = re.sub(r"(const IMG = 'classeur-tcg-img-v)(\d+)'", lambda m: f"{m[1]}{int(m[2]) + 1}'", s, 1)
+    s = re.sub(r"(const MASQUES = 'classeur-tcg-masques-v)(\d+)'", lambda m: f"{m[1]}{int(m[2]) + 1}'", s, count=1)
     sw.write_text(s, 'utf-8')
 
 
 def refresh(stem):
     """Refait les masques de la carte (toutes ses raretés) puis ceux de la page."""
-    personnage.derive(stem.split('(')[0], personnage.personnages())
+    cid = stem.split('(')[0]
+    personnage.derive(cid)
     import os
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
-    r = subprocess.run([sys.executable, str(HERE / 'masques.py')], cwd=ROOT, capture_output=True, text=True,
-                       encoding='utf-8', errors='replace', env=env)
-    if r.returncode:
-        raise RuntimeError(r.stderr[-800:])
+    run = lambda *a: subprocess.run([sys.executable, *map(str, a)], cwd=ROOT, capture_output=True, text=True,
+                                    encoding='utf-8', errors='replace', env=env)
+    r3 = stem.endswith('(3)')  # la R1 et la R2 suivent la R3
+    steps = ([HERE / 'calques_r1.py', cid] if r3 else []), ([HERE / 'calques_r2.py', cid] if r3 else []), [HERE / 'masques.py']
+    for a in steps:
+        if a and (r := run(*a)).returncode:
+            raise RuntimeError(r.stderr[-800:])
     bump_img()
     return r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ''
 

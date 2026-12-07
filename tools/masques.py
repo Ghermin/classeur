@@ -3,6 +3,7 @@
     python tools/masques.py              # tous les masques, à partir des images de img/
     python tools/masques.py --refaire    # les refait tous, même ceux qui sont à jour
     python tools/masques.py --detourer   # refait aussi les détourages des personnages (tools/.cache/personnages/)
+    python tools/masques.py --doux       # en douceur (on joue à côté) : priorité basse, 1 processus, 4 cœurs
     python tools/masques.py --apercu A B # écrit un aperçu (image puis masque) des cartes A, B… dans tools/.cache/
                                          # (A = numéro et rareté, ex. GCG01B-C003(4))
 
@@ -10,16 +11,18 @@ Calé sur des photos de vraies cartes. À lancer après tools/images.py puis too
 Le personnage est détouré par un modèle de segmentation anime (isnetis.onnx, projet skytnt/anime-seg sur Hugging Face,
 ~170 Mo, lu par onnxruntime), à mettre dans tools/.cache/modele/ ; il tourne sur plusieurs processus, chaque carte
 passe aussi en miroir (moyenne des deux), et les détourages sont gardés dans tools/.cache/personnages/ (refaits
-seulement si l'image change).
-- .m.webp (toutes les raretés) : où se pose le holo, toujours hors du personnage (R2 : et hors de presque tout le
-  texte). R3 / R4 : pour le moment comme les R1 (leurs effets propres et leurs calques sont en pause : tag git
-  calques-en-pause).
-- Personnages dont l'étape 1 est faite (tools/personnage.py, tools/.cache/masques/<carte>.perso.png) : leur masque à
-  eux, à la taille des @2x (688 × 960) ; R2 : hors du personnage et de tout le texte à l'intérieur du liseré
-  (<carte>(2).texte.png), le grain reste sur le bord et le liseré.
-- R1 dont les calques sont faits (tools/calques_r1.py : fond, perso, texte, contour, pv, nom, icones) : le holo va sur
-  le fond, là où rien n'est posé dessus ; chaque calque publié aussi dans img/<série>/calques/<carte>(1).<calque>.webp
-  pour la vue « Masques » de la page, et la liste des cartes qui les ont dans js/calques.js.
+seulement si l'image change). R3 / R4 (le texte y est posé sur l'illustration) : détourage sur la carte @2x dont les
+textes sont bouchés (printed, puis un simple remplissage d'OpenCV, sans IA : l'image bouchée ne sert qu'à la détection,
+elle n'est jamais montrée), union d'isnetis et de BiRefNet (qui prend mieux ce qui est au premier plan : arc, lanterne,
+livre) : le personnage est repris en entier, derrière le texte aussi (tools/.cache/personnages/textes-bouches/).
+- .m.webp (toutes les raretés) : où se pose le holo, toujours hors du personnage (R2 sans calques : et hors de presque
+  tout le texte). R3 / R4 : pour le moment comme les R1 (leurs effets propres et leurs calques sont en pause : tag git
+  calques-en-pause) ; celles dont le masque a été édité (tools/detourage.py, tools/personnage.py, tools/.cache/
+  masques/<carte>.perso.png) prennent ce masque, à la taille des @2x (688 × 960).
+- R1 et R2 dont les calques sont faits (tools/calques_r1.py, tools/calques_r2.py : fond, perso, texte, contour, pv,
+  nom, icones) : R1, le holo va sur le fond, là où rien n'est posé dessus ; R2, le grain va partout, à 10 % sous les
+  autres calques ; chaque calque publié aussi dans img/<série>/calques/<carte>(<rareté>).<calque>.webp pour la vue
+  « Masques » de la page, et la liste des cartes qui les ont dans js/calques.js.
 - img/cadre-2.webp : le trait doré du cadre des R2 et les étoiles des coins, commun à toutes les R2 (relevé sur la
   moyenne des contours de toutes les R2), sans la goutte des PV ni le bandeau du nom qui passent dessus.
 Le détecteur de texte (text_lines) sert à tools/agrandir.py.
@@ -37,7 +40,8 @@ IMG = ROOT / 'img'
 GRADES = ('(1)', '(2)', '(3)', '(4)')
 MODEL = ROOT / 'tools' / '.cache' / 'modele' / 'isnetis.onnx'
 PERSONS = ROOT / 'tools' / '.cache' / 'personnages'
-MASQUES = ROOT / 'tools' / '.cache' / 'masques'  # masques du personnage de l'étape 1 (tools/personnage.py)
+PERSONS_34 = PERSONS / 'textes-bouches'  # R3 / R4 : détourés sur la carte aux textes bouchés (seg_34)
+MASQUES = ROOT / 'tools' / '.cache' / 'masques'  # calques des R1, masques édités (tools/calques_r1.py, tools/personnage.py)
 CARD = (688, 960)
 FRAME = IMG / 'cadre-2.webp'
 TEXT_TOP = .655  # haut du cadre du texte (fraction de la hauteur)
@@ -79,12 +83,39 @@ def text_lines(im):
 
 
 def person_file(path):
-    return PERSONS / f'{path.stem}.png'
+    return (PERSONS_34 if grade_of(path) in '34' else PERSONS) / f'{path.stem}.png'
 
 
 def seg_source(path):
-    """(image à détourer, fichier du détourage) : la carte elle-même, à toutes les raretés."""
+    """(image à détourer, fichier du détourage) : la carte elle-même ; R3 / R4 : sa version @2x si elle existe."""
+    if grade_of(path) in '34':
+        big = path.with_name(f'{path.stem}@2x.webp')
+        return (big if big.exists() else path), person_file(path)
     return path, person_file(path)
+
+
+def printed(im):
+    """R3 / R4 : ce qui est imprimé par-dessus l'illustration (0 / 1, à la taille de im) : les lignes de texte
+    (détecteur ; aussi les légendes des icônes et le nom), la goutte des PV et le bandeau du nom (gabarit), la ligne du
+    bas (marques, numéro, rareté). Élargi de 2 px."""
+    import cv2
+    w, h = im.size
+    lines = text_lines(im) > .25
+    shapes = cv2.resize(common_shapes(), (w, h)) > .3
+    bottom = (np.arange(h)[:, None] / h > .935) & np.ones((1, w), bool)
+    return cv2.dilate((lines | shapes | bottom).astype(np.uint8), np.ones((5, 5), np.uint8))
+
+
+def seg_34(src, dst):
+    """Détourage d'une R3 / R4 : sur la carte aux textes bouchés (remplissage d'OpenCV, pour la détection seulement),
+    union d'isnetis et de BiRefNet."""
+    import cv2
+    import personnage
+    im = Image.open(src).convert('RGB')
+    filled = Image.fromarray(cv2.inpaint(np.asarray(im), printed(im), 5, cv2.INPAINT_TELEA))
+    m = np.maximum(personnage.isnetis(filled), personnage.birefnet(filled))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).save(dst)
 
 
 _sess = None
@@ -92,6 +123,8 @@ _sess = None
 
 def _seg_init(threads):
     global _sess
+    import personnage
+    personnage.THREADS = threads
     import onnxruntime as ort
     so = ort.SessionOptions()
     so.intra_op_num_threads = threads
@@ -102,6 +135,9 @@ def _seg_init(threads):
 def _seg_one(p):
     s = 1024
     src, dst = seg_source(p)
+    if grade_of(p) in '34':
+        seg_34(src, dst)
+        return p
     im = Image.open(src).convert('RGB')
     w0, h0 = im.size
     h, w = (s, int(s * w0 / h0)) if h0 > w0 else (int(s * h0 / w0), s)
@@ -124,11 +160,16 @@ def segment(paths):
     import os
     PERSONS.mkdir(parents=True, exist_ok=True)
     cpus = os.cpu_count() or 4
-    workers = max(1, min(4, cpus // 4, len(paths)))
-    with ProcessPoolExecutor(workers, initializer=_seg_init, initargs=(max(1, cpus // workers),)) as ex:
-        for i, _ in enumerate(ex.map(_seg_one, paths), 1):
-            print(f'\rdétourage {i}/{len(paths)}', end='', flush=True)
-    print()
+    # R3 / R4 : BiRefNet prend plusieurs Go par processus : 2 à la fois au plus (à 4, la mémoire manque)
+    for group, most in (([p for p in paths if grade_of(p) not in '34'], 4), ([p for p in paths if grade_of(p) in '34'], 2)):
+        if not group:
+            continue
+        workers = 1 if DOUX else max(1, min(most, cpus // 4, len(group)))
+        threads = 4 if DOUX else max(1, cpus // workers)
+        with ProcessPoolExecutor(workers, initializer=_seg_init, initargs=(threads,)) as ex:
+            for i, _ in enumerate(ex.map(_seg_one, group), 1):
+                print(f'\rdétourage {i}/{len(group)}', end='', flush=True)
+        print()
 
 
 def needs_segment(p):
@@ -165,34 +206,36 @@ def frame(files):
     alpha_png(np.asarray(img, np.float32) / 255).save(FRAME, 'WEBP', quality=80, method=6)
 
 
+FORMES = MASQUES / 'gabarit-formes.png'  # goutte des PV et bandeau du nom (relevés sur 227 R3, 2026-12-05)
+
+
 def common_shapes():
-    """Goutte des PV et bandeau du nom, là où ils sont sur au moins 30 % des cartes (tools/.cache/calques/*(3).formes.png),
-    élargis de 3 px, adoucis (688 × 960, 0 à 1)."""
-    fs = sorted((ROOT / 'tools' / '.cache' / 'calques').glob('*(3).formes.png'))
-    if not fs:
+    """Goutte des PV et bandeau du nom, là où ils sont sur au moins 30 % des cartes (gabarit FORMES), élargis de 3 px,
+    adoucis (688 × 960, 0 à 1)."""
+    if not FORMES.exists():
         return np.zeros(CARD[::-1], np.float32)
-    acc = sum(np.asarray(Image.open(f).convert('L').resize(CARD, Image.BILINEAR), np.float32) / 255 for f in fs) / len(fs)
-    img = Image.fromarray(((acc > .3) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1))
+    acc = np.asarray(Image.open(FORMES).convert('L').resize(CARD, Image.BILINEAR), np.float32) / 255
+    img = Image.fromarray(((acc > .5) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1))
     return np.asarray(img, np.float32) / 255
 
 
 def layered(path):
-    """R1 dont les calques sont faits (tools/calques_r1.py)."""
-    if grade_of(path) != '1':
-        return False
-    import calques_r1
-    return calques_r1.has_layers(path.stem[:-3])
+    """Le module des calques de la carte (tools/calques_r1.py, tools/calques_r2.py) s'ils sont faits, sinon None."""
+    g = grade_of(path)
+    if g not in ('1', '2'):
+        return None
+    import importlib
+    mod = importlib.import_module(f'calques_r{g}')
+    return mod if mod.has_layers(path.stem[:-3]) else None
 
 
 def step1_files(path):
-    """Le masque du personnage de l'étape 1 (et le texte des R2, les calques des R1), s'il existe."""
-    f = [MASQUES / f'{path.stem}.perso.png']
-    if layered(path):
-        import calques_r1
-        f += [calques_r1.out_path(path.stem[:-3], k) for k in calques_r1.CALQUES]
-    if grade_of(path) == '2':
-        f.append(MASQUES / f'{path.stem}.texte.png')
-    return f if f[0].exists() else []
+    """Les calques (R1, R2) ou le masque du personnage édité (R3, R4), s'ils existent."""
+    mod = layered(path)
+    if mod:
+        return [mod.out_path(path.stem[:-3], k) for k in mod.CALQUES]
+    f = MASQUES / f'{path.stem}.perso.png'
+    return [f] if f.exists() else []
 
 
 def masks(path):
@@ -204,15 +247,13 @@ def masks(path):
     if step1:  # étape 1 faite : son masque, à la taille des @2x
         load = lambda f: np.asarray(Image.open(f).convert('L').resize(CARD, Image.BILINEAR), np.float32) / 255
         alpha = np.asarray(im.resize(CARD, Image.BILINEAR), np.float32)[..., 3] / 255
-        if layered(path):
-            import calques_r1
-            ls = calques_r1.load(path.stem[:-3])
-            out = {'m': alpha_png(calques_r1.holo(ls) * alpha)}
+        mod = layered(path)
+        if mod:
+            ls = mod.load(path.stem[:-3])
+            out = {'m': alpha_png(mod.holo(ls) * alpha)}
             out.update({k: alpha_png(v) for k, v in ls.items()})
             return out, im.resize(CARD, Image.LANCZOS)
         m = (1 - load(step1[0])) * alpha
-        if len(step1) > 1 and step1[1].exists():
-            m *= 1 - load(step1[1])
         return {'m': alpha_png(m)}, im.resize(CARD, Image.LANCZOS)
     w, h = im.size
     small = im.resize((w // 2, h // 2), Image.LANCZOS)
@@ -225,6 +266,16 @@ def masks(path):
     return {'m': m}, small
 
 
+PAS_ALPHA = 4  # alpha arrondi au pas de 4 (64 niveaux) : au plus 2/255 d'écart, invisible sur un effet, ~30 % plus léger
+METHODE = 5    # effort de compression WebP : 6 prenait ~15 fois plus de temps pour ~4 % de moins (alpha sans perte)
+
+
+def save_mask(img, f):
+    a = np.asarray(img.convert('RGBA')).copy()
+    a[..., 3] = np.clip(np.round(a[..., 3] / PAS_ALPHA) * PAS_ALPHA, 0, 255)
+    Image.fromarray(a).save(f, 'WEBP', quality=70, method=METHODE)
+
+
 def make(job):
     path, force = job
     if not force and up_to_date(path):
@@ -235,16 +286,16 @@ def make(job):
         out = outputs(path)[kind]
         out.parent.mkdir(exist_ok=True)
         tmp = out.with_name(out.name + '.tmp')
-        img.save(tmp, 'WEBP', quality=70, method=6)
+        save_mask(img, tmp)
         os.replace(tmp, out)
     return 'fait'
 
 
 def outputs(path):
     out = {'m': path.with_name(f'{path.stem}.m.webp')}
-    if layered(path):
-        import calques_r1
-        out.update({k: path.parent / 'calques' / f'{path.stem}.{k}.webp' for k in calques_r1.CALQUES})
+    mod = layered(path)
+    if mod:
+        out.update({k: path.parent / 'calques' / f'{path.stem}.{k}.webp' for k in mod.CALQUES})
     return out
 
 
@@ -252,12 +303,15 @@ def write_list():
     """js/calques.js : les cartes dont les calques sont publiés (vue « Masques »)."""
     import json
     import calques_r1
-    keys = sorted(f"{p.name.split('(')[0]}#1" for p in IMG.glob('*/calques/*(1).fond.webp'))
+    import calques_r2
+    keys = sorted(f"{p.name.split('(')[0]}#{g}" for g in '12' for p in IMG.glob(f'*/calques/*({g}).fond.webp'))
     head = ('// Généré par tools/masques.py : les cartes (« numéro#rareté ») dont les calques sont publiés dans',
-            '// img/<série>/calques/<numéro>(<rareté>).<calque>.webp (tools/calques_r1.py), et les calques dans l' + "'" + 'ordre.',
+            '// img/<série>/calques/<numéro>(<rareté>).<calque>.webp (tools/calques_r1.py, tools/calques_r2.py), et les calques',
+            '// dans l' + "'" + 'ordre, du fond au-dessus (R2 : le personnage et la goutte passent par-dessus le liseré).',
             "'use strict';", '',
             f'const CALQUES = new Set({json.dumps(keys)});',
-            f'const CALQUES_NOMS = {json.dumps(list(calques_r1.CALQUES))};', '')
+            f'const CALQUES_NOMS = {json.dumps(list(calques_r1.CALQUES))};',
+            f'const CALQUES_NOMS_R2 = {json.dumps(list(calques_r2.CALQUES))};', '')
     (ROOT / 'js' / 'calques.js').write_text(chr(10).join(head), encoding='utf-8')
 
 
@@ -295,15 +349,35 @@ def apercu(names):
     print(out / 'apercu-masques.png')
 
 
+DOUX = '--doux' in sys.argv
+
+
+def gentle():
+    """--doux : ce processus et ceux qu'il lance en priorité basse (Windows), pour ne pas gêner un jeu à côté."""
+    if sys.platform == 'win32':
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        k.GetCurrentProcess.restype = wintypes.HANDLE  # sans ça, la poignée -1 est tronquée en 32 bits et l'appel échoue
+        k.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        if not k.SetPriorityClass(k.GetCurrentProcess(), 0x40):  # IDLE_PRIORITY_CLASS
+            print('priorité basse refusée :', ctypes.get_last_error())
+    else:
+        import os
+        os.nice(19)
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == '--apercu':
         return apercu(sys.argv[2:])
+    if DOUX:
+        gentle()
     force = '--refaire' in sys.argv
     files = sources()
     segment([p for p in files if needs_segment(p) or '--detourer' in sys.argv])
     if force or not FRAME.exists():
         frame(files)
-    with ProcessPoolExecutor() as ex:
+    with ProcessPoolExecutor(2 if DOUX else None) as ex:
         res = list(ex.map(make, [(p, force) for p in files], chunksize=8))
     write_list()
     size = sum(p.stat().st_size for p in IMG.rglob('*.m.webp'))

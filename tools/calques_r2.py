@@ -207,21 +207,7 @@ def planche(ls, r2):
     return np.concatenate([np.concatenate(tiles[i:i + 3], 1) for i in (0, 3, 6)], 0)
 
 
-def save(m, f):
-    """Écrit à côté puis met en place, avec quelques nouvelles tentatives : sous Windows, l'ouverture échoue parfois
-    (Errno 22) quand plusieurs processus écrivent dans le dossier."""
-    import os
-    import time
-    tmp = f.with_name(f.stem + '.tmp.png')
-    for essai in range(6):
-        try:
-            P.save_l(m, tmp)
-            os.replace(tmp, f)
-            return
-        except OSError:
-            if essai == 5:
-                raise
-            time.sleep(.5 * (essai + 1))
+save = C1.save  # (écriture avec nouvelles tentatives, Errno 22 sous Windows)
 
 
 def one(args):

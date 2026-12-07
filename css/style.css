@@ -359,10 +359,10 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .3), .08);
   -webkit-mask: var(--spot); mask: var(--spot);
 }
-/* R1 et R2 : là où il n'y a pas de holo (hors de --fm : texte, coût, bandeau, icônes, personnage ; en R1 le cadre),
+/* R1 à R4 : là où il n'y a pas de holo (hors de --fm : texte, coût, bandeau, icônes, personnage ; en R1 le cadre),
    un petit reflet, comme si la lumière (la souris) éclairait le vernis de la carte ; presque rien à plat (R2 : demandé
-   le 2026-12-07). */
-.cf.has-photo:is(.g1, .g2) .sheen {
+   le 2026-12-07 ; R3 et R4 depuis qu'elles ont leurs calques, le 2026-12-07). */
+.cf.has-photo:is(.g1, .g2, .g3, .g4) .sheen {
   display: block; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
   mix-blend-mode: screen;
   background: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, rgb(255 255 255 / .55) 12%, rgb(255 255 255 / 0) 36%);
@@ -398,11 +398,12 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   --q1: var(--p1, hsl(185 90% 48%)); --q2: var(--p2, hsl(250 85% 60%)); --q3: var(--p3, hsl(45 95% 52%));
   background-image: repeating-linear-gradient(115deg, var(--q1) 0%, var(--q2) 6%, var(--q3) 12%, var(--q1) 18%);
 }
-.cf.has-photo.g2 .holo { mix-blend-mode: color; opacity: clamp(.3, calc(.25 + var(--hyp) * 1.4), 1); }
+.cf.has-photo.g2 .holo { mix-blend-mode: color; opacity: clamp(.3, calc(.25 + var(--hyp) * 2.2), 1); }
 /* multiply : les mêmes couleurs, plus foncées et plus saturées (filter, avant le mélange) : sur un fond de la même teinte,
    pâle (Ganyu), les points ressortent en paillettes plus profondes au lieu de se fondre */
-.cf.has-photo.g2 .tint { mix-blend-mode: multiply; opacity: clamp(.25, calc(.2 + var(--hyp) * 1.3), 1); filter: brightness(.7) saturate(1.4); }
-.cf.has-photo.g2 .foil { mix-blend-mode: color-dodge; opacity: clamp(.35, calc(.3 + var(--hyp) * 1.6), 1); }
+.cf.has-photo.g2 .tint { mix-blend-mode: multiply; opacity: clamp(.25, calc(.2 + var(--hyp) * 1.8), 1); filter: brightness(.7) saturate(1.4); }
+/* (plus visibles quand on bouge la carte, demandé le 2026-12-07 : ils s'allument plus vite avec l'inclinaison) */
+.cf.has-photo.g2 .foil { mix-blend-mode: color-dodge; opacity: clamp(.35, calc(.3 + var(--hyp) * 2.6), 1); filter: brightness(calc(1 + var(--hyp) * 1.5)); }
 /* R2 : le liseré et les 4 étoiles des coins, là où ils se voient (--fc : sans ce qui est posé dessus), prennent un
    reflet brillant aux couleurs dominantes de la carte (--c1 à --c3, js/couleurs.js), qui glisse quand on bouge la carte,
    avec un éclat blanc qui suit (demandé le 2026-12-07). Dessous les points et le reflet irisé (.rim), qu'il prend aussi. */

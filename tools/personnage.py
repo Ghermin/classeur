@@ -73,7 +73,22 @@ def birefnet(im):
 
 
 def save_l(m, f):
-    Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).save(f)
+    """Écrit à côté puis met en place, avec quelques nouvelles tentatives : sous Windows, l'ouverture échoue parfois
+    (Errno 22) quand plusieurs processus écrivent dans le dossier."""
+    import os
+    import time
+    f = Path(f)
+    tmp = f.with_name(f.stem + '.tmp.png')
+    im = Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8))
+    for essai in range(8):
+        try:
+            im.save(tmp)
+            os.replace(tmp, f)
+            return
+        except OSError:
+            if essai == 7:
+                raise
+            time.sleep(.5 * (essai + 1))
 
 
 def load_l(f, size=None):
@@ -123,12 +138,16 @@ def card(cid, g):
 _sift = None
 
 
-def homography(a, b):
-    """De la R3 à la R1 / R2 (en pratique presque l'identité : même illustration, au même endroit)."""
+def homography(a, b, ma=None, mb=None):
+    """D'une rareté à l'autre (souvent presque l'identité). ma, mb : où chercher les points (uint8, 0 / 255) ; pour
+    recaler le personnage, le personnage seul : sinon les points du cadre, du bandeau et de la goutte, imprimés au
+    même endroit sur toutes les raretés, l'emportent quand l'illustration est décalée (Ayaka : ~23 px entre R2 et R3)."""
     global _sift
     _sift = _sift or cv2.SIFT_create(3000)
-    ka, da = _sift.detectAndCompute(cv2.cvtColor(a, cv2.COLOR_RGB2GRAY), None)
-    kb, db = _sift.detectAndCompute(cv2.cvtColor(b, cv2.COLOR_RGB2GRAY), None)
+    ka, da = _sift.detectAndCompute(cv2.cvtColor(a, cv2.COLOR_RGB2GRAY), ma)
+    kb, db = _sift.detectAndCompute(cv2.cvtColor(b, cv2.COLOR_RGB2GRAY), mb)
+    if da is None or db is None or len(ka) < 30 or len(kb) < 30:
+        return np.eye(3)
     good = [m for m, n in cv2.BFMatcher().knnMatch(da, db, k=2) if m.distance < .7 * n.distance]
     if len(good) < 30:
         return np.eye(3)

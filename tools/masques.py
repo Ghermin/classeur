@@ -20,6 +20,8 @@ livre) : le personnage est repris en entier, derrière le texte aussi (tools/.ca
   calques-en-pause) ; celles dont le masque a été édité (tools/detourage.py, tools/personnage.py, tools/.cache/
   masques/<carte>.perso.png) prennent ce masque, à la taille des @2x (688 × 960).
   Les autres R3 prennent le personnage commun aux R1, R2 et R3 (tools/calques_r1.py, commun : personnages/commun/).
+- R3 et R4 dont les calques sont faits (tools/calques_r3.py, calques_r4.py : fond, perso, texte, pv, nom, icones) :
+  comme les R1, le holo sur le fond là où rien n'est posé dessus.
 - R1 et R2 dont les calques sont faits (tools/calques_r1.py, tools/calques_r2.py : fond, perso, texte, contour, pv,
   nom, icones) : R1, le holo va sur le fond, là où rien n'est posé dessus ; R2, le grain aussi, plus le liseré visible
   (pas sous les calques), et .c.webp : le liseré visible seul (calques_r2.EXTRAS), pour son reflet ; chaque calque
@@ -244,9 +246,9 @@ def common_shapes():
 
 
 def layered(path):
-    """Le module des calques de la carte (tools/calques_r1.py, tools/calques_r2.py) s'ils sont faits, sinon None."""
+    """Le module des calques de la carte (tools/calques_r1.py à calques_r4.py) s'ils sont faits, sinon None."""
     g = grade_of(path)
-    if g not in ('1', '2'):
+    if g not in '1234':
         return None
     import importlib
     mod = importlib.import_module(f'calques_r{g}')
@@ -334,14 +336,16 @@ def write_list():
     import json
     import calques_r1
     import calques_r2
-    keys = sorted(f"{p.name.split('(')[0]}#{g}" for g in '12' for p in IMG.glob(f'*/calques/*({g}).fond.webp'))
+    import calques_r34
+    keys = sorted(f"{p.name.split('(')[0]}#{g}" for g in '1234' for p in IMG.glob(f'*/calques/*({g}).fond.webp'))
     head = ('// Généré par tools/masques.py : les cartes (« numéro#rareté ») dont les calques sont publiés dans',
-            '// img/<série>/calques/<numéro>(<rareté>).<calque>.webp (tools/calques_r1.py, tools/calques_r2.py), et les calques',
+            '// img/<série>/calques/<numéro>(<rareté>).<calque>.webp (tools/calques_r1.py à calques_r4.py), et les calques',
             '// dans l' + "'" + 'ordre, du fond au-dessus (R2 : le personnage et la goutte passent par-dessus le liseré).',
             "'use strict';", '',
             f'const CALQUES = new Set({json.dumps(keys)});',
             f'const CALQUES_NOMS = {json.dumps(list(calques_r1.CALQUES))};',
-            f'const CALQUES_NOMS_R2 = {json.dumps(list(calques_r2.CALQUES))};', '')
+            f'const CALQUES_NOMS_R2 = {json.dumps(list(calques_r2.CALQUES))};',
+            f'const CALQUES_NOMS_R34 = {json.dumps(list(calques_r34.CALQUES))};', '')
     (ROOT / 'js' / 'calques.js').write_text(chr(10).join(head), encoding='utf-8')
 
 

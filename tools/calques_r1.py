@@ -543,15 +543,24 @@ def pastilles(al, tpl, med, pitch):
     t = tpl > .5
     ys, xs = np.where(t)
     yt, yb, xl, xr = ys.min(), ys.max(), xs.min(), xs.max()
-    rows = np.r_[yt + 1:yt + 4, yb - 2:yb + 1]
+    rows = np.r_[yt:yt + 6, yb - 5:yb + 1]
     full = np.where(t.sum(0) >= t.sum(0).max() - 1)[0]  # la partie droite (pleine hauteur)
     xs0, xs1 = full.min(), full.max()
+    lum = lambda im: im.astype(np.float32) @ np.array([.3, .59, .11], np.float32)
+    # le profil clair / sombre d'une colonne de la pastille (trait, liseré blanc, fond doré, en haut et en bas), comparé
+    # par corrélation : pas par la couleur, qui change assez d'une carte à l'autre (éclairage, agrandissement) pour que
+    # des pastilles soient prises à moitié ou pas du tout (vu le 2026-12-07 : Paimon, les armes, les artefacts)
+    bord = np.r_[yt:yt + 3, yb - 2:yb + 1]  # le seul bord, pour la longueur : l'icône de certaines (特技) touche les autres
 
-    def match(img, dy):
+    def match(img, dy, rows=rows):
+        ref = lum(med)[rows][:, xs0 + 3:xs1 - 2].mean(1)
+        ref = (ref - ref.mean()) / ref.std()
         cols = np.arange(xs1 - 2, xl - 80, -1)
-        ref = med[rows][:, np.clip(cols, xs0, xs1)]
-        d = np.abs(img[rows + dy][:, cols].astype(np.float32) - ref).sum(-1).mean(0)
-        return cols, d < 75
+        v = lum(img)[rows + dy][:, cols]
+        v -= v.mean(0)
+        s = v.std(0)
+        ncc = (v * ref[:, None]).mean(0) / (s + 1e-3)
+        return cols, (ncc > .6) & (s > 12), ncc  # (s : du contraste, pas un fond uni)
 
     def left_end(ok, cols):
         gap, end = 0, None
@@ -563,7 +572,7 @@ def pastilles(al, tpl, med, pitch):
                 if gap > 5:
                     break
         return end
-    tl = left_end(*match(med, 0)[::-1])  # sur le gabarit lui-même
+    tl = left_end(*match(med, 0, bord)[1::-1])  # sur le gabarit lui-même
     out = np.zeros((H, W), bool)
     X = np.arange(W)[None, :]
     prev = -pitch
@@ -571,12 +580,14 @@ def pastilles(al, tpl, med, pitch):
         cand = []
         # chacune à ~pitch px de la précédente ; seule, la première est plus bas (centrée sur la place de deux)
         for dy in (range(-3, 24) if k == 0 else range(prev + pitch - 3, prev + pitch + 4)):
-            cols, ok = match(al, dy)
-            cand.append((ok[:20].mean(), dy, cols, ok))
-        score, dy, cols, ok = max(cand, key=lambda c: c[0])
+            cols, ok, ncc = match(al, dy)
+            cand.append((ok[:20].mean(), ncc[:20].mean(), dy))
+        score, _, dy = max(cand)
         if score < .6:
             break
         prev = dy
+        # la longueur : à un pixel près en hauteur (une pastille calée d'un pixel trop haut ou bas était prise à moitié)
+        ok = np.logical_or.reduce([match(al, dy + e, r)[1] for e in (-1, 0, 1) for r in (rows, bord)])
         end = left_end(ok, cols)
         dx = end - tl
         right = t & (X >= max(tl, end))
@@ -660,11 +671,31 @@ def repere(cid):
     return next(g for g in (3, 2, 1) if P.card(cid, g).exists())
 
 
+def _zone_perso(cid, g):
+    """Où chercher les points pour recaler le personnage de la rareté g : son détourage, élargi (None s'il est raté)."""
+    f = R3_AUTO / f'{cid}(3).png' if g == 3 else P.CACHE / 'personnages' / f'{cid}({g}).png'
+    if not f.exists():
+        return None
+    m = P.load_l(f, P.CARD)
+    if not .03 < (m > .5).mean() < .85:  # (un détourage un peu flou suffit : il ne sert qu'à choisir les points)
+        return None
+    return cv2.dilate(((m > .5) * 255).astype(np.uint8), ell(31))
+
+
 def recale(cid, a, b, m):
-    """m (repère de la rareté a) dans le repère de la rareté b ; None si le recalage a échoué (trop peu de points)."""
+    """m (repère de la rareté a) dans le repère de la rareté b, recalé sur le personnage (les points pris dans son
+    détourage, sur les deux cartes : l'illustration peut être décalée par rapport au cadre d'une rareté à l'autre) ;
+    None si le recalage a échoué (trop peu de points)."""
     if a == b:
         return m
-    h = P.homography(P.rgb(P.card(cid, a)), P.rgb(P.card(cid, b)))
+    ra, rb = P.rgb(P.card(cid, a)), P.rgb(P.card(cid, b))
+    za, zb = _zone_perso(cid, a), _zone_perso(cid, b)
+    h = P.homography(ra, rb, za, zb) if za is not None and zb is not None else np.eye(3)
+    s = np.sqrt(abs(np.linalg.det(h[:2, :2])))
+    if not (.85 < s < 1.18 and np.abs(h[:2, 2]).max() < 90 and np.abs(h[2, :2]).max() < 1e-3):
+        h = np.eye(3)  # aberrant (trop peu de points sur le personnage) : le recalage sur toute la carte
+    if np.allclose(h, np.eye(3)):
+        h = P.homography(ra, rb)
     return None if np.allclose(h, np.eye(3)) else cv2.warpPerspective(m, h, P.CARD)
 
 
@@ -878,11 +909,14 @@ def _objets():
     return _objets_cache
 
 
+save = P.save_l  # (écrit avec nouvelles tentatives)
+
+
 def one(args):
     cid, dispo, sheet = args
     ls, r1 = layers(cid, dispo)
     for k, m in ls.items():
-        P.save_l(m, out_path(cid, k))
+        save(m, out_path(cid, k))
     if sheet:
         import tempfile
         f = Path(tempfile.gettempdir()) / f'{cid}(1).calques.jpg'

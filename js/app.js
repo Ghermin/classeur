@@ -143,9 +143,9 @@ const wipHtml = (card) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VALIDE
   ? '<span class="wip" aria-hidden="true">Work in progress</span>' : '';
 
 // Vue « Masques » de la carte en grand : la zone de l'effet (.mview, --fm) et, pour les cartes dont les calques sont
-// publiés (js/calques.js, tools/calques_r1.py, tools/calques_r2.py), chaque calque dans sa couleur ; les cases cochées
+// publiés (js/calques.js, tools/calques_r1.py à calques_r4.py), chaque calque dans sa couleur ; les cases cochées
 // dans #z-mlist. Ordre d'empilement par rareté : en R2, le personnage et la goutte passent par-dessus le liseré.
-const calquesNoms = (g) => (String(g) === '2' ? CALQUES_NOMS_R2 : CALQUES_NOMS);
+const calquesNoms = (g) => ({ 2: CALQUES_NOMS_R2, 3: CALQUES_NOMS_R34, 4: CALQUES_NOMS_R34 }[g] || CALQUES_NOMS);
 const calqueUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/calques/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
 const hasCalques = (id, g) => CALQUES.has(`${id}#${g}`);
 function masksHtml(id, g) {
@@ -730,7 +730,7 @@ function stackMasks() {
 function syncMaskList() {
   const own = hasCalques(current.id, current.g);
   for (const box of $('#z-mlist').querySelectorAll('input')) {
-    const off = box.value === 'm' ? own : !own;
+    const off = box.value === 'm' ? own : !own || !calquesNoms(current.g).includes(box.value);  // (R3 / R4 : pas de contour)
     box.disabled = off;
     box.closest('label').hidden = box.value === 'm' && own;
     if (off && box.checked) { box.checked = false; $('#z-mlist').dispatchEvent(new Event('change')); }

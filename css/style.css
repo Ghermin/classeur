@@ -379,7 +379,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    (css/points-fond.webp, points-milieu.webp, points-dessus.webp : tools/points.py ; 512 px qui se répètent, affichés à
    leur taille ; tous trois avec les mêmes points, qui commencent à un endroit propre à chaque carte, --pts, posé par
    app.js). Les points ne bougent jamais : seuls l'arc-en-ciel et la lumière se déplacent.
-   .foil          fond : les points (noir ailleurs) en color-burn sur l'arc-en-ciel posé sur une lumière presque
+   .foil          fond : les points (noir ailleurs, chacun de sa teinte : il s'allume quand la bande de sa couleur
+                  passe, chacun à son moment, au lieu d'une grande bande de même couleur) en color-burn sur l'arc-en-ciel posé sur une lumière presque
                   transparente (comme sur le galaxie, mesuré sur le site le 2026-12-08 : l'arc-en-ciel passe presque
                   entier sur toute la carte, tous les points s'allument et changent de couleur quand on la bouge, pas
                   seulement sous la souris) ; ici presque uniforme (0,3 jusqu'à plus de la moitié de la carte, un peu
@@ -398,14 +399,17 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo.g2 {
   --pts: 0px 0px;
   --g-on: .3;
-  /* selon la clarté du fond (--lum, js/couleurs.js : Chongyun 0,49, Ganyu 0,78) : sur un fond foncé, le color-dodge
-     allume beaucoup, on voyait les bandes de l'arc-en-ciel passer (demandé le 2026-12-08) */
+  /* selon la clarté du fond (--lum, js/couleurs.js : Chongyun 0,49, Ganyu 0,78) : un peu moins fort sur un fond
+     foncé, où le color-dodge allume beaucoup (0,79 sur Chongyun ; plus fort ensuite, quand les points ont eu chacun leur
+     teinte et que l'arc-en-ciel ne se voyait plus en bandes, demandé le 2026-12-08) */
   --lum: .5;
-  --g-lum: clamp(.35, calc((var(--lum) - .2) * 1.6), 1);
+  --g-lum: clamp(.7, calc(.4 + var(--lum) * .8), 1);
+  /* (bleus, violets et roses plus clairs que sur le galaxie, demandé le 2026-12-08 : que tous les points s'allument
+     pareil, quelle que soit la bande qui passe ; plus sombres, ils laissaient une partie de la carte terne) */
   --arc: repeating-linear-gradient(82deg,
-    hsl(52 68% 60%) 4%, hsl(92 58% 50%) 8%, hsl(175 55% 49%) 12%, hsl(226 60% 55%) 16%, hsl(282 60% 55%) 20%,
-    hsl(325 60% 52%) 24%, hsl(325 60% 52%) 28%, hsl(282 60% 55%) 32%, hsl(226 60% 55%) 36%, hsl(175 55% 49%) 40%,
-    hsl(92 58% 50%) 44%, hsl(52 68% 60%) 48%);
+    hsl(52 70% 62%) 4%, hsl(92 60% 58%) 8%, hsl(175 60% 58%) 12%, hsl(226 72% 68%) 16%, hsl(282 68% 68%) 20%,
+    hsl(325 70% 66%) 24%, hsl(325 70% 66%) 28%, hsl(282 68% 68%) 32%, hsl(226 72% 68%) 36%, hsl(175 60% 58%) 40%,
+    hsl(92 60% 58%) 44%, hsl(52 70% 62%) 48%);
 }
 .cf.has-photo.g2.active { --g-on: .7; }
 /* (aucun effet des R1 sur les R2, demandé le 2026-12-08 : ni leur arc-en-ciel, ni .rim, ni le vernis .sheen ; .holo
@@ -418,13 +422,13 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   background-image:
     url("points-fond.webp"),
     var(--arc),
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(160 200 200 / .3) 0%, rgb(130 160 160 / .3) 55%, rgb(0 0 0 / .7) 140%);
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(160 200 200 / .3) 0%, rgb(130 160 160 / .3) 55%, rgb(0 0 0 / .55) 140%);
   background-size: 512px 512px, 400% 900%, 100% 100%;
   background-position: var(--pts), calc(10% + var(--mx) * .8) calc(10% + var(--my) * .8), 0 0;
   background-repeat: repeat, repeat, no-repeat;
   background-blend-mode: color-burn, multiply, normal;
   mix-blend-mode: color-dodge;
-  filter: saturate(.55);
+  filter: saturate(.8);
   opacity: calc(var(--g-on) * var(--g-lum));
   transition: opacity .3s;
 }

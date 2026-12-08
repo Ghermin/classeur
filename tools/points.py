@@ -8,8 +8,11 @@ Ganyu et Chongyun R2 (1200 dpi, `Numérisation_20261208.png` : des grains au has
 faites ici : rien n'est repris du site (son code est sous GPL, ses images sont les siennes).
 
 Trois couches, les mêmes points (comme les trois images du galaxie, un seul ciel) :
-  fond    opaque : tous les points, gris très clairs sur du noir (le noir ne s'allume jamais ; en color-burn, un
-          point foncé ne laisserait rien passer) ;
+  fond    opaque : tous les points, clairs, chacun de sa teinte, sur du noir (le noir ne s'allume jamais). En
+          color-burn sur l'arc-en-ciel, un point ne laisse passer que les couleurs qu'il a : il s'allume quand la
+          bande de sa teinte passe sur lui, et s'éteint à moitié ailleurs. Des points presque blancs (essayé avant)
+          prenaient tous la même couleur au même endroit : on voyait une grande bande d'arc-en-ciel défiler (demandé
+          le 2026-12-08 : que tous les points s'allument et changent de couleur, chacun à son moment) ;
   milieu  transparent : une partie des points, en couleurs (ils ressortent plus dans l'arc-en-ciel) ;
   dessus  transparent : quelques points, les plus vifs, blancs.
 Chacune est un carré de 512 px qui se répète sans raccord, affiché à sa taille (512 px CSS : un point = un pixel, ou
@@ -38,13 +41,13 @@ def textures(densite, graine):
     # un tiers des points s'étire d'un pixel vers la droite (les grains du scan sont plus larges que hauts)
     large = pos & (rng.random((n, n)) < .35)
     etire = lambda v: np.maximum(v, np.roll(np.where(large, v * .8, 0), 1, axis=1))
-    # fond : gris très peu teintés (comme les étoiles pâles du galaxie), sur du noir
+    # fond : chaque point de sa teinte, clair (aucune composante sous 0,5 : en color-burn, une composante foncée
+    # éteindrait le point pour presque toutes les couleurs de l'arc-en-ciel), sur du noir
     teinte = rng.random((n, n))
-    rgb = np.array([colorsys.hls_to_rgb(t, .94, .5) for t in np.linspace(0, 1, 256, endpoint=False)], np.float32)
+    rgb = np.array([colorsys.hls_to_rgb(t, .75, 1) for t in np.linspace(0, 1, 256, endpoint=False)], np.float32)
     c = rgb[(teinte * 256).astype(int) % 256]
     c = np.where(pos[..., None], c, np.roll(c, 1, axis=1))
-    # (clairs : en color-burn, un point gris foncé ne laisse rien passer, seuls les clairs prennent la couleur)
-    fond = c * etire(np.where(pos, .88 + .12 * eclat, 0))[..., None]
+    fond = c * etire(np.where(pos, .9 + .1 * eclat, 0))[..., None]
     # milieu : six points sur dix, en couleurs vives, plus ou moins opaques
     m = pos & (rng.random((n, n)) < .6)
     vif = np.array([colorsys.hls_to_rgb(t, .6, .85) for t in np.linspace(0, 1, 256, endpoint=False)], np.float32)

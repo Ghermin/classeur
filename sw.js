@@ -1,5 +1,5 @@
 // Hors ligne : réseau d'abord (mises à jour immédiates), cache si pas de connexion.
-const CACHE = 'classeur-tcg-v66';
+const CACHE = 'classeur-tcg-v67';
 const IMG = 'classeur-tcg-img-v35'; // photos des cartes, gardées d'une version à l'autre ; changer le nom si des photos changent
 const MASQUES = 'classeur-tcg-masques-v4'; // masques et calques (.m.webp, .c.webp, calques/) : changer le nom si des masques changent
 // (à part : refaire les masques ne fait pas retélécharger les photos)

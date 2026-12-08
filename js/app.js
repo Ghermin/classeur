@@ -116,7 +116,7 @@ const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // Holo « amazing » (essai sur Noëlle R4, demandé le 2026-12-08 ; tools/amazing.py, d'après le scan de la vraie carte) :
 // à la place du holo des R1, la gravure du scan et des paillettes dans le jaune de la carte (pas d'arc-en-ciel), le
 // contour et les traits du personnage, l'arête des cristaux brillants. Masques dans img/<série>/holo/ (--am-gr
-// gravure, --am-ct contour, --am-tr traits, --am-ar arêtes des cristaux) ; valeurs : jaune dominant de la carte,
+// gravure, --am-gp gravure sur le personnage, --am-ct contour, --am-tr traits, --am-ar arêtes des cristaux) ; valeurs : jaune dominant de la carte,
 // couleur de ses cristaux (affichées par tools/amazing.py). Carte en grand
 // seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
 const AMAZING = new Map([['GCG01B-C014#4', '#b88a50,#e7c985']]);
@@ -145,7 +145,7 @@ function shineAttrs(id, g, { lazy = false } = {}) {
   }
   if (!lazy && AMAZING.has(`${id}#${g}`)) {
     const [j, c] = AMAZING.get(`${id}#${g}`).split(',');
-    for (const [v, k] of [['gr', 'gravure'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']]) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
+    for (const [v, k] of [['gr', 'gravure'], ['gp', 'gravure-perso'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']]) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
     vars.push(`--am-j:${j}`, `--am-c:${c}`);
   }
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
@@ -188,7 +188,7 @@ function faceHtml(card, g, { big = false } = {}) {
       <img class="cf-photo cf-hd" src="${photo.replace(/\.webp$/, '@2x.webp')}" alt="" draggable="false" decoding="async">`
       : `<img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async" loading="lazy">`;
     const am = AMAZING.has(`${card.id}#${g}`);
-    const amHtml = am && big ? '<i class="am-gr"></i><i class="am-pa"></i><i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>' : '';
+    const amHtml = am && big ? '<i class="am-gr"></i><i class="am-gp"></i><i class="am-pa"></i><i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>' : '';
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}"${shine.style}>
       ${imgs}

@@ -496,12 +496,14 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    brille dans le jaune dominant de la carte (--am-j) ou la couleur de ses cristaux (--am-c). Masques de tools/amazing.py,
    relevés sur le scan de la vraie carte (app.js, AMAZING) :
    .am-gr  la gravure (--am-gr : ses traits en clair ; fond en nid d'abeilles d'hexagones, rayures propres à chaque
-           cristal, arcs du tablier, là où le scan de la face la montre ; losanges sur la partie noire de la robe) : des bandes d'or qui glissent quand
+           cristal, arcs du tablier, là où le scan de la face la montre ; sur la robe, le tissage (partie noire) et la maille (partie rouge) relevés sur le dos) : des bandes d'or qui glissent quand
            on bouge la carte, allumées en color-dodge, plus vives autour de la lumière ;
+   .am-gp  la gravure sur le personnage (maille à trous en losange de la partie noire de la robe, maille de la
+           rouge, arcs du tablier) : un reflet discret, à peine doré, sans bandes ni paillettes ;
    .am-pa  des paillettes (css/paillettes.webp, deux couches décalées) sur la gravure, qui scintillent près de la lumière ;
-   .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le color-dodge éclaire le trait clair déjà
-           là) : des bandes fines dans leur couleur qui la balaient quand on bouge la carte (comme le « trainer gallery
-           holo » du même site), et, comme le liseré des R2, une bande claire étroite qui glisse le long de l'arête et un
+   .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le masque est la crête fine du trait clair
+           imprimé) : un métal irisé, comme le contour, dans la couleur des cristaux avec des reflets nacrés, en bandes
+           qui glissent nettement quand on bouge la carte, et, comme le liseré des R2, une bande blanche étroite et un
            éclat autour de la lumière ; leur intérieur reste tel quel ;
    .am-tr  les traits intérieurs du personnage, brillants mais légers : or pâle, une bande blanche qui glisse et un
            éclat sous la lumière ;
@@ -518,7 +520,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   --am-or: repeating-linear-gradient(133deg,
     var(--am-j1) 0%, var(--am-j2) 4%, var(--am-j3) 8%, var(--am-j4) 10%, var(--am-j3) 12%, var(--am-j2) 16%, var(--am-j1) 20%);
 }
-.cf.big.am :is(.am-gr, .am-pa, .am-ar, .am-tr, .am-ct) {
+.cf.big.am :is(.am-gr, .am-gp, .am-pa, .am-ar, .am-tr, .am-ct) {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
 }
 .cf.big.am .am-gr {
@@ -531,6 +533,20 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   opacity: calc(var(--am) * .8);
   -webkit-mask: var(--am-gr) center / 100% 100% no-repeat luminance;
   mask: var(--am-gr) center / 100% 100% no-repeat luminance;
+}
+.cf.big.am .am-gp {
+  /* la gravure sur le personnage (robe, tablier) : un reflet discret, à peine doré, surtout près de la lumière */
+  background-image:
+    radial-gradient(circle at var(--mx) var(--my), rgb(255 250 235 / .7) 0, rgb(255 250 235 / .25) 14cqi, transparent 40cqi),
+    linear-gradient(115deg, transparent 40%, rgb(255 252 240 / .45) 50%, transparent 60%),
+    linear-gradient(rgb(from var(--am-j3) r g b / .55), rgb(from var(--am-j3) r g b / .55));
+  background-size: 100% 100%, 300% 300%, 100% 100%;
+  background-position: 0 0, var(--bgx) var(--bgy), 0 0;
+  background-blend-mode: screen, screen, normal;
+  mix-blend-mode: screen;  /* se voit aussi sur le noir (soft-light n'y fait rien) */
+  opacity: calc(.2 + var(--am) * .25);
+  -webkit-mask: var(--am-gp) center / 100% 100% no-repeat;
+  mask: var(--am-gp) center / 100% 100% no-repeat;
 }
 .cf.big.am .am-pa {
   background-image: url("paillettes.webp"), url("paillettes.webp"), var(--am-or);
@@ -545,20 +561,23 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   mask-composite: intersect;
 }
 .cf.big.am .am-ar {
-  --c0: color-mix(in srgb, var(--am-c), #000 30%);
-  --c1: color-mix(in srgb, var(--am-c), #fff 60%);
-  --lx: color-mix(in srgb, var(--am-c), #fff 70%);
-  /* comme le liseré des R2 : un éclat autour de la lumière et une bande claire étroite qui glisse le long de l'arête
-     quand on bouge la carte ; dessous, les bandes fines du « trainer gallery » dans la couleur des cristaux */
+  /* métal irisé, comme le contour (.am-ct) : la couleur des cristaux du foncé au clair, avec des reflets nacrés (rose,
+     menthe, ciel pâles) en bandes qui glissent nettement quand on bouge la carte ; une bande blanche étroite et un éclat
+     sous la lumière, comme le liseré des R2 */
+  --c0: color-mix(in srgb, var(--am-c), #000 35%);
+  --c1: color-mix(in srgb, var(--am-c), #fff 55%);
+  --c2: color-mix(in srgb, var(--am-c), #fff 85%);
+  --i1: color-mix(in srgb, var(--c1), #f3b8e0 55%);
+  --i2: color-mix(in srgb, var(--c1), #b4f0d4 55%);
+  --i3: color-mix(in srgb, var(--c1), #b8d4fa 55%);
   background-image:
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(from var(--lx) r g b / calc(.45 + var(--hyp) * .55)) 0%, rgb(from var(--lx) r g b / calc(.15 + var(--hyp) * .35)) 9%, transparent 24%),
-    linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .45) 48.5%, #fff 50%, rgb(255 255 255 / .45) 51.5%, transparent 55%),
-    repeating-linear-gradient(-22deg, var(--c0) 0%, var(--am-c) 1.5%, var(--c1) 2.2%, #fffbea 2.5%, var(--c1) 2.8%, var(--am-c) 3.5%, var(--c0) 5%);
-  background-size: 100% 100%, 300% 300%, 300% 400%;
-  background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 1.6) calc(50% + (50% - var(--bgy)) * 1.6);
-  mix-blend-mode: color-dodge;
-  filter: brightness(1.05) contrast(1.3);
-  opacity: calc(.45 + var(--am) * .55);
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(255 255 250 / calc(.5 + var(--hyp) * .5)) 0%, rgb(255 255 250 / calc(.15 + var(--hyp) * .35)) 9%, transparent 24%),
+    linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .55) 48.5%, #fff 50%, rgb(255 255 255 / .55) 51.5%, transparent 55%),
+    linear-gradient(115deg, var(--c0) 0%, var(--i1) 8%, var(--c2) 14%, var(--am-c) 20%, var(--i2) 28%, var(--c0) 36%, var(--c1) 43%,
+      var(--i3) 50%, var(--c2) 56%, var(--am-c) 63%, var(--i1) 71%, var(--c0) 79%, var(--i2) 86%, var(--c2) 93%, var(--c0) 100%);
+  background-size: 100% 100%, 300% 300%, 350% 350%;
+  background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 1.8) calc(50% + (50% - var(--bgy)) * 1.8);
+  opacity: calc(.75 + var(--am) * .25);
   -webkit-mask: var(--am-ar) center / 100% 100% no-repeat;
   mask: var(--am-ar) center / 100% 100% no-repeat;
 }
@@ -592,7 +611,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    neutre (le color-dodge ne fait rien sur du noir) et seuls les effets du holo restent, à leur place (--fm) : l'arc-en-
    ciel des R1 / R3 / R4 (.holo, .tint, .foil, .rim), le cosmos des R2 (.foil) et leur liseré qui brille (.lisere) ; pas
    la lumière du curseur (.glare, .sheen). Les calques cochés en même temps passent par-dessus. */
-dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-pa, .am-ar, .am-tr, .am-ct) { visibility: hidden; }
+dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-gp, .am-pa, .am-ar, .am-tr, .am-ct) { visibility: hidden; }
 dialog.zoom.show-m .cf.has-photo {
   background: #808080;
   /* plus contrasté que sur la carte, pour bien le voir (demandé le 2026-12-08) : le cosmos des R2 à pleine force */
@@ -600,7 +619,7 @@ dialog.zoom.show-m .cf.has-photo {
   --g-on: 1; --g-lum: 1.43;
 }
 dialog.zoom.show-m .cf.has-photo .cf-photo { visibility: hidden; }
-dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-pa, .am-ar, .am-tr, .am-ct) { visibility: visible; }
+dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-gp, .am-pa, .am-ar, .am-tr, .am-ct) { visibility: visible; }
 
 /* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère
    de la vue « Masques » seulement (pas des couleurs du décor). */

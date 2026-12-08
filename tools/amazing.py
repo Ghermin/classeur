@@ -16,12 +16,13 @@ Deux scans à 1200 dpi, recalés sur la face @2x (homographie SIFT), en 1376 × 
      ici), en convolution normalisée (les traits du dessin et le bord du scan ne comptent pas : leurs trous sont
      comblés, au bord de la carte par un filtre large qui prolonge les rayures, sans trait ni coupure) : la phase du
      meilleur filtre donne des traits propres ; leur force suit celle de la gravure sur la face ; sur le personnage,
-     seulement où la face en montre une nettement ; des losanges fins dessinés sur la partie noire de la robe ; pas
+     seulement où la face en montre une nettement ; sur la robe, une maille à trous en losange (partie noire) et la maille du dos (MAILLE, partie rouge) ; sur le
+     personnage, dans un masque à part (gravure-perso), pour un reflet plus discret ; pas
      sur les orbes ni sous ce qui est imprimé par-dessus (texte, goutte, nom, icônes) ;
   2. personnage : isnetis et BiRefNet sur le dos ; pour le contour, plus le ruban de droite (rose) et la jambe qui
      passe entre deux cristaux (JAMBE_VUE, resserrée par GrabCut) ; la jambe derrière les cristaux n'a pas de contour ;
   3. cristaux et orbes, sur la face (la vraie carte) : leur teinte jaune ; en bas, où le sol a la même teinte, les
-     arêtes du dos ; leurs arêtes : les crêtes claires de la face, fines, posées sur le trait imprimé ;
+     arêtes du dos ; leurs arêtes : le trait clair imprimé de la face, sur toute son épaisseur ;
   4. traits intérieurs : crêtes sombres (Hessienne) de la face, nette, et du dos sous le bloc de texte, hors des
      aplats sombres (plis de la jupe noire) et loin du contour et des cristaux.
 Ce qui est imprimé par-dessus le cache : texte (seulement l'encre, là où la face diffère du dos), goutte, nom, icônes.
@@ -69,6 +70,8 @@ HORS_PERSO = [(990, 1290), (1376, 1560), (1376, 1920), (1000, 1920), (980, 1500)
 ISNETIS_JUSQUA = 1560  # sous cette ligne, seul BiRefNet
 SOL_DES = 1450  # sous cette ligne, le sol a la teinte des cristaux
 NOIR_DES = 1085  # la partie noire de la robe, sous la ceinture
+# texture de la partie rouge de la robe, relevée sur le dos (spectre, le 2026-12-08) : ondes (période en px, angle en °, poids)
+MAILLE = [(12.8, 0, 1.0), (12.8, 90, 1.0), (9.05, 45, .6), (9.05, 135, .6)]  # partie rouge : maille claire, points sombres
 BLOC_TEXTE = (60, 1405, 1300, 1890)  # sous le texte, les traits viennent du scan
 
 
@@ -171,15 +174,45 @@ def gravure_scan(bp, poids, lam):
     return p1 * k + p2 * (1 - k), cv2.GaussianBlur(f1 * k + f2 * (1 - k), (0, 0), 5)
 
 
-def losanges(pas=12.0, angle=60, largeur=1.1):
-    """Losanges fins (deux familles de traits croisés à ±angle de l'horizontale) : la partie noire de la robe."""
+def motif(bp, poids, zone, ondes, nper=2.0):
+    """Une texture périodique relevée sur le scan : la somme de ses ondes (période, angle en °, poids), chacune avec sa
+    vraie phase locale (Gabor complexe en convolution normalisée, ~2 périodes de large), ramenée à amplitude ~1."""
+    w = poids * cv2.dilate(zone, np.ones((25, 25), np.uint8)).astype(np.float32)
+    tot = np.zeros_like(bp)
+    for lam, ang, k in ondes:
+        sig = nper * lam
+        ks = int(6 * sig) | 1
+        env = cv2.getGaussianKernel(ks, sig)
+        env = (env @ env.T).astype(np.float32)
+        kr = cv2.getGaborKernel((ks, ks), sig, np.radians(ang), lam, 1.0, 0, cv2.CV_32F)
+        kr -= kr.mean()
+        ki = cv2.getGaborKernel((ks, ks), sig, np.radians(ang), lam, 1.0, np.pi / 2, cv2.CV_32F)
+        n = cv2.filter2D(w, cv2.CV_32F, env) + 1e-3
+        r = cv2.filter2D(bp * w, cv2.CV_32F, kr) / n
+        a = np.hypot(r, cv2.filter2D(bp * w, cv2.CV_32F, ki) / n)
+        am = np.maximum(cv2.GaussianBlur(a, (0, 0), 3 * lam), 1e-3)
+        tot += k * r / am * np.clip(a / am, 0, 1.5)
+    return tot / sum(k for _, _, k in ondes)
+
+
+def maille_losanges(pas=11.0, angle=60, trait=3.2):
+    """Maille claire à trous en losange : deux familles de traits croisés à ±angle de l'horizontale."""
     y, x = np.mgrid[0:H, 0:W].astype(np.float32)
     out = np.zeros((H, W), np.float32)
     for a in (np.radians(angle), np.radians(180 - angle)):
         u = (x * np.sin(a) - y * np.cos(a)) / pas
         d = np.abs(u - np.round(u)) * pas  # distance au trait le plus proche, en px
-        out = np.maximum(out, np.clip(largeur + .5 - d, 0, 1))
+        out = np.maximum(out, np.clip(trait / 2 + .5 - d, 0, 1))
     return out
+
+
+def robe_rouge(f):
+    """La partie rouge de la robe (sans le nœud du haut)."""
+    hsv = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 2), cv2.COLOR_BGR2HSV)
+    yy = np.arange(H)[:, None]
+    m = (((hsv[..., 0] > 150) | (hsv[..., 0] < 8)) & (hsv[..., 1] > 90) & (hsv[..., 2] > 60) & (yy > 1040) & (yy < 1700))
+    m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+    return composantes(m, lambda st: st[4] > 8000)
 
 
 def robe_noire(f):
@@ -287,11 +320,11 @@ def cristaux(f, reg):
     pres = cv2.dilate(np.maximum.reduce([cr, orbes, (arete_s > .3).astype(np.uint8)]), np.ones((9, 9), np.uint8))
     ar = ((claires > 6) & (pres > 0) & (teinte > 78)).astype(np.uint8)
     ar = composantes(ar, lambda st: max(st[2], st[3]) >= 25)
-    # posées exactement sur le trait clair imprimé : la crête fine elle-même (centrée, de sa largeur), pas un trait refait
+    # le trait clair imprimé lui-même, sur toute son épaisseur (plus clair que ses deux côtés) : pas un trait refait,
+    # ni deux bords de part et d'autre (ce que donnait la crête fine sur les traits larges)
     lf = lab(f, .6)[0]
-    fine = np.maximum(cretes(255 - lf, 1.0), cretes(255 - lf, 1.5) * .8)
-    clair = np.clip((lf - cv2.GaussianBlur(lf, (0, 0), 4)) / 6, 0, 1)
-    ar = np.clip((fine - 3) / 7, 0, 1) * clair * cv2.dilate(ar, np.ones((5, 5), np.uint8))
+    ar = np.clip((lf - cv2.GaussianBlur(lf, (0, 0), 6) - 1.5) / 7, 0, 1) * cv2.dilate(ar, np.ones((9, 9), np.uint8))
+    ar = cv2.GaussianBlur(ar, (0, 0), .6)
     disque = cv2.GaussianBlur(cv2.erode(orbes, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .8)
     ar = np.maximum(ar, disque)  # les orbes : le disque lui-même (pas d'arête imprimée)
     return np.maximum(cr, orbes), ar, orbes
@@ -417,10 +450,19 @@ def main():
     hors_perso = np.maximum.reduce([hors_perso, cr.astype(np.float32), grave_perso])  # les cristaux passent devant
     sans_orbes = 1 - cv2.GaussianBlur(cv2.dilate(orbes, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 2)
     pres = cv2.GaussianBlur(np.clip(cv2.erode(np.maximum(pd, 1 - carte(dos, 12)), np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
-    # la partie noire de la robe : des losanges fins (demandé le 2026-12-08 ; les scans ne les rendent pas nettement)
-    noir = cv2.GaussianBlur(cv2.erode(robe_noire(f), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 2)
-    gravure = np.maximum(graves * hors_perso * pres * vue * sans_orbes, losanges() * .75 * noir * (1 - tr)) * libre
-    sauve(gravure, 'gravure')
+    # la robe (demandé le 2026-12-08) : partie noire, une maille claire à trous en losange (dessinée : sur les scans, elle
+    # ne se voit pas nettement) ; partie rouge, la maille du dos (claire autour de points sombres), avec sa vraie phase
+    fondu = lambda zone: cv2.GaussianBlur(cv2.erode(zone, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 2)
+    z = motif(dbp, pd, robe_rouge(f), MAILLE)
+    z = z / (np.sqrt(cv2.GaussianBlur(z * z, (0, 0), 20)) + 1e-3)
+    rouge = np.clip(.45 + .4 * z, 0, 1) ** 1.6 * fondu(robe_rouge(f)) * .65
+    noir = maille_losanges() * fondu(robe_noire(f)) * .85
+    robe = np.maximum(rouge, noir) * (1 - tr)
+    gravure = np.maximum(graves * hors_perso * pres * vue * sans_orbes, robe) * libre
+    # sur le personnage (robe, tablier…), à part : un reflet discret (demandé le 2026-12-08)
+    dans_perso = cv2.GaussianBlur((perso * (cr == 0)).astype(np.float32), (0, 0), 1.5)
+    sauve(gravure * (1 - dans_perso), 'gravure')
+    sauve(gravure * dans_perso, 'gravure-perso')
     sauve(ct * libre_traits, 'contour')
     sauve(tr * libre_traits, 'traits')
     sauve(ar * libre_traits, 'aretes')

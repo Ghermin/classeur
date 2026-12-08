@@ -1,11 +1,11 @@
 // Hors ligne : réseau d'abord (mises à jour immédiates), cache si pas de connexion.
-const CACHE = 'classeur-tcg-v69';
+const CACHE = 'classeur-tcg-v72';
 const IMG = 'classeur-tcg-img-v35'; // photos des cartes, gardées d'une version à l'autre ; changer le nom si des photos changent
-const MASQUES = 'classeur-tcg-masques-v4'; // masques et calques (.m.webp, .c.webp, calques/) : changer le nom si des masques changent
+const MASQUES = 'classeur-tcg-masques-v7'; // masques et calques (.m.webp, .c.webp, calques/, holo/) : changer le nom si des masques changent
 // (à part : refaire les masques ne fait pas retélécharger les photos)
-const isMask = (path) => path.endsWith('.m.webp') || path.endsWith('.c.webp') || path.includes('/calques/');
+const isMask = (path) => path.endsWith('.m.webp') || path.endsWith('.c.webp') || path.includes('/calques/') || path.includes('/holo/');
 const ASSETS = [
-  './', 'index.html', 'css/playground.css', 'css/style.css', 'css/cosmos-fond.webp', 'css/cosmos-milieu.webp', 'css/cosmos-dessus.webp', 'manifest.webmanifest',
+  './', 'index.html', 'css/playground.css', 'css/style.css', 'css/cosmos-fond.webp', 'css/cosmos-milieu.webp', 'css/cosmos-dessus.webp', 'css/paillettes.webp', 'manifest.webmanifest',
   'js/catalog.js', 'js/images.js', 'js/calques.js', 'js/couleurs.js', 'js/personnages.js', 'js/glyphs.js', 'js/app.js',
   'icons/icon.svg', 'icons/favicon.ico', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];

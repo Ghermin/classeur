@@ -113,6 +113,14 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
+// Holo « amazing » (essai sur Noëlle R4, demandé le 2026-12-08 ; tools/amazing.py, d'après le scan de la vraie carte) :
+// à la place du holo des R1, la gravure du scan et des paillettes dans le jaune de la carte (pas d'arc-en-ciel), le
+// contour et les traits du personnage, l'arête des cristaux brillants. Masques dans img/<série>/holo/ (--am-gr
+// gravure, --am-ct contour, --am-tr traits, --am-ar arêtes des cristaux) ; valeurs : jaune dominant de la carte,
+// couleur de ses cristaux (affichées par tools/amazing.py). Carte en grand
+// seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
+const AMAZING = new Map([['GCG01B-C014#4', '#b88a50,#e7c985']]);
+const holoUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/holo/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
 // Vignettes de la grille (lazy) : hors R2 (leur ciel reste un peu visible au repos), leurs effets sont nuls au repos et elles ne s'inclinent qu'à la souris ; leur
 // masque n'est donc chargé qu'au premier survol (data-fm, posé par le survol de la grille) : rien au doigt.
 function shineAttrs(id, g, { lazy = false } = {}) {
@@ -134,6 +142,11 @@ function shineAttrs(id, g, { lazy = false } = {}) {
     // --aox, --aoy : où part l'arc-en-ciel du holo, propre à chaque carte (sinon le même partout au même endroit)
     const h2 = Math.imul(h ^ 0x9e3779b9, 16777619) >>> 0;
     vars.push(`--aox:${h2 % 100}%`, `--aoy:${(h2 >>> 8) % 100}%`);
+  }
+  if (!lazy && AMAZING.has(`${id}#${g}`)) {
+    const [j, c] = AMAZING.get(`${id}#${g}`).split(',');
+    for (const [v, k] of [['gr', 'gravure'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']]) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
+    vars.push(`--am-j:${j}`, `--am-c:${c}`);
   }
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
 }
@@ -174,10 +187,12 @@ function faceHtml(card, g, { big = false } = {}) {
       ? `<img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async">
       <img class="cf-photo cf-hd" src="${photo.replace(/\.webp$/, '@2x.webp')}" alt="" draggable="false" decoding="async">`
       : `<img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async" loading="lazy">`;
+    const am = AMAZING.has(`${card.id}#${g}`);
+    const amHtml = am && big ? '<i class="am-gr"></i><i class="am-pa"></i><i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>' : '';
     return `
-    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}"${shine.style}>
+    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}"${shine.style}>
       ${imgs}
-      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i><i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
+      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
     </div>`;
   }
   return `

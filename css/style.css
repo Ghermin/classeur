@@ -499,16 +499,18 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
            cristal, arcs du tablier, là où le scan de la face la montre ; sur la robe, le tissage (partie noire) et la maille (partie rouge) relevés sur le dos) : des bandes d'or qui glissent quand
            on bouge la carte, allumées en color-dodge, plus vives autour de la lumière ;
    .am-gp  la gravure sur le personnage (maille à trous en losange de la partie noire de la robe, maille de la
-           rouge, arcs du tablier) : un reflet discret, à peine doré, sans bandes ni paillettes ;
+           rouge, arcs du tablier) : un reflet discret, à peine doré, sans paillettes, qui bouge très peu (larges
+           bandes or douces qui glissent) ;
    .am-pa  des paillettes (css/paillettes.webp, deux couches décalées) sur la gravure, qui scintillent près de la lumière ;
    .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le masque est la crête fine du trait clair
            imprimé) : un métal irisé, comme le contour, dans la couleur des cristaux avec des reflets nacrés, en bandes
            qui glissent nettement quand on bouge la carte, et, comme le liseré des R2, une bande blanche étroite et un
-           éclat autour de la lumière ; leur intérieur reste tel quel ;
+           éclat autour de la lumière, et un très léger flare arc-en-ciel (--am-flare) ; leur intérieur reste tel quel ;
    .am-tr  les traits intérieurs du personnage, brillants mais légers : or pâle, une bande blanche qui glisse et un
            éclat sous la lumière ;
    .am-ct  son contour, lisse et continu, comme un sertissage : un métal or (jaune de la carte, foncé à clair) en bandes
-           qui glissent, une bande blanche et un éclat sous la lumière, comme le liseré des R2.
+           qui glissent, une bande blanche et un éclat sous la lumière, comme le liseré des R2, et le même très léger
+           flare arc-en-ciel que les arêtes.
    Au repos, un reflet léger reste (--am : 0,35 à plat, jusqu'à 1 incliné). */
 .cf.has-photo.am :is(.holo, .tint, .rim, .foil) { display: none; }
 .cf.big.am {
@@ -517,6 +519,9 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   --am-j2: var(--am-j);
   --am-j3: color-mix(in srgb, var(--am-j), #fff 45%);
   --am-j4: color-mix(in srgb, var(--am-j), #fff 80%);
+  /* un très léger flare arc-en-ciel qui glisse sur les contours (cristaux et personnage), demandé le 2026-12-08 */
+  --am-flare: linear-gradient(115deg, transparent 0%, hsl(340 100% 78% / .22) 14%, hsl(45 100% 72% / .18) 28%,
+    hsl(140 90% 72% / .2) 42%, hsl(195 100% 76% / .22) 56%, hsl(265 100% 80% / .2) 70%, transparent 86%);
   --am-or: repeating-linear-gradient(133deg,
     var(--am-j1) 0%, var(--am-j2) 4%, var(--am-j3) 8%, var(--am-j4) 10%, var(--am-j3) 12%, var(--am-j2) 16%, var(--am-j1) 20%);
 }
@@ -535,13 +540,18 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--am-gr) center / 100% 100% no-repeat luminance;
 }
 .cf.big.am .am-gp {
-  /* la gravure sur le personnage (robe, tablier) : un reflet discret, à peine doré, surtout près de la lumière */
+  /* la gravure sur le personnage (robe, tablier) : un reflet discret, à peine doré, surtout près de la lumière ;
+     un fond or doux en larges bandes qui glissent un peu quand on bouge la carte (demandé le 2026-12-08 : la texture
+     réagit très légèrement au mouvement) */
   background-image:
     radial-gradient(circle at var(--mx) var(--my), rgb(255 250 235 / .7) 0, rgb(255 250 235 / .25) 14cqi, transparent 40cqi),
     linear-gradient(115deg, transparent 40%, rgb(255 252 240 / .45) 50%, transparent 60%),
-    linear-gradient(rgb(from var(--am-j3) r g b / .55), rgb(from var(--am-j3) r g b / .55));
-  background-size: 100% 100%, 300% 300%, 100% 100%;
-  background-position: 0 0, var(--bgx) var(--bgy), 0 0;
+    linear-gradient(125deg, rgb(from var(--am-j3) r g b / .4) 0%, rgb(from var(--am-j4) r g b / .7) 18%,
+      rgb(from var(--am-j3) r g b / .4) 36%, rgb(from var(--am-j2) r g b / .3) 52%, rgb(from var(--am-j3) r g b / .45) 68%,
+      rgb(from var(--am-j4) r g b / .65) 84%, rgb(from var(--am-j3) r g b / .4) 100%);
+  background-size: 100% 100%, 300% 300%, 300% 300%;
+  background-position: 0 0, var(--bgx) var(--bgy),
+    calc(50% + (50% - var(--bgx)) * 1.6) calc(50% + (50% - var(--bgy)) * 1.6);
   background-blend-mode: screen, screen, normal;
   mix-blend-mode: screen;  /* se voit aussi sur le noir (soft-light n'y fait rien) */
   opacity: calc(.2 + var(--am) * .25);
@@ -571,12 +581,13 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   --i2: color-mix(in srgb, var(--c1), #b4f0d4 55%);
   --i3: color-mix(in srgb, var(--c1), #b8d4fa 55%);
   background-image:
+    var(--am-flare),
     radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(255 255 250 / calc(.5 + var(--hyp) * .5)) 0%, rgb(255 255 250 / calc(.15 + var(--hyp) * .35)) 9%, transparent 24%),
     linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .55) 48.5%, #fff 50%, rgb(255 255 255 / .55) 51.5%, transparent 55%),
     linear-gradient(115deg, var(--c0) 0%, var(--i1) 8%, var(--c2) 14%, var(--am-c) 20%, var(--i2) 28%, var(--c0) 36%, var(--c1) 43%,
       var(--i3) 50%, var(--c2) 56%, var(--am-c) 63%, var(--i1) 71%, var(--c0) 79%, var(--i2) 86%, var(--c2) 93%, var(--c0) 100%);
-  background-size: 100% 100%, 300% 300%, 350% 350%;
-  background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 1.8) calc(50% + (50% - var(--bgy)) * 1.8);
+  background-size: 400% 400%, 100% 100%, 300% 300%, 350% 350%;
+  background-position: calc(50% + (50% - var(--bgx)) * 2.5) calc(50% + (50% - var(--bgy)) * 2.5), 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 1.8) calc(50% + (50% - var(--bgy)) * 1.8);
   opacity: calc(.75 + var(--am) * .25);
   -webkit-mask: var(--am-ar) center / 100% 100% no-repeat;
   mask: var(--am-ar) center / 100% 100% no-repeat;
@@ -595,12 +606,13 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 }
 .cf.big.am .am-ct {
   background-image:
+    var(--am-flare),
     radial-gradient(circle at var(--mx) var(--my), rgb(255 252 235 / calc(.45 + var(--hyp) * .55)) 0%, rgb(255 252 235 / calc(.12 + var(--hyp) * .3)) 9%, transparent 24%),
     linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .55) 48.5%, #fff 50%, rgb(255 255 255 / .55) 51.5%, transparent 55%),
     linear-gradient(115deg, var(--am-j1) 0%, var(--am-j3) 10%, var(--am-j2) 20%, var(--am-j4) 30%, var(--am-j1) 42%, var(--am-j3) 52%,
       var(--am-j4) 60%, var(--am-j2) 72%, var(--am-j3) 86%, var(--am-j1) 100%);
-  background-size: 100% 100%, 300% 300%, 250% 250%;
-  background-position: 0 0, var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy);
+  background-size: 400% 400%, 100% 100%, 300% 300%, 250% 250%;
+  background-position: calc(50% + (50% - var(--bgx)) * 2.5) calc(50% + (50% - var(--bgy)) * 2.5), 0 0, var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy);
   opacity: .95;
   -webkit-mask: var(--am-ct) center / 100% 100% no-repeat;
   mask: var(--am-ct) center / 100% 100% no-repeat;

@@ -145,7 +145,7 @@ function shineAttrs(id, g, { lazy = false } = {}) {
   }
   if (!lazy && AMAZING.has(`${id}#${g}`)) {
     const [j, c] = AMAZING.get(`${id}#${g}`).split(',');
-    for (const [v, k] of [['gr', 'gravure'], ['gp', 'gravure-perso'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']]) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
+    for (const [v, k] of [['gr', 'gravure'], ['gp', 'gravure-perso'], ['gf', 'gravure-foil'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']]) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
     vars.push(`--am-j:${j}`, `--am-c:${c}`);
   }
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };

@@ -434,20 +434,41 @@ def paillettes(graine=7, n=1400, cote=384):
     Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(ROOT / 'css' / 'paillettes.webp', quality=88, method=6)
 
 
-def reflets(graine=11, cote=512):
-    """Tuile de niveaux de gris doux (se raccorde sur ses bords), taches de ~10 à 60 px : posée sous la gravure pour
-    le reverse holo (css/reflets.webp), elle donne à chaque endroit de la texture son propre niveau ; la lumière qui
-    glisse en allume alors d'autres à chaque position, comme le foil des reverse holo."""
-    rng = np.random.default_rng(graine)
-    t = np.zeros((cote, cote), np.float32)
-    for s, w in ((5, .5), (12, .8), (28, 1.0)):
-        n = rng.standard_normal((cote, cote)).astype(np.float32)
-        n = np.real(np.fft.ifft2(np.fft.fft2(n) * np.fft.fft2(np.fft.ifftshift(
-            np.exp(-((np.arange(cote) - cote // 2)[:, None] ** 2 + (np.arange(cote) - cote // 2)[None] ** 2) / (2 * s * s))))))
-        t += w * n / n.std()
-    t = (t - t.min()) / (t.max() - t.min())
-    t = np.clip((t - .5) * 1.6 + .5, 0, 1)
-    Image.fromarray((t * 255 + .5).astype(np.uint8)).convert('RGB').save(ROOT / 'css' / 'reflets.webp', quality=88, method=6)
+def foil(t):
+    """Le foil du reverse holo (comme sur poke-holo : les formes du masque, chacune à son propre niveau de gris ; demandé
+    le 2026-12-08) d'après notre gravure : le niveau suit la direction locale de ses lignes (tenseur de structure). Les
+    secteurs de même direction (ceux des hexagones, les rayures d'un cristal) ont le même aplat, comme sur une vraie
+    carte gravée où ils s'allument ensemble ; les trois directions des hexagones (0, 60, 120°) loin de la coupure."""
+    gx = cv2.Sobel(t, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(t, cv2.CV_32F, 0, 1, ksize=3)
+    jxx, jyy, jxy = (cv2.GaussianBlur(a, (0, 0), 4.0) for a in (gx * gx, gy * gy, gx * gy))
+    ligne = (np.degrees(.5 * np.arctan2(2 * jxy, jxx - jyy)) + 90) % 180
+    niveau = ((ligne + 30) % 180) / 180
+    nette = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-6) > .3
+    return cv2.medianBlur((np.where(nette, niveau, .5) * 255).astype(np.uint8), 5).astype(np.float32) / 255
+
+
+def foil_robe(z, rouge, noire, pas=15.0, angle=60):
+    """Le foil de la robe (demandé le 2026-12-08), sur les formes de ses textures, chacune à son propre niveau de gris :
+    partie rouge, chaque maille claire autour de son point sombre (les points relevés sur la texture, z ; les mailles
+    par le point le plus proche) ; partie noire, chaque segment des bandes de la maille en losange (`maille_losanges`),
+    entre deux croisements, les deux familles de bandes dans deux plages de niveaux. Ailleurs, NaN."""
+    hache = lambda a, b: (np.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    proche, noir = np.full((H, W), 9e9, np.float32), np.zeros((H, W), np.float32)
+    angles = (np.radians(angle), np.radians(180 - angle))
+    for fam, a in enumerate(angles):
+        b = angles[1 - fam]
+        u = (x * np.sin(a) - y * np.cos(a)) / pas
+        v = (x * np.sin(b) - y * np.cos(b)) / pas
+        d = np.abs(u - np.round(u))
+        niveau = .05 + .4 * hache(np.round(u), np.floor(v)) + .5 * fam
+        m = d < proche
+        proche, noir = np.where(m, d, proche), np.where(m, niveau, noir)
+    points = ((z < -.5) & (z <= cv2.erode(z, np.ones((9, 9)))) & (rouge > 0)).astype(np.uint8)
+    _, lbl = cv2.distanceTransformWithLabels(1 - points, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_CCOMP)
+    rouge_n = .1 + .8 * hache(lbl.astype(np.float32), 3.7)
+    return np.where(rouge > 0, rouge_n, np.where(noire > 0, noir, np.nan)).astype(np.float32)
 
 
 def sauve(m, nom):
@@ -456,6 +477,8 @@ def sauve(m, nom):
     p = d / f'{CARTE}(4).{nom}.webp'
     a = (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)
     if nom == 'gravure':  # en gris, opaque (masque en luminance)
+        Image.fromarray(a).convert('RGB').save(p, quality=86, method=6)
+    elif nom == 'gravure-foil':  # niveaux en aplats, en pleine taille : les mailles de la robe sont petites
         Image.fromarray(a).convert('RGB').save(p, quality=86, method=6)
     else:
         a = ((a.astype(np.int32) + 2) // 4 * 4).clip(0, 255).astype(np.uint8)
@@ -537,13 +560,16 @@ def main():
     dans_perso = cv2.GaussianBlur((perso * (cr == 0)).astype(np.float32), (0, 0), 1.5)
     sauve(gravure * (1 - dans_perso), 'gravure')
     sauve(gravure * dans_perso, 'gravure-perso')
+    fr = foil_robe(z, cv2.dilate(robe_rouge(f), np.ones((9, 9), np.uint8)),
+                   cv2.dilate(robe_noire(f), np.ones((9, 9), np.uint8)))
+    fo = foil(gravure.astype(np.float32))
+    sauve(np.where(np.isnan(fr), fo, fr), 'gravure-foil')
     sauve(ct * libre_traits, 'contour')
     sauve(tr * libre_traits, 'traits')
     sauve(ar * libre_traits, 'aretes')
     for vieux in ('lignes', 'cristaux'):
         (ROOT / 'img' / CARTE.split('-')[0] / 'holo' / f'{CARTE}(4).{vieux}.webp').unlink(missing_ok=True)
     paillettes()
-    reflets()
     # couleurs pour AMAZING (js/app.js) : jaune dominant de la carte, couleur des cristaux
     lum, teinte, chroma = lab(f)
     jaunes = (teinte > 70) & (teinte < 100) & (chroma > 35) & (libre > .5)

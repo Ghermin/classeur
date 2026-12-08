@@ -497,9 +497,10 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    relevés sur le scan de la vraie carte (app.js, AMAZING) :
    .am-gr  la gravure (--am-gr : ses traits en clair ; fond en nid d'abeilles d'hexagones, rayures propres à chaque
            cristal, arcs du tablier, là où le scan de la face la montre) : comme le « reverse holo » de poke-holo, un
-           anneau de lumière autour du pointeur et une diagonale qui glisse, en différence avec la texture, en color-dodge ;
+           anneau de lumière autour du pointeur et une diagonale qui glisse, en différence avec le foil (--am-gf : les
+           formes de la gravure, chacune à son niveau de gris selon la direction de ses lignes), en color-dodge ;
    .am-gp  la gravure sur le personnage (maille à trous en losange de la partie noire de la robe, maille de la
-           rouge, arcs du tablier) : le même reverse holo, discret et à peine doré, en screen ;
+           rouge, arcs du tablier) : le même reverse holo à double texture, plus discret, en screen ;
    .am-pa  des paillettes (css/paillettes.webp, deux couches décalées) sur la gravure, qui scintillent près de la lumière ;
    .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le masque est la crête fine du trait clair
            imprimé) : un métal irisé, comme le contour, dans la couleur des cristaux avec des reflets nacrés, en bandes
@@ -534,29 +535,32 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
      lumière autour du pointeur (clair au centre, sombre à mi-distance, clair au loin) adouci sur une diagonale
      noir-blanc-noir qui glisse avec l'inclinaison, en différence avec la texture elle-même : ses traits s'allument ou
      s'éteignent selon où tombe la lumière ; contrasté, en color-dodge, plus fort quand le pointeur est près du centre.
-     La diagonale traverse toute la carte (--mx, --my : 0 à 100 %, pas --bgx qui ne va que de 30 à 70 %) ; sous la
-     gravure, des niveaux de gris en taches (css/reflets.webp) : chaque endroit de la texture a son niveau, la lumière
-     qui glisse en allume d'autres à chaque position, comme le foil (une texture presque blanche s'éclairait en bloc) */
-  background-image: var(--am-rv-anneau), var(--am-rv-diag), var(--am-gr), url("reflets.webp");
-  background-size: 120% 120%, 200% 200%, 100% 100%, 45cqi 45cqi;
-  background-position: center, var(--mx) var(--my), center, 0 0;
-  background-blend-mode: soft-light, difference, multiply, normal;
-  filter: brightness(.65) contrast(1.6);
+     La diagonale traverse toute la carte (--mx, --my : 0 à 100 %, pas --bgx qui ne va que de 30 à 70 %). Double
+     texture, comme le reverse holo de poke-holo : le masque est notre gravure (--am-gr) et le foil (--am-gf) ses
+     mêmes formes, chacune à son propre niveau de gris, d'après la direction de ses lignes : les secteurs des hexagones
+     et les rayures des cristaux s'allument chacun à leur tour quand la lumière glisse */
+  background-image: var(--am-rv-anneau), var(--am-rv-diag), var(--am-gf);
+  background-size: 120% 120%, 200% 200%, 100% 100%;
+  background-position: center, var(--mx) var(--my), center;
+  background-blend-mode: soft-light, difference, normal;
+  filter: brightness(.7) contrast(1.9);  /* les aplats du foil bien séparés : chaque secteur s'allume net */
   mix-blend-mode: color-dodge;
   opacity: calc(1 - var(--hyp) * .45);
   -webkit-mask: var(--am-gr) center / 100% 100% no-repeat luminance;
   mask: var(--am-gr) center / 100% 100% no-repeat luminance;
 }
 .cf.big.am .am-gp {
-  /* la gravure sur le personnage (robe, tablier) : le même reverse holo que le fond (demandé le 2026-12-08), mais
-     discret et à peine doré ; en screen pour se voir aussi sur le noir de la robe (color-dodge n'y fait rien) */
-  background-image: var(--am-rv-anneau), var(--am-rv-diag), url("reflets.webp");
-  background-size: 120% 120%, 200% 200%, 45cqi 45cqi;
-  background-position: center, var(--mx) var(--my), 0 0;
+  /* la gravure sur le personnage (robe, tablier) : le même reverse holo à double texture que le fond (demandé le
+     2026-12-08, à la place de l'ancien reflet), un peu plus discret ; le foil de la robe suit ses propres formes : chaque
+     maille rouge autour de son point, chaque segment des bandes en losange de la partie noire (foil_robe dans
+     tools/amazing.py) ; en screen pour se voir aussi sur le noir de la robe (color-dodge n'y fait rien) */
+  background-image: var(--am-rv-anneau), var(--am-rv-diag), var(--am-gf);
+  background-size: 120% 120%, 200% 200%, 100% 100%;
+  background-position: center, var(--mx) var(--my), center;
   background-blend-mode: soft-light, difference, normal;
-  filter: brightness(.7) contrast(1.6) sepia(.35);
+  filter: brightness(.7) contrast(1.9);
   mix-blend-mode: screen;
-  opacity: calc(.55 - var(--hyp) * .2);
+  opacity: calc(.7 - var(--hyp) * .25);
   -webkit-mask: var(--am-gp) center / 100% 100% no-repeat;
   mask: var(--am-gp) center / 100% 100% no-repeat;
 }

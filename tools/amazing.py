@@ -16,12 +16,12 @@ Deux scans à 1200 dpi, recalés sur la face @2x (homographie SIFT), en 1376 × 
      ici), en convolution normalisée (les traits du dessin et le bord du scan ne comptent pas : leurs trous sont
      comblés, au bord de la carte par un filtre large qui prolonge les rayures, sans trait ni coupure) : la phase du
      meilleur filtre donne des traits propres ; leur force suit celle de la gravure sur la face ; sur le personnage,
-     seulement où la face en montre une nettement ; pas sur les orbes ni sous ce qui est imprimé par-dessus (texte,
-     goutte, nom, icônes) ;
+     seulement où la face en montre une nettement ; des losanges fins dessinés sur la partie noire de la robe ; pas
+     sur les orbes ni sous ce qui est imprimé par-dessus (texte, goutte, nom, icônes) ;
   2. personnage : isnetis et BiRefNet sur le dos ; pour le contour, plus le ruban de droite (rose) et la jambe qui
      passe entre deux cristaux (JAMBE_VUE, resserrée par GrabCut) ; la jambe derrière les cristaux n'a pas de contour ;
   3. cristaux et orbes, sur la face (la vraie carte) : leur teinte jaune ; en bas, où le sol a la même teinte, les
-     arêtes du dos ; leurs arêtes : les crêtes claires de la face ;
+     arêtes du dos ; leurs arêtes : les crêtes claires de la face, fines, posées sur le trait imprimé ;
   4. traits intérieurs : crêtes sombres (Hessienne) de la face, nette, et du dos sous le bloc de texte, hors des
      aplats sombres (plis de la jupe noire) et loin du contour et des cristaux.
 Ce qui est imprimé par-dessus le cache : texte (seulement l'encre, là où la face diffère du dos), goutte, nom, icônes.
@@ -68,6 +68,7 @@ RUBAN = (1000, 740, 1300, 1060)  # le ruban rose de droite, que les détourages 
 HORS_PERSO = [(990, 1290), (1376, 1560), (1376, 1920), (1000, 1920), (980, 1500)]
 ISNETIS_JUSQUA = 1560  # sous cette ligne, seul BiRefNet
 SOL_DES = 1450  # sous cette ligne, le sol a la teinte des cristaux
+NOIR_DES = 1085  # la partie noire de la robe, sous la ceinture
 BLOC_TEXTE = (60, 1405, 1300, 1890)  # sous le texte, les traits viennent du scan
 
 
@@ -170,6 +171,27 @@ def gravure_scan(bp, poids, lam):
     return p1 * k + p2 * (1 - k), cv2.GaussianBlur(f1 * k + f2 * (1 - k), (0, 0), 5)
 
 
+def losanges(pas=12.0, angle=60, largeur=1.1):
+    """Losanges fins (deux familles de traits croisés à ±angle de l'horizontale) : la partie noire de la robe."""
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    out = np.zeros((H, W), np.float32)
+    for a in (np.radians(angle), np.radians(180 - angle)):
+        u = (x * np.sin(a) - y * np.cos(a)) / pas
+        d = np.abs(u - np.round(u)) * pas  # distance au trait le plus proche, en px
+        out = np.maximum(out, np.clip(largeur + .5 - d, 0, 1))
+    return out
+
+
+def robe_noire(f):
+    """La partie noire de la robe (sous le tablier, sans la ceinture)."""
+    hsv = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 2), cv2.COLOR_BGR2HSV)
+    yy = np.arange(H)[:, None]
+    n = ((hsv[..., 2] < 85) & (yy > NOIR_DES) & (yy < 1600)).astype(np.uint8)
+    n = cv2.morphologyEx(n, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+    n = cv2.morphologyEx(n, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    return composantes(n, lambda st: st[4] > 8000)
+
+
 def carte(scan, marge):
     """Ce qui est sur la carte dans un scan recalé (pas le fond blanc du scanner, ni le bord de la carte)."""
     hsv = cv2.cvtColor(scan, cv2.COLOR_BGR2HSV)
@@ -265,8 +287,14 @@ def cristaux(f, reg):
     pres = cv2.dilate(np.maximum.reduce([cr, orbes, (arete_s > .3).astype(np.uint8)]), np.ones((9, 9), np.uint8))
     ar = ((claires > 6) & (pres > 0) & (teinte > 78)).astype(np.uint8)
     ar = composantes(ar, lambda st: max(st[2], st[3]) >= 25)
-    ar = np.maximum(ar, cv2.erode(orbes, np.ones((5, 5), np.uint8)))  # les orbes : le disque lui-même (pas d'arête imprimée)
-    return np.maximum(cr, orbes), cv2.GaussianBlur(ar.astype(np.float32), (0, 0), .7), orbes
+    # posées exactement sur le trait clair imprimé : la crête fine elle-même (centrée, de sa largeur), pas un trait refait
+    lf = lab(f, .6)[0]
+    fine = np.maximum(cretes(255 - lf, 1.0), cretes(255 - lf, 1.5) * .8)
+    clair = np.clip((lf - cv2.GaussianBlur(lf, (0, 0), 4)) / 6, 0, 1)
+    ar = np.clip((fine - 3) / 7, 0, 1) * clair * cv2.dilate(ar, np.ones((5, 5), np.uint8))
+    disque = cv2.GaussianBlur(cv2.erode(orbes, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .8)
+    ar = np.maximum(ar, disque)  # les orbes : le disque lui-même (pas d'arête imprimée)
+    return np.maximum(cr, orbes), ar, orbes
 
 
 def cretes(lum, s):
@@ -389,7 +417,9 @@ def main():
     hors_perso = np.maximum.reduce([hors_perso, cr.astype(np.float32), grave_perso])  # les cristaux passent devant
     sans_orbes = 1 - cv2.GaussianBlur(cv2.dilate(orbes, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 2)
     pres = cv2.GaussianBlur(np.clip(cv2.erode(np.maximum(pd, 1 - carte(dos, 12)), np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
-    gravure = graves * hors_perso * pres * vue * sans_orbes * libre
+    # la partie noire de la robe : des losanges fins (demandé le 2026-12-08 ; les scans ne les rendent pas nettement)
+    noir = cv2.GaussianBlur(cv2.erode(robe_noire(f), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 2)
+    gravure = np.maximum(graves * hors_perso * pres * vue * sans_orbes, losanges() * .75 * noir * (1 - tr)) * libre
     sauve(gravure, 'gravure')
     sauve(ct * libre_traits, 'contour')
     sauve(tr * libre_traits, 'traits')

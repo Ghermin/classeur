@@ -496,12 +496,13 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    brille dans le jaune dominant de la carte (--am-j) ou la couleur de ses cristaux (--am-c). Masques de tools/amazing.py,
    relevés sur le scan de la vraie carte (app.js, AMAZING) :
    .am-gr  la gravure (--am-gr : ses traits en clair ; fond en nid d'abeilles d'hexagones, rayures propres à chaque
-           cristal, arcs du tablier ; là où le scan de la face la montre) : des bandes d'or qui glissent quand
+           cristal, arcs du tablier, là où le scan de la face la montre ; losanges sur la partie noire de la robe) : des bandes d'or qui glissent quand
            on bouge la carte, allumées en color-dodge, plus vives autour de la lumière ;
    .am-pa  des paillettes (css/paillettes.webp, deux couches décalées) sur la gravure, qui scintillent près de la lumière ;
    .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le color-dodge éclaire le trait clair déjà
            là) : des bandes fines dans leur couleur qui la balaient quand on bouge la carte (comme le « trainer gallery
-           holo » du même site), et un éclat sous la lumière ; leur intérieur reste tel quel ;
+           holo » du même site), et, comme le liseré des R2, une bande claire étroite qui glisse le long de l'arête et un
+           éclat autour de la lumière ; leur intérieur reste tel quel ;
    .am-tr  les traits intérieurs du personnage, brillants mais légers : or pâle, une bande blanche qui glisse et un
            éclat sous la lumière ;
    .am-ct  son contour, lisse et continu, comme un sertissage : un métal or (jaune de la carte, foncé à clair) en bandes
@@ -546,11 +547,15 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.big.am .am-ar {
   --c0: color-mix(in srgb, var(--am-c), #000 30%);
   --c1: color-mix(in srgb, var(--am-c), #fff 60%);
+  --lx: color-mix(in srgb, var(--am-c), #fff 70%);
+  /* comme le liseré des R2 : un éclat autour de la lumière et une bande claire étroite qui glisse le long de l'arête
+     quand on bouge la carte ; dessous, les bandes fines du « trainer gallery » dans la couleur des cristaux */
   background-image:
-    radial-gradient(circle at var(--mx) var(--my), #fff 0, rgb(255 255 255 / .6) 10cqi, transparent 30cqi),
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(from var(--lx) r g b / calc(.45 + var(--hyp) * .55)) 0%, rgb(from var(--lx) r g b / calc(.15 + var(--hyp) * .35)) 9%, transparent 24%),
+    linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .45) 48.5%, #fff 50%, rgb(255 255 255 / .45) 51.5%, transparent 55%),
     repeating-linear-gradient(-22deg, var(--c0) 0%, var(--am-c) 1.5%, var(--c1) 2.2%, #fffbea 2.5%, var(--c1) 2.8%, var(--am-c) 3.5%, var(--c0) 5%);
-  background-size: 100% 100%, 300% 400%;
-  background-position: 0 0, calc(50% + (50% - var(--bgx)) * 1.6) calc(50% + (50% - var(--bgy)) * 1.6);
+  background-size: 100% 100%, 300% 300%, 300% 400%;
+  background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 1.6) calc(50% + (50% - var(--bgy)) * 1.6);
   mix-blend-mode: color-dodge;
   filter: brightness(1.05) contrast(1.3);
   opacity: calc(.45 + var(--am) * .55);

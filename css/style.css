@@ -398,6 +398,10 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo.g2 {
   --pts: 0px 0px;
   --g-on: .3;
+  /* selon la clarté du fond (--lum, js/couleurs.js : Chongyun 0,49, Ganyu 0,78) : sur un fond foncé, le color-dodge
+     allume beaucoup, on voyait les bandes de l'arc-en-ciel passer (demandé le 2026-12-08) */
+  --lum: .5;
+  --g-lum: clamp(.35, calc((var(--lum) - .2) * 1.6), 1);
   --arc: repeating-linear-gradient(82deg,
     hsl(52 68% 60%) 4%, hsl(92 58% 50%) 8%, hsl(175 55% 49%) 12%, hsl(226 60% 55%) 16%, hsl(282 60% 55%) 20%,
     hsl(325 60% 52%) 24%, hsl(325 60% 52%) 28%, hsl(282 60% 55%) 32%, hsl(226 60% 55%) 36%, hsl(175 55% 49%) 40%,
@@ -420,8 +424,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   background-repeat: repeat, repeat, no-repeat;
   background-blend-mode: color-burn, multiply, normal;
   mix-blend-mode: color-dodge;
-  filter: saturate(.8);
-  opacity: var(--g-on);
+  filter: saturate(.55);
+  opacity: calc(var(--g-on) * var(--g-lum));
   transition: opacity .3s;
 }
 .cf.has-photo.g2 .foil::before,

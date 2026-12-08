@@ -1,2 +1,5 @@
 tools/.cache/
 __pycache__/
+graphify-out/
+.claude/settings.json
+.claude/settings.local.json

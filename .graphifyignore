@@ -1,0 +1,12 @@
+# graphify (carte du code) : le code et la doc seulement, pas les images des cartes ni les masques
+img/
+masques/
+tools/.cache/
+graphify-out/
+*.webp
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.svg
+*.ico

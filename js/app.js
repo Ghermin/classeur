@@ -108,8 +108,8 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // Masque (tools/masques.py) : --fm, où se pose le holo (jamais sur le personnage), à toutes les raretés.
 // R2 : --fc, le liseré et les étoiles des coins, là où ils se voient (.c.webp : sans ce qui est posé dessus,
 // personnage, texte, goutte… ; sans calques : img/cadre-2.webp, commun), et (js/couleurs.js) --c1 à --c3, la couleur du
-// liseré imprimé et deux nuances, pour son reflet ; --p1 à --p3, les couleurs de la carte, vives, pour les points du
-// grain ; --lum, la clarté du fond (points moins forts sur le sombre, plus sur le clair).
+// liseré imprimé et deux nuances, pour son reflet ; --p1 à --p3 et --lum (couleurs vives de la carte, clarté du
+// fond) ne servent plus au holo depuis l'effet « galaxie » du 2026-12-08 ; --pts, où commencent ses points.
 // R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
@@ -128,6 +128,10 @@ function shineAttrs(id, g, { lazy = false } = {}) {
     lis.split(',').filter(Boolean).forEach((c, i) => vars.push(`--c${i + 1}:${c}`));
     pts.split(',').filter(Boolean).forEach((c, i) => vars.push(`--p${i + 1}:${c}`));
     if (lum) vars.push(`--lum:${lum}`);
+    // --pts : où commencent les points du holo (css/points-*.webp, 512 px), propre à chaque carte et toujours le même
+    let h = 2166136261;
+    for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    vars.push(`--pts:${(h >>> 0) % 512}px ${((h >>> 0) >>> 9) % 512}px`);
   }
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
 }

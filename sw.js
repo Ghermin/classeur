@@ -1,11 +1,11 @@
 // Hors ligne : réseau d'abord (mises à jour immédiates), cache si pas de connexion.
-const CACHE = 'classeur-tcg-v49';
+const CACHE = 'classeur-tcg-v64';
 const IMG = 'classeur-tcg-img-v35'; // photos des cartes, gardées d'une version à l'autre ; changer le nom si des photos changent
 const MASQUES = 'classeur-tcg-masques-v4'; // masques et calques (.m.webp, .c.webp, calques/) : changer le nom si des masques changent
 // (à part : refaire les masques ne fait pas retélécharger les photos)
 const isMask = (path) => path.endsWith('.m.webp') || path.endsWith('.c.webp') || path.includes('/calques/');
 const ASSETS = [
-  './', 'index.html', 'css/playground.css', 'css/style.css', 'manifest.webmanifest',
+  './', 'index.html', 'css/playground.css', 'css/style.css', 'css/points-fond.webp', 'css/points-milieu.webp', 'css/points-dessus.webp', 'manifest.webmanifest',
   'js/catalog.js', 'js/images.js', 'js/calques.js', 'js/couleurs.js', 'js/personnages.js', 'js/glyphs.js', 'js/app.js',
   'icons/icon.svg', 'icons/favicon.ico', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];

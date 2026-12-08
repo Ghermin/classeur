@@ -1190,7 +1190,10 @@ def main():
     # lui, ni la gravure ni les traits (demandé le 2026-12-08) ; seuls la goutte, les icônes et les dorures cachent
     dessus = 1 - autres
     libre = 1 - np.maximum(cv2.dilate(calque('texte'), np.ones((5, 5))), autres)  # pour les mesures sur la face
-    sous_texte = cv2.GaussianBlur(cv2.dilate(calque('texte'), np.ones((9, 9))), (0, 0), 2)
+    # autour du texte, les bords de son encre sur la face (flous, sur une dizaine de px) passaient pour des traits du
+    # dessin : la gravure s'arrêtait à ~12 px du texte, un liseré vide (relevé le 2026-12-08 : 0,02 contre 0,17 plus
+    # loin). Là, seuls comptent les bords du dos, qui n'a pas de texte : la gravure va jusqu'au texte
+    sous_texte = cv2.GaussianBlur(cv2.dilate(calque('texte'), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31))), (0, 0), 3)
     dans_nom = cv2.dilate(calque('nom'), np.ones((5, 5))) > .5
     cr, ar, orbes = cristaux(f, dos, (sans_encre > .5).astype(np.uint8), calque('texte'), decor)
     if decor is None:
@@ -1261,7 +1264,7 @@ def main():
     pres = cv2.GaussianBlur(np.clip(cv2.erode(np.maximum(pd, 1 - carte(dos, 12)), np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
     # le personnage (demandé le 2026-12-08 : repartir du scan) : sa propre gravure, relevée sur le dos, avec la force
     # que le scan lui donne (forte sur la manche et la robe, légère sur le visage) ; pas les échos le long des traits du
-    # dessin ; la partie noire de la robe plus discrète (demandé le 2026-12-08)
+    # dessin ; la partie noire de la robe plus marquée (demandé le 2026-12-08)
     fondu = lambda zone: cv2.GaussianBlur(cv2.erode(zone, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 2)
     # même gravure devant et derrière (dit par l'utilisateur le 2026-12-08), à quelques px près (decalage) : en chaque
     # endroit, celui des trois scans qui la montre le plus nettement (repris le 2026-12-08 : des trous noirs dans la
@@ -1300,7 +1303,8 @@ def main():
     lum_f, _, chroma_f = lab(f, 2.0)
     blanc = cv2.GaussianBlur(((lum_f > 205) & (chroma_f < 12) & dedans).astype(np.float32), (0, 0), 4)
     vis = visage(f, perso)
-    robe = np.clip(.45 + .4 * zt, 0, 1) ** 1.5 * presence * loin_traits * (1 - .15 * noire) * (1 - .4 * blanc) * (1 - vis)
+    # la jupe noire : plus marquée (demandé le 2026-12-08, après l'avoir voulue plus discrète : elle ne se voyait plus)
+    robe = np.clip(np.clip(.45 + .4 * zt, 0, 1) ** 1.5 * presence * loin_traits * (1 + .45 * noire), 0, 1) * (1 - .4 * blanc) * (1 - vis)
     # la robe rouge (remesuré le 2026-12-08 : le quadrillage relevé par filtre faisait un nuage de points) : en
     # repliant toute la robe sur sa maille, le scan du dos montre une grille parfaitement régulière (12,8 px) : un
     # fond clair d'un seul tenant percé de petits losanges sombres. La face porte la même grille (même pas, même

@@ -657,15 +657,17 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
      blanc, toujours dans sa teinte, comme un métal poli (pas en color-dodge : relevé le 2026-12-08, il saturait les
      couleurs et décalait les teintes, brun vers jaune vif, rose vers magenta, et l'ensemble se lisait comme un
      arc-en-ciel) ; puis une bande blanche étroite et un éclat sous la lumière. Posé tel quel (pas en screen) : au
-     repos, le trait a sa couleur */
+     repos, le trait a sa couleur. Plus lent et plus doux (demandé le 2026-12-08) : les bandes glissent moitié moins
+     vite, leurs gris sont resserrés vers le neutre du hard-light (#808080 : écart ramené à 0,6), la bande blanche et
+     l'éclat sont moins forts */
   background-image:
-    radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / calc(.5 + var(--hyp) * .45)) 0%, rgb(255 255 255 / calc(.1 + var(--hyp) * .25)) 6cqi, transparent 15cqi),
-    linear-gradient(115deg, transparent 46.5%, rgb(255 255 255 / .5) 49%, #fff 50%, rgb(255 255 255 / .5) 51%, transparent 53.5%),
-    linear-gradient(115deg, #2e2e2e 0%, #8c8c8c 7%, #c6c6c6 11%, #6e6e6e 16%, #2e2e2e 24%, #7a7a7a 31%, #b4b4b4 36%, #d4d4d4 39%, #707070 45%,
-      #2e2e2e 52%, #969696 60%, #cacaca 64%, #5c5c5c 71%, #2e2e2e 78%, #8a8a8a 86%, #c0c0c0 91%, #2e2e2e 100%),
+    radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / calc(.3 + var(--hyp) * .3)) 0%, rgb(255 255 255 / calc(.06 + var(--hyp) * .15)) 6cqi, transparent 15cqi),
+    linear-gradient(115deg, transparent 46.5%, rgb(255 255 255 / .25) 49%, rgb(255 255 255 / .55) 50%, rgb(255 255 255 / .25) 51%, transparent 53.5%),
+    linear-gradient(115deg, #4f4f4f 0%, #878787 7%, #aaaaaa 11%, #757575 16%, #4f4f4f 24%, #7c7c7c 31%, #9f9f9f 36%, #b2b2b2 39%, #767676 45%,
+      #4f4f4f 52%, #8d8d8d 60%, #acacac 64%, #6a6a6a 71%, #4f4f4f 78%, #868686 86%, #a6a6a6 91%, #4f4f4f 100%),
     var(--am-cc);
   background-size: 100% 100%, 300% 300%, 350% 350%, 100% 100%;
-  background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 2.4) calc(50% + (50% - var(--bgy)) * 2.4), center;
+  background-position: 0 0, calc(50% + (var(--bgx) - 50%) * .5) calc(50% + (var(--bgy) - 50%) * .5), calc(50% + (50% - var(--bgx)) * 1.2) calc(50% + (50% - var(--bgy)) * 1.2), center;
   background-blend-mode: screen, screen, hard-light, normal;
   mix-blend-mode: normal;
 }

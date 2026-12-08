@@ -163,10 +163,12 @@ def edited(stem):
     return (MASQUES / f'{stem}.png').exists()
 
 
-def derive(cid):
+def derive(cid, raretes='34'):
     """Les masques des R3 / R4 d'un personnage (<carte>.perso.png, 688 × 960) d'après ses masques édités ; sans masque
-    édité, retirés (tools/masques.py reprend alors le détourage automatique)."""
-    for g in '34':
+    édité, retirés (tools/masques.py reprend alors le détourage automatique). raretes : celles à refaire (l'outil
+    d'édition ne refait que celle qu'il vient d'enregistrer : la R4 n'est pas la même image que les autres, son
+    masque ne touche qu'elle, et la R3 ne touche pas à celui de la R4 ; demandé le 2026-12-08)."""
+    for g in raretes:
         stem = f'{cid}({g})'
         if edited(stem):
             save_l(cv2.resize(mask(stem), CARD, interpolation=cv2.INTER_AREA), MASQUES / f'{stem}.perso.png')

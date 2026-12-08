@@ -1,7 +1,12 @@
 """Outil d'édition des masques du personnage : python tools/detourage.py, puis http://127.0.0.1:8766/ (page :
 tools/detourage.html).
 
-Pour le moment, seulement le masque du personnage (et de ce qui est au premier plan) des R3 et des R4 de personnage,
+Les R4 (demandé le 2026-12-08) : plus de masque (pixels), seulement des calques de tracés de plume (voir « Calques
+dessinés »). La R4 est une autre image que les autres raretés : ce qu'on y enregistre ne touche qu'elle, et la R3 ne
+touche pas à la R4 (refresh ne refait que la rareté enregistrée, plus la R1 et la R2 pour la R3). Les détections
+automatiques y sont relevées d'office en tracés de plume, à corriger à la main : le personnage dans « Personnage »
+(perso_auto), le décor que le holo détecte (cristaux, traits clairs) dans « Décor (par-dessus) » (decor_auto).
+Les R3 : le masque du personnage (et de ce qui est au premier plan),
 sur la carte d'origine agrandie (@2x, affichée en 1376 × 1920). Au départ, le détourage automatique (tools/personnage.py, <carte>.auto.png) ; au pinceau, au lasso ou par zones (tools/zones.py :
 un clic ajoute ou retire un morceau entier, un flocon, un éclat de glace ; Maj : les grosses zones), on ajoute ou on
 retire. Les zones sont calculées à la demande si elles manquent (~40 s à 1,5 min) ; « Recalculer les zones » les
@@ -15,7 +20,11 @@ qu'on déplace, et qu'on range d'un calque à l'autre. Au départ deux calques :
 relevé en tracés de plume (courbes : le personnage tel que le holo le voit s'il y en a un, sinon le masque), et
 « Décor (par-dessus) », vide. Ils sont enregistrés à part, dans tools/.cache/masques/dessin/ (<carte>.json : les
 tracés ; <carte>.<calque>.png : chaque calque en niveaux de gris), sans toucher au masque ni au holo : ils serviront
-ensuite à régler les effets.
+ensuite à régler les effets. Depuis le 2026-12-08, le holo « amazing » part d'eux (tools/amazing.py :
+calques_dessines ; « Personnage » : la zone du personnage ; « Décor (par-dessus) » : cristaux et orbes) : les
+enregistrer relance son calcul, comme pour le masque. Outils : Zones (sur un calque dessiné, la zone cliquée devient un
+tracé de plume : /api/contour avec le coin du morceau), Plume, Cercle (un rond à 4 points arrondis), Sélection ; le
+pinceau et le lasso ont été retirés (demandé le 2026-12-08).
 « Enregistrer » garde le masque dans tools/.cache/masques/<carte>.png, refait les masques de la carte à toutes les
 raretés (la R3 sert aussi aux R1 et R2 : tools/personnage.py, tools/calques_r1.py, tools/calques_r2.py) puis ceux de la page
 (tools/masques.py), et change MASQUES dans sw.js, une fois par commit. « Revenir à l'automatique » efface le masque
@@ -96,8 +105,12 @@ HOLO = [('gravure', 'Gravure du fond', '#5ec8ff'), ('silhouette', 'Personnage (z
 
 
 def holo(stem):
-    """Les calques du holo gardés pour cette carte."""
-    return [{'nom': n, 'titre': t, 'couleur': c} for n, t, c in HOLO if (MASQUES / f'{stem}.holo.{n}.png').exists()]
+    """Les calques du holo gardés pour cette carte ; avec des calques dessinés à la main, sans la zone du personnage,
+    les cristaux ni « arêtes, orbes et éclats » : ce sont ces calques mêmes (« Personnage », « Décor »), le holo ne
+    les détecte plus, pas la peine de les montrer deux fois (demandé le 2026-12-08)."""
+    double = ('silhouette', 'cristaux', 'aretes') if (DESSIN / f'{stem}.json').exists() else ()
+    return [{'nom': n, 'titre': t, 'couleur': c} for n, t, c in HOLO
+            if n not in double and (MASQUES / f'{stem}.holo.{n}.png').exists()]
 
 
 def holo_refaire(stem):
@@ -315,14 +328,16 @@ def _trace(c, err):
 DEMI = -.3
 
 
-def courbes(data, err):
+def courbes(data, err, coin=None):
     """Le contour d'un masque (PNG en niveaux de gris) en tracés de plume à courbes, pour les calques dessinés
     (demandé le 2026-12-08 : le contour du personnage devient un tracé de plume à ajuster) : chaque forme pleine
     ajoute, chaque trou retire, une île dans un trou ajoute de nouveau ; rangés du dehors vers le dedans, l'ordre où
-    ils s'appliquent. Les miettes de moins de 12 px de tour ne sont pas relevées."""
+    ils s'appliquent. Les miettes de moins de 12 px de tour ne sont pas relevées.
+    coin : (x0, y0), le coin sur la carte d'un morceau d'image envoyé seul (une zone cliquée dans l'outil : elle
+    devient un tracé de plume) ; sans lui, l'image est la carte entière."""
     import cv2
     im = Image.open(io.BytesIO(data)).convert('L')
-    if im.size != personnage.SIZE:
+    if coin is None and im.size != personnage.SIZE:
         im = im.resize(personnage.SIZE, Image.BILINEAR)
     cs, hier = cv2.findContours((np.asarray(im) > 127).astype(np.uint8), cv2.RETR_TREE, cv2.CHAIN_APPROX_NONE)
     out = []
@@ -332,24 +347,49 @@ def courbes(data, err):
         prof, j = 0, hier[0][i][3]
         while j >= 0:
             prof, j = prof + 1, hier[0][j][3]
-        pts = _trace(c[:, 0, :].astype(np.float64) + .5, err)
+        pts = _trace(c[:, 0, :].astype(np.float64) + .5 + (coin or (0, 0)), err)
         if len(pts) >= 2:
             out.append((prof, {'t': 'path', 'pts': pts, 'closed': True, 'add': prof % 2 == 0}))
     out.sort(key=lambda k: k[0])
     return [k[1] for k in out]
 
 
+def perso_auto(stem):
+    """Le personnage détecté d'office, en PNG : celui du holo s'il y en a un ; pour une R4, celui que la page et le
+    holo utilisent (<carte>(4).perso.png) ; sinon le masque de l'outil (édité, ou le détourage automatique)."""
+    for f in (MASQUES / f'{stem}.holo.silhouette.png', *([MASQUES / f'{stem}.perso.png'] if stem.endswith('(4)') else [])):
+        if f.exists():
+            return f.read_bytes()
+    return mask_png(stem)
+
+
+def decor_auto(stem):
+    """Le décor détecté d'office pour le holo de la carte, en PNG, s'il y en a un : ses cristaux (Noëlle), sinon ses
+    traits clairs imprimés (éclairs, arêtes des cubes, méduses… : le calque « aretes » de tools/amazing_faces.py)."""
+    f = MASQUES / f'{stem}.holo.cristaux.png'
+    if f.exists():
+        return f.read_bytes()
+    f = ROOT / 'img' / stem.split('-')[0] / 'holo' / f'{stem}.aretes.webp'
+    if not f.exists():
+        return None
+    b = io.BytesIO()
+    Image.open(f).convert('RGBA').getchannel('A').save(b, 'PNG')
+    return b.getvalue()
+
+
 def dessin(stem):
-    """Les calques dessinés de la carte, du dessous au dessus. Sans rien d'enregistré : « Personnage », son contour
-    relevé en tracés de plume (le personnage du holo s'il y en a un, sinon le masque), et « Décor (par-dessus) »."""
+    """Les calques dessinés de la carte, du dessous au dessus. Sans rien d'enregistré, les détections automatiques
+    relevées en tracés de plume, à corriger à la main (demandé le 2026-12-08 : plus de tracé automatique à part, il
+    devient des tracés de plume, dans le calque du personnage ou dans celui du décor) : « Personnage », le contour du
+    personnage détecté (perso_auto), et « Décor (par-dessus) », le décor que le holo détecte (decor_auto ; vide sans
+    holo)."""
     f = DESSIN / f'{stem}.json'
     if f.exists():
         return {**json.loads(f.read_text('utf-8')), 'neuf': False}
-    h = MASQUES / f'{stem}.holo.silhouette.png'
-    perso = courbes(h.read_bytes() if h.exists() else mask_png(stem), 1.2)
+    d = decor_auto(stem)
     return {'neuf': True, 'calques': [
-        {'id': 'perso', 'nom': 'Personnage', 'couleur': '#4fd8ff', 'vu': True, 'objs': perso},
-        {'id': 'decor', 'nom': 'Décor (par-dessus)', 'couleur': '#ffb03a', 'vu': True, 'objs': []}]}
+        {'id': 'perso', 'nom': 'Personnage', 'couleur': '#4fd8ff', 'vu': True, 'objs': courbes(perso_auto(stem), 1.2)},
+        {'id': 'decor', 'nom': 'Décor (par-dessus)', 'couleur': '#ffb03a', 'vu': True, 'objs': courbes(d, .7) if d else []}]}
 
 
 def dessin_ecrire(stem, obj):
@@ -401,9 +441,11 @@ def bump_img():
 
 
 def refresh(stem):
-    """Refait les masques de la carte (toutes ses raretés) puis ceux de la page."""
+    """Refait les masques de la carte puis ceux de la page : ceux de sa rareté seulement, plus la R1 et la R2 quand
+    c'est la R3 (elles partagent son personnage). La R4 est une autre image : son masque ne touche qu'elle, et celui
+    de la R3 ne la touche pas (demandé le 2026-12-08)."""
     cid = stem.split('(')[0]
-    personnage.derive(cid)
+    personnage.derive(cid, stem[-2])
     import os
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
     run = lambda *a: subprocess.run([sys.executable, *map(str, a)], cwd=ROOT, capture_output=True, text=True,
@@ -484,7 +526,8 @@ class Handler(SimpleHTTPRequestHandler):
                 eps = min(max(float(re.search(r'eps=([\d.]+)', q).group(1)), .2), 12)
                 data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
                 if 'courbes=1' in q:
-                    return self.send_json({'traces': courbes(data, eps)})
+                    coin = re.search(r'x0=(-?\d+)&y0=(-?\d+)', q)
+                    return self.send_json({'traces': courbes(data, eps, coin and (int(coin[1]), int(coin[2])))})
                 return self.send_json({'polys': contour(data, eps)})
             except Exception as e:  # noqa: BLE001
                 return self.send_json({'erreur': str(e)}, 500)
@@ -494,7 +537,8 @@ class Handler(SimpleHTTPRequestHandler):
                 obj = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))).decode('utf-8'))
                 with lock:
                     n = dessin_ecrire(stem, obj)
-                return self.send_json({'ok': True, 'calques': n})
+                # le holo de la carte part de ces calques (tools/amazing.py : calques_dessines) : il est refait
+                return self.send_json({'ok': True, 'calques': n, 'holo': holo_refaire(stem)})
             except KeyError:
                 return self.send_json({'erreur': 'carte inconnue'}, 404)
             except Exception as e:  # noqa: BLE001

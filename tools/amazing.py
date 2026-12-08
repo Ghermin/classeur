@@ -34,8 +34,9 @@ Deux scans à 1200 dpi, recalés sur la face @2x (homographie SIFT), en 1376 × 
      jupe noire et là où le dos couché l'emporte : le dos y fait foi seul ; la robe rouge :
      sa grille régulière de 12,8 px (un fond clair percé de losanges), ajustée d'un bloc sur la face
      (maille_reguliere) ;
-  2. personnage : la zone dessinée à la main dans l'outil des masques si elle existe (personnage_dessine : elle fait
-     foi) ; sinon isnetis et BiRefNet sur le dos, plus le ruban de droite (rose), et pour le contour la jambe qui
+  2. personnage : le calque « Personnage » dessiné à la plume dans l'outil des masques s'il existe (calques_dessines :
+     il fait foi, et le calque « Décor » avec lui, voir 3) ; sinon la zone peinte à la main (personnage_dessine) ;
+     sinon isnetis et BiRefNet sur le dos, plus le ruban de droite (rose), et pour le contour la jambe qui
      passe entre deux cristaux (JAMBE_VUE, resserrée par GrabCut) ; la jambe derrière les cristaux n'a pas de contour ;
      plus la doublure lavande de la jupe, à droite (doublure) ; le contour : une courbe tracée sur le bord imprimé
      (contour_trace : le bord du détourage n'est qu'un départ, chaque point est ramené le long de sa normale sur le
@@ -50,6 +51,11 @@ Deux scans à 1200 dpi, recalés sur la face @2x (homographie SIFT), en 1376 × 
      face, chacun ramené à sa droite et à ses deux bords droits (aretes_droites), prolongé derrière ce qui le cache
      (la pointe du cristal derrière les icônes) ; les éclats clairs pleins remplis (eclats) ; un calque à part,
      par-dessus le personnage : pas de gravure sur eux, leur brillance seulement (demandé le 2026-12-08) ;
+     avec le calque « Décor (par-dessus) » dessiné à la main (demandé le 2026-12-08 : il remplace cette détection,
+     en plus précis), plus rien n'est cherché sur la carte : l'effet des cristaux est porté par ses formes mêmes
+     (le masque « aretes » publié est ce calque), sans gravure ; sa force seule suit la clarté de ce qui est imprimé
+     dedans (traits et aplats clairs à plein, corps des cristaux en voile léger) ; ses ronds (ronds : un morceau
+     qui remplit son cercle) sont les orbes, le disque à plein ; le personnage n'a pas de contour sous le décor ;
   4. traits intérieurs : crêtes sombres (Hessienne) de la face, nette, et du dos sous le bloc de texte, hors des
      aplats sombres (plis de la jupe noire) et loin du contour et des cristaux ;
   5. dorures (dorure) : le jaune vif imprimé par-dessus, que le dos n'a pas : cadre du nom (symétrique) et nom, chiffre
@@ -446,6 +452,46 @@ def personnage_dessine():
     return (cv2.resize(cv2.imread(str(p), 0), (W, H), interpolation=cv2.INTER_LINEAR) > 127).astype(np.uint8)
 
 
+def calques_dessines():
+    """Les calques dessinés à la main dans l'outil des masques (tools/detourage.py, panneau « Calques » ; leurs images
+    dans tools/.cache/masques/dessin/<carte>(<rareté>).<calque>.png), s'ils existent (demandé le 2026-12-08 : régler
+    les effets à partir d'eux). Rend (personnage, décor) :
+      - « Personnage » (perso) : tout le personnage, y compris ce qui passe derrière le décor. Il fait foi, avant le
+        masque en pixels et les détourages automatiques : sa gravure, ses traits, son contour ;
+      - « Décor (par-dessus) » (decor) : ce qui passe devant lui, les cristaux et les orbes. Il remplace les cristaux
+        et les orbes relevés à la couleur : pas de gravure dessus, pas de contour du personnage dessous, et la
+        brillance des arêtes, des éclats et des orbes ne sort pas de ses formes (cristaux)."""
+    d = ROOT / 'tools' / '.cache' / 'masques' / 'dessin'
+    def lit(nom):
+        p = d / f'{CARTE}({RARETE}).{nom}.png'
+        if not p.exists():
+            return None
+        m = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_GRAYSCALE)
+        return (cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR) > 127).astype(np.uint8)
+    perso, decor = lit('perso'), lit('decor')
+    if perso is None or not perso.any():
+        return None, None
+    return perso, decor if decor is not None else np.zeros((H, W), np.uint8)
+
+
+def ronds(m):
+    """Les ronds d'un masque : ses morceaux d'un seul tenant qui remplissent leur cercle (les orbes du calque Décor,
+    posées à l'outil Cercle ; un triangle remplit 41 % du sien au plus, un carré 64 %)."""
+    out = np.zeros_like(m)
+    n, lbl, st, _ = cv2.connectedComponentsWithStats(m, 8)
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if a > 12000:
+            continue
+        c = cv2.findContours((lbl[y:y + h, x:x + w] == i).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0][0]
+        (cx, cy), r = cv2.minEnclosingCircle(c)
+        # (le cercle compté en pixels, dans la carte : un petit rond de 13 px, ou un rond coupé par le bord, en est un)
+        yy, xx = np.mgrid[y:y + h, x:x + w]
+        if a / max(1, ((xx - x - cx) ** 2 + (yy - y - cy) ** 2 <= (r + .25) ** 2).sum()) > .86:
+            out[lbl == i] = 1
+    return out
+
+
 def visage(f, zone):
     """Le visage (peau, yeux, bouche ; demandé le 2026-12-08 : pas de texture dessus) : dans son rectangle (VISAGE),
     la peau (très claire, un peu jaune : ni le lilas des cheveux ni le blanc du col), son plus grand morceau et ceux
@@ -492,19 +538,35 @@ def polygones(arete):
     return np.maximum(m, a8)
 
 
-def cristaux(f, reg, sans_encre=None, texte=None):
+def cristaux(f, reg, sans_encre=None, texte=None, decor=None):
     """Cristaux et orbes sur la face : remplissage, orbes, arêtes (leur trait clair imprimé). sans_encre : 0 sur
     l'encre du texte, qui assombrit la moyenne des alentours et faisait passer pour un trait clair le bord d'un aplat
     clair le long d'une ligne de texte ; texte : les lignes de texte, où une arête n'est gardée que si le dos (sans
-    texte) montre lui aussi un trait clair (le liseré blanc des caractères passait pour une arête)."""
+    texte) montre lui aussi un trait clair (le liseré blanc des caractères passait pour une arête).
+    decor : le calque « Décor (par-dessus) » dessiné à la main (calques_dessines), s'il existe. Il fait foi et
+    remplace toute détection (demandé le 2026-12-08 : le tracé à la main rend la détection obsolète ; plus de calque
+    « arêtes, orbes et éclats » cherché sur la carte) : l'effet des cristaux est porté par ses formes mêmes, pas de
+    gravure dessus. Sa force seule suit ce qui est imprimé dedans : les traits et les aplats clairs à plein, le corps
+    translucide des cristaux en voile léger (plein partout, il effaçait leur dessin sous un aplat de métal) ; ses
+    ronds (ronds) sont les orbes, le disque à plein."""
     lum, teinte, chroma = lab(f)
+    if decor is not None:
+        orbes = ronds(decor)
+        cr = decor & (1 - orbes)
+        print(f'décor dessiné : {cv2.connectedComponents(cr, connectivity=8)[0] - 1} cristal(aux), '
+              f'{cv2.connectedComponents(orbes, connectivity=8)[0] - 1} orbe(s) ; son effet suit ses formes, sans détection')
+        lf = lab(f, .8)[0]
+        q = np.percentile(lf[cr > 0], [50, 99]) if cr.any() else (0., 255.)
+        clair = np.clip((lf - q[0]) / (q[1] - q[0] + 1e-6), 0, 1)
+        doux = cv2.GaussianBlur(decor.astype(np.float32), (0, 0), .7)
+        return decor.copy(), doux * np.maximum(.22 + .78 * clair ** 1.3, orbes), orbes
+    rempli_s, arete_s = cristaux_scan(reg)
     jaune = np.clip((teinte - 60) / 50, 0, 1) * np.clip((chroma - 15) / 20, 0, 1)
     cr = (cv2.medianBlur((jaune * 255).astype(np.uint8), 9) > 105).astype(np.uint8)
     cr = cv2.morphologyEx(cr, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
     cr = cv2.morphologyEx(cr, cv2.MORPH_CLOSE, np.ones((11, 11), np.uint8))
     cr = composantes(cr, lambda st: st[4] > 600)
     # en bas, le sol a leur teinte : seulement les polygones fermés par les arêtes du scan
-    rempli_s, arete_s = cristaux_scan(reg)
     bas = polygones(arete_s)
     cr[SOL_DES:] = (cr[SOL_DES:] & bas[SOL_DES:]) | bas[SOL_DES:]
     orbes = ((lum > 222) & (teinte > 88) & (chroma > 18)).astype(np.uint8)
@@ -1098,7 +1160,13 @@ def main():
     f = face()
     jv = jambe_vue(f)
     dessine = personnage_dessine()
-    if dessine is None:
+    calque_p, decor = calques_dessines()
+    if calque_p is not None:
+        # les calques dessinés à la main dans l'outil des masques font foi (demandé le 2026-12-08) : le personnage
+        # entier (ce qui passe derrière le décor compris), et le décor qui passe par-dessus
+        print(f"personnage et décor : les calques dessinés dans l'outil des masques ({int(calque_p.sum())} px, {int(decor.sum())} px)")
+        ia = perso = silhouette = calque_p
+    elif dessine is None:
         ia = doublure(f, personnage(dos, args.refaire))
         # les rubans derrière son dos font partie du personnage (redit le 2026-12-08), pour sa gravure comme pour son
         # contour ; l'épée aussi (les détourages la prennent)
@@ -1124,13 +1192,17 @@ def main():
     libre = 1 - np.maximum(cv2.dilate(calque('texte'), np.ones((5, 5))), autres)  # pour les mesures sur la face
     sous_texte = cv2.GaussianBlur(cv2.dilate(calque('texte'), np.ones((9, 9))), (0, 0), 2)
     dans_nom = cv2.dilate(calque('nom'), np.ones((5, 5))) > .5
-    cr, ar, orbes = cristaux(f, dos, (sans_encre > .5).astype(np.uint8), calque('texte'))
-    # un reflet dans l'œil passe pour une orbe : pas d'orbe à l'intérieur du personnage
-    oeil = cv2.dilate(orbes & cv2.erode(ia, np.ones((15, 15), np.uint8)), np.ones((7, 7), np.uint8))
-    ar = ar * (1 - oeil)
-    orbes, cr = orbes * (1 - oeil), cr * (1 - oeil)
-    # pas de contour sur les jambes derrière les cristaux (seulement sur celle qui passe entre deux)
-    derriere = cv2.dilate(poly(JAMBES), np.ones((9, 9), np.uint8)) & (cv2.dilate(jv, np.ones((15, 15), np.uint8)) == 0)
+    cr, ar, orbes = cristaux(f, dos, (sans_encre > .5).astype(np.uint8), calque('texte'), decor)
+    if decor is None:
+        # un reflet dans l'œil passe pour une orbe : pas d'orbe à l'intérieur du personnage
+        oeil = cv2.dilate(orbes & cv2.erode(ia, np.ones((15, 15), np.uint8)), np.ones((7, 7), np.uint8))
+        ar = ar * (1 - oeil)
+        orbes, cr = orbes * (1 - oeil), cr * (1 - oeil)
+        # pas de contour sur les jambes derrière les cristaux (seulement sur celle qui passe entre deux)
+        derriere = cv2.dilate(poly(JAMBES), np.ones((9, 9), np.uint8)) & (cv2.dilate(jv, np.ones((15, 15), np.uint8)) == 0)
+    else:
+        # pas de contour du personnage là où le décor dessiné passe par-dessus lui
+        derriere = cv2.dilate(decor, np.ones((5, 5), np.uint8))
     derriere = cv2.GaussianBlur(derriere.astype(np.float32), (0, 0), 3)
 
     # ni le long des cristaux ni de leurs arêtes brillantes (demandé le 2026-12-08 : le contour passait pour celui du

@@ -31,9 +31,9 @@
   .keys b { color: var(--txt); font-weight: 600; font-family: ui-monospace, monospace; }
   #status { min-height: 2.6em; font-size: 12px; color: var(--muted); }
   #status.err { color: #ff7b84; }
-  main { position: relative; overflow: hidden; cursor: none; background: repeating-conic-gradient(#1c1c22 0 25%, #202027 0 50%) 0 0 / 24px 24px; }
+  main { position: relative; overflow: hidden; cursor: default; background: repeating-conic-gradient(#1c1c22 0 25%, #202027 0 50%) 0 0 / 24px 24px; }
   main.pan { cursor: grab; }
-  main.zones:not(.pan), main.pen:not(.pan) { cursor: crosshair; }
+  main.zones:not(.pan), main.pen:not(.pan), main.cercle:not(.pan) { cursor: crosshair; }
   main.sel:not(.pan) { cursor: default; }
   .lay { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
   .lay:hover { background: #2b2b35; }
@@ -45,13 +45,13 @@
   #lay-box .row, #sel-box .row, #pen-box .row { margin-top: 6px; }
   #lay-box .btn, #sel-box .btn, #pen-box .btn { padding: 5px 8px; }
   #lay-info, #sel-box small { color: var(--muted); display: block; font-size: 12px; line-height: 1.4; margin-top: 6px; }
+  #lay-info { min-height: 5.6em; }
+  body.sans-masque .masque-seul { display: none !important; }  /* (les R4 : tout est tracé à la plume, dans les calques) */  /* (quatre lignes : les outils ne bougent pas quand on change de calque) */
   select { width: 100%; padding: 5px; border-radius: 7px; border: 1px solid var(--line); background: #2a2a33; color: var(--txt); font: inherit; }
   #pen { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
   #pen-box small { color: var(--muted); display: block; line-height: 1.4; margin-top: 6px; }
   #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #stage img, #stage canvas { position: absolute; left: 0; top: 0; display: block; image-rendering: auto; }
-  #brush { position: absolute; pointer-events: none; border: 1.5px solid #fff; border-radius: 50%; mix-blend-mode: difference; translate: -50% -50%; }
-  #lasso { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
   .title { position: absolute; left: 12px; top: 10px; padding: 5px 10px; border-radius: 8px; background: rgba(0,0,0,.55); font-weight: 600; pointer-events: none; }
   .dirty::after { content: " · non enregistré"; color: #ffb35c; font-weight: 400; }
   #holo label { display: flex; align-items: center; gap: 7px; color: var(--txt); font-size: 13px; padding: 2px 0; cursor: pointer; }
@@ -71,9 +71,7 @@
 </aside>
 <main id="view">
   <div id="stage"><img id="base" alt="" draggable="false"><canvas id="over"></canvas><canvas id="ly"></canvas><canvas id="hl"></canvas><canvas id="zl"></canvas></div>
-  <svg id="lasso"><polygon fill="rgba(255,255,255,.18)" stroke="#fff" stroke-width="1.5" stroke-dasharray="5 4"></polygon></svg>
   <canvas id="pen"></canvas>
-  <div id="brush"></div>
   <div class="title" id="title"></div>
   <div class="zoom" id="zoom">
     <button class="btn" id="z-out" title="Dézoomer (touche −)">−</button><button class="btn" id="z-pct" title="Taille réelle : 1 px de la carte = 1 px de l'écran (touche 1)">100 %</button><button class="btn" id="z-in" title="Zoomer (touche +, ou la molette)">+</button><button class="btn" id="z-fit" title="Carte entière (touche 0)">Ajuster</button>
@@ -88,7 +86,7 @@
   </div>
   <div>
     <h2>Outil</h2>
-    <div class="row"><button class="btn on" id="t-brush">Pinceau</button><button class="btn" id="t-lasso">Lasso</button><button class="btn" id="t-zones">Zones</button><button class="btn" id="t-pen" title="Des points reliés par des droites ou des courbes (cliquer-glisser), et le contour en points à déplacer (touche P)">Plume</button><button class="btn" id="t-sel" title="Choisir un tracé des calques (plume, pinceau, lasso), le déplacer, le ranger dans un calque (touche V)">Sélection</button></div>
+    <div class="row"><button class="btn" id="t-zones" title="Un clic prend un morceau entier de l'image : sur un calque dessiné il devient un tracé de plume, sur le masque (pixels) il est peint (touche Z)">Zones</button><button class="btn" id="t-pen" title="Des points reliés par des droites ou des courbes (cliquer-glisser), et le contour en points à déplacer (touche P)">Plume</button><button class="btn" id="t-cercle" title="Un rond : glisser depuis son centre ; un clic sans glisser pose un rond du même rayon que le précédent (touche C)">Cercle</button><button class="btn" id="t-sel" title="Choisir un tracé des calques (plume, pinceau, lasso), le déplacer, le ranger dans un calque (touche V)">Sélection</button></div>
   </div>
   <div id="sel-box" hidden>
     <h2>Sélection</h2>
@@ -97,21 +95,19 @@
     <div class="row"><button class="btn" id="s-haut" disabled title="Dans son calque, au-dessus des autres tracés (appliqué en dernier)">Dessus</button><button class="btn" id="s-bas" disabled title="Dans son calque, en dessous des autres tracés">Dessous</button><button class="btn" id="s-del" disabled title="Suppr">Effacer</button></div>
     <small id="s-info"></small>
   </div>
-  <div>
+  <div class="masque-seul">
     <h2>Bord</h2>
     <div class="row"><button class="btn" id="b-coller" title="Le bord se pose sur le contour le plus net, le trait du contour revient au personnage (seul le bord bouge, ~10 px)">Coller au lineart</button><button class="btn" id="b-lisser" title="Bord arrondi, miettes et petits trous enlevés">Lisser</button></div>
   </div>
   <div id="pen-box" hidden>
     <h2>Plume</h2>
-    <div class="row"><button class="btn" id="p-contour" title="Relève le contour du masque (pixels) en points : on les glisse, on en ajoute (clic sur un trait), on en retire (clic droit), on retrace une partie (Ctrl+clic). Sur un calque dessiné : le contour devient les tracés de plume du calque, en courbes">Modifier le contour</button></div>
+    <div class="row masque-seul"><button class="btn" id="p-contour" title="Relève le contour du masque (pixels) en points : on les glisse, on en ajoute (clic sur un trait), on en retire (clic droit), on retrace une partie (Ctrl+clic). Sur un calque dessiné : le contour devient les tracés de plume du calque, en courbes">Modifier le contour</button></div>
     <div class="row"><button class="btn main" id="p-ok" disabled title="Entrée">Appliquer</button><button class="btn" id="p-non" disabled title="Efface les tracés de la plume, le masque ne change pas">Abandonner</button></div>
     <div class="row"><button class="btn" id="p-rond" disabled title="Le point choisi devient arrondi : deux poignées dans l'axe de ses voisins (Alt+clic sur le point)">Arrondir le point</button><button class="btn" id="p-angle" disabled title="Le point choisi redevient un angle vif, sans poignées (Alt+clic sur le point)">Angle vif</button></div>
     <div class="row"><button class="btn" id="p-rond-t" disabled title="Tous les points du tracé deviennent arrondis">Arrondir le tracé</button><button class="btn" id="p-angle-t" disabled title="Tous les points du tracé redeviennent des angles, reliés par des droites">Tracé en droites</button></div>
-    <label style="margin-top:8px">Points du contour : moins · plus <input type="range" id="p-eps" min="0" max="100" value="55"></label>
+    <label class="masque-seul" style="margin-top:8px">Points du contour : moins · plus <input type="range" id="p-eps" min="0" max="100" value="55"></label>
     <small id="p-info"></small>
   </div>
-  <label>Taille du pinceau <input type="range" id="size" min="1" max="300" value="40"></label>
-  <label>Douceur du bord <input type="range" id="soft" min="0" max="100" value="25"></label>
   <div>
     <h2>Vue</h2>
     <div class="row"><button class="btn on" id="m-tint">Teinte</button><button class="btn" id="m-mask">Masque</button><button class="btn" id="m-img">Image</button></div>
@@ -119,10 +115,10 @@
   <label>Opacité de la teinte <input type="range" id="op" min="10" max="95" value="60"></label>
   <div id="holo" hidden>
     <h2>Calques du holo</h2>
-    <small>Du dessous au dessus, chacun dans sa couleur (tools/amazing.py). Un seul s'édite pour le moment : la zone du personnage. C'est le masque dessiné ici ; enregistré, il définit le personnage du holo (contour, gravure), recalculé en quelques minutes.</small>
+    <small>Du dessous au dessus, chacun dans sa couleur (tools/amazing.py). Le holo part des calques dessinés : « Personnage » définit sa zone (contour, gravure, traits), « Décor (par-dessus) » porte lui-même l'effet des cristaux et des orbes, par-dessus le personnage (pas de gravure dessus ; rien n'est plus détecté : ces deux calques ne sont donc pas répétés ici). Le texte de la carte est reposé par-dessus le tout. Enregistrer le recalcule en quelques minutes.</small>
     <div id="holo-list"></div>
     <div class="row" style="margin-top:6px"><button class="btn" id="holo-tous">Tous</button><button class="btn" id="holo-aucun">Aucun</button><button class="btn" id="holo-noir" title="Sur fond noir, sans la carte">Fond noir</button></div>
-    <div class="row" style="margin-top:6px"><button class="btn" id="holo-reprendre" title="Le masque devient le personnage tel que le holo le voit aujourd'hui (Ctrl+Z pour revenir) : un point de départ à corriger">Partir de la zone du holo</button></div>
+    <div class="row masque-seul" style="margin-top:6px"><button class="btn" id="holo-reprendre" title="Le masque devient le personnage tel que le holo le voit aujourd'hui (Ctrl+Z pour revenir) : un point de départ à corriger">Partir de la zone du holo</button></div>
     <div id="holo-etat"></div>
   </div>
   <div class="row">
@@ -130,19 +126,20 @@
   </div>
   <div class="row">
     <button class="btn main" id="save" disabled>Enregistrer</button>
-    <button class="btn" id="reset">Revenir à l'automatique</button>
+    <button class="btn masque-seul" id="reset">Revenir à l'automatique</button>
   </div>
-  <button class="btn" id="rezones" title="Recoupe les zones sur le masque enregistré (après une correction)">Recalculer les zones</button>
+  <button class="btn masque-seul" id="rezones" title="Recoupe les zones sur le masque enregistré (après une correction)">Recalculer les zones</button>
   <a class="btn" id="voir" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Voir sur la page</a>
   <div id="status"></div>
   <div class="keys">
-    <b>B</b> pinceau · <b>L</b> lasso · <b>Z</b> zones · <b>P</b> plume · <b>V</b> sélection<br>
-    calques : sur un calque dessiné, plume, pinceau et lasso laissent des tracés qu'on reprend ; sur « Masque (pixels) », ils peignent le masque<br>
+    <b>Z</b> zones · <b>P</b> plume · <b>C</b> cercle · <b>V</b> sélection<br>
+    calques : sur un calque dessiné, plume, cercle et zones laissent des tracés de plume qu'on reprend ; sur « Masque (pixels) » (R3 seulement : les R4 n'ont que des calques), ils peignent le masque<br>
+    cercle : glisser depuis le centre ; un clic sans glisser : le même rayon que le précédent<br>
     plume : un clic pose un angle (<b>Maj</b> : à 45°), cliquer-glisser pose un point arrondi et tire ses poignées ; clic sur le premier point ou <b>Entrée</b> : fermer (sur le masque, encore <b>Entrée</b> : appliquer) ; glisser un point ou une poignée (<b>Alt</b> : une poignée seule) ; <b>Alt+clic</b> sur un point : angle ↔ arrondi ; clic sur un trait : nouveau point ; clic droit : retirer un point ; <b>Suppr</b> : le dernier ; <b>Échap</b> : abandonner le tracé en cours ; <b>Ctrl+clic</b> sur un tracé fermé : en retracer une partie<br>
     sélection : clic sur un tracé (<b>Maj</b> : plusieurs, <b>Ctrl+A</b> : tout le calque), glisser : déplacer, <b>Suppr</b> : effacer, double clic : ses points à la plume<br>
-    zones : un clic (ou un glissé) prend le morceau entier, <b>Maj</b> : les grosses<br>
+    zones : un clic (ou un glissé) prend le morceau entier, <b>Maj</b> : les grosses ; sur un calque dessiné, le morceau devient un tracé de plume<br>
     clic gauche : ajouter · clic droit : retirer (ou <b>Alt</b>, sauf à la plume)<br>
-    <b>[</b> <b>]</b> taille · <b>M</b> vue suivante<br>
+    <b>M</b> vue suivante<br>
     molette ou <b>+</b> <b>−</b> : zoom (jusqu'à 16 fois) · <b>1</b> taille réelle<br>
     <b>Espace</b> + glisser ou clic molette : déplacer<br>
     <b>0</b> carte entière · <b>Ctrl+Z</b> / <b>Ctrl+Y</b><br>
@@ -153,7 +150,7 @@
 'use strict';
 const $ = (s) => document.querySelector(s);
 const W = 1376, H = 1920;
-const view = $('#view'), stage = $('#stage'), over = $('#over'), brushEl = $('#brush'), baseImg = $('#base');
+const view = $('#view'), stage = $('#stage'), over = $('#over'), baseImg = $('#base');
 over.width = W; over.height = H;
 const octx = over.getContext('2d');
 // Le masque : blanc, son opacité = le personnage (1 : personnage, 0 : fond où va l'effet).
@@ -166,7 +163,7 @@ const ZW = W, ZH = H; // zones à la taille du masque
 const zl = $('#zl'); zl.width = ZW; zl.height = ZH;
 const zctx = zl.getContext('2d');
 const zone = { fine: null, gros: null, big: false, hover: 0, stem: null };
-const st = { cards: [], cur: null, tool: 'brush', mode: 'tint', scale: 1, x: 0, y: 0, dirty: false, undo: [], redo: [], before: null, ver: 0, saved: 0 };
+const st = { cards: [], cur: null, tool: 'pen', mode: 'tint', scale: 1, x: 0, y: 0, dirty: false, undo: [], redo: [], before: null, ver: 0, saved: 0 };
 
 function status(t, err = false) { const s = $('#status'); s.textContent = t; s.classList.toggle('err', err); }
 function syncDirty() { setDirty(st.ver !== st.saved || lay.ver !== lay.saved); }
@@ -180,7 +177,7 @@ function draw() {
     raf = 0;
     octx.clearRect(0, 0, W, H);
     const op = $('#op').value / 100;
-    if (st.mode === 'tint' && lay.maskVu) {
+    if (st.mode === 'tint' && lay.maskVu && !sansMasque()) {
       // en couleur : là où va l'effet (hors du personnage)
       tctx.globalCompositeOperation = 'source-over';
       tctx.clearRect(0, 0, W, H);
@@ -199,7 +196,6 @@ const ZMAX = 16;
 function applyView() {
   stage.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.scale})`;
   stage.classList.toggle('pix', st.scale >= 3);  // de près : les pixels nets, pour dessiner au pixel près
-  brushEl.style.width = brushEl.style.height = `${$('#size').value * st.scale}px`;
   $('#z-pct').textContent = `${Math.round(st.scale * 100)} %`;
   drawPen();
 }
@@ -266,7 +262,7 @@ async function openCard(id, memes = false) {
   if (!memes) { lay.ver = lay.saved = 0; loadLayers(id); }
   penReset();
   draw();
-  status(c.edited ? 'Masque édité.' : 'Masque automatique.');
+  status(c.g === '4' ? 'Chargement des calques…' : c.edited ? 'Masque édité.' : 'Masque automatique.');
   loadZones(id);
   loadHolo(id);
   history.replaceState(null, '', `#${id}`);
@@ -528,48 +524,20 @@ function swap(from, to, key) {
 
 // ----------------------------------------------------------- peindre
 let stroke = null, panning = null, space = false;
-function dab(x, y) {
-  const r = $('#size').value / 2, soft = $('#soft').value / 100;
-  const g = mctx.createRadialGradient(x, y, r * (1 - soft), x, y, r);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  mctx.fillStyle = soft > 0 ? g : '#fff';
-  mctx.beginPath(); mctx.arc(x, y, r, 0, Math.PI * 2); mctx.fill();
-  const b = stroke.box, rr = r + 2;
-  b[0] = Math.min(b[0], x - rr); b[1] = Math.min(b[1], y - rr); b[2] = Math.max(b[2], x + rr); b[3] = Math.max(b[3], y + rr);
-}
-function paintTo(x, y) {
-  const [px, py] = stroke.last;
-  const step = Math.max(1, $('#size').value / 8);
-  const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / step));
-  for (let i = 1; i <= n; i++) dab(px + (x - px) * i / n, py + (y - py) * i / n);
-  stroke.last = [x, y];
-  draw();
-}
-function lassoDraw() {
-  $('#lasso polygon').setAttribute('points', stroke.pts.map(([x, y]) => `${x * st.scale + st.x},${y * st.scale + st.y}`).join(' '));
-}
-function lassoEnd() {
-  const pts = stroke.pts;
-  $('#lasso polygon').setAttribute('points', '');
-  if (pts.length < 3) return;
-  mctx.save();
-  mctx.globalCompositeOperation = stroke.add ? 'source-over' : 'destination-out';
-  mctx.fillStyle = '#fff';
-  mctx.beginPath(); mctx.moveTo(...pts[0]); for (const p of pts.slice(1)) mctx.lineTo(...p); mctx.closePath(); mctx.fill();
-  mctx.restore();
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  pushUndo(Math.min(...xs) - 2, Math.min(...ys) - 2, Math.max(...xs) + 2, Math.max(...ys) + 2);
-  draw();
-}
 // ----------------------------------------------------------- calques dessinés (demandé le 2026-12-08)
 // Au-dessus du masque (pixels), des calques de tracés gardés un à un : tracés de plume (des points, droits ou à
-// poignées de courbe), coups de pinceau, formes du lasso (ramenées à des points). Chaque tracé ajoute à son calque ou
+// poignées de courbe ; cercles et zones en sont aussi ; d'anciens coups de pinceau restent lus). Chaque tracé ajoute à son calque ou
 // en retire (clic droit), dans l'ordre où ils sont rangés. Le calque actif reçoit ce qu'on dessine ; « Masque
 // (pixels) » actif : les outils agissent sur le masque, comme avant. Les calques sont enregistrés à part
 // (/api/calques : tools/.cache/masques/dessin/), sans toucher au masque ni au holo.
 // Un point de plume : [x, y, ax, ay, bx, by], ses deux poignées en écart au point (avant, après) ; 0 : angle vif.
 const ly = $('#ly'); ly.width = W; ly.height = H;
 const lctx = ly.getContext('2d');
+// Les R4 n'ont pas de masque (pixels) : tout y est tracé à la plume, dans les calques (demandé le 2026-12-08 : le
+// tracé à la main rend le détourage automatique obsolète ; le serveur le relève d'office en tracés de plume, le
+// personnage dans « Personnage », le décor que le holo détecte dans « Décor (par-dessus) »). La R4 est une autre
+// image que les autres raretés : ce qu'on y trace ne touche qu'elle.
+const sansMasque = () => st.cur?.g === '4';
 const lay = { list: [], act: null, sel: new Set(), hist: [], redo: [], ver: 0, saved: 0, top: 0, maskVu: true };
 const COULEURS = ['#4fd8ff', '#ffb03a', '#9dff6b', '#d58bff', '#ff8f8f', '#fff06b'];
 const layAct = () => lay.list.find((l) => l.id === lay.act) || null;  // (null : le masque en pixels)
@@ -687,14 +655,18 @@ function layRow(l) {
   return d;
 }
 function laySync() {
-  // la liste : le calque du dessus en haut, le masque (pixels) tout en bas
-  $('#lay-list').replaceChildren(...[...lay.list].reverse().map(layRow), layRow(null));
+  // la liste : le calque du dessus en haut, le masque (pixels) tout en bas (pas sur une R4 : un calque y est toujours actif)
+  const sm = sansMasque();
+  document.body.classList.toggle('sans-masque', sm);
+  if (sm && !layAct() && lay.list.length) lay.act = (lay.list.find((l) => l.id === 'perso') || lay.list[lay.list.length - 1]).id;
+  $('#lay-list').replaceChildren(...[...lay.list].reverse().map(layRow), ...(sm ? [] : [layRow(null)]));
   const a = layAct(), i = lay.list.indexOf(a);
   $('#lay-up').disabled = !a || i === lay.list.length - 1;
   $('#lay-down').disabled = !a || i <= 0;
-  $('#lay-ren').disabled = $('#lay-del').disabled = !a;
-  $('#lay-info').textContent = a ? `Calque actif : « ${a.nom} ». Ce qu'on y dessine (plume, pinceau, lasso) reste un tracé, à choisir avec l'outil Sélection.`
-    : 'Actif : le masque (pixels). Les outils le peignent, comme avant.';
+  $('#lay-ren').disabled = !a;
+  $('#lay-del').disabled = !a || (sm && lay.list.length < 2);
+  $('#lay-info').textContent = a ? `Calque actif : « ${a.nom} ». Ce qu'on y dessine (plume, cercle, zones) reste un tracé de plume, à choisir avec l'outil Sélection.`
+    : sm ? 'Chargement des calques…' : 'Actif : le masque (pixels). Les outils le peignent, comme avant.';
   $('#p-contour').textContent = a ? 'Contour du masque → ce calque' : 'Modifier le contour';
   $('#p-ok').textContent = a ? 'Fermer le tracé' : 'Appliquer';
   $('#p-non').hidden = !!a;
@@ -733,7 +705,8 @@ function layRename(l) {
 }
 function layDel() {
   const a = layAct();
-  if (!a || (a.objs.length && !confirm(`Supprimer le calque « ${a.nom} » et ses ${a.objs.length} tracés ?`))) return;
+  if (!a || (sansMasque() && lay.list.length < 2)) return;  // (une R4 garde au moins un calque : elle n'a pas de masque)
+  if (a.objs.length && !confirm(`Supprimer le calque « ${a.nom} » et ses ${a.objs.length} tracés ?`)) return;
   laySnap(); lay.list = lay.list.filter((l) => l !== a); layPick(null, true);
 }
 async function loadLayers(id) {
@@ -744,6 +717,7 @@ async function loadLayers(id) {
   lay.list = j.calques.map((l) => ({ id: l.id, nom: l.nom, couleur: l.couleur, vu: l.vu !== false, sale: true,
     objs: l.objs.map((o) => (o.t === 'brush' ? o : { t: 'path', pts: o.pts.map(P6), closed: !!o.closed, add: o.add !== false })) }));
   laySync(); penSync(); draw();
+  if (sansMasque()) status(j.neuf ? 'Calques relevés des détections automatiques (personnage, décor) : à corriger à la plume, puis enregistrer.' : 'Calques dessinés, enregistrés.');
 }
 function grisURL(cv) {
   // l'image d'un calque en PNG en niveaux de gris (gris = opacité)
@@ -761,6 +735,7 @@ async function saveLayers() {
   const j = await r.json();
   if (!r.ok) throw new Error(j.erreur);
   lay.saved = ver; st.cur.dessin = true;
+  if (j.holo) suivreHolo(st.cur.id);  // (le holo de la carte part de ces calques : il est recalculé)
   return j.calques;
 }
 async function layContour() {
@@ -781,20 +756,57 @@ async function layContour() {
   const n = a.objs.reduce((s, o) => s + o.pts.length, 0);
   status(`« ${a.nom} » : ${a.objs.length} tracé${a.objs.length > 1 ? 's' : ''} de plume, ${n} points (Ctrl+Z pour revenir).`);
 }
-function rdp(pts, eps) {
-  // un tracé à main levée ramené à ses points utiles (Douglas-Peucker)
-  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
-  const pile = [[0, pts.length - 1]];
-  while (pile.length) {
-    const [a, b] = pile.pop(), [ax, ay] = pts[a], vx = pts[b][0] - ax, vy = pts[b][1] - ay, l = Math.hypot(vx, vy);
-    let m = -1, md = eps;
-    for (let k = a + 1; k < b; k++) {
-      const d = l ? Math.abs((pts[k][0] - ax) * vy - (pts[k][1] - ay) * vx) / l : Math.hypot(pts[k][0] - ax, pts[k][1] - ay);
-      if (d > md) { md = d; m = k; }
-    }
-    if (m > 0) { keep[m] = 1; pile.push([a, m], [m, b]); }
+// ----------------------------------------------------------- cercle (demandé le 2026-12-08)
+// Un rond : on glisse depuis son centre ; un clic sans glisser pose un rond du même rayon que le précédent (les petits
+// ronds jaunes, l'un après l'autre). Sur un calque dessiné : un tracé de plume à 4 points arrondis, qu'on retouche
+// comme les autres ; sur le masque (pixels) : peint (clic droit : retiré).
+const cer = { c: null, r: 0, dernier: 12, add: true };
+function cerclePts(x, y, r) {
+  const k = r2(.5523 * r);
+  return [[x + r, y, 0, -k, 0, k], [x, y + r, k, 0, -k, 0], [x - r, y, 0, k, 0, -k], [x, y - r, -k, 0, k, 0]];
+}
+function cercleFin() {
+  const c = cer.c, a = layAct();
+  let r = cer.r;
+  cer.c = null;
+  if (r * st.scale < 3) r = cer.dernier; else cer.dernier = r;
+  const pts = cerclePts(r1(c[0]), r1(c[1]), r1(r));
+  if (a) { laySnap(); a.objs.push({ t: 'path', pts, closed: true, add: cer.add }); a.sale = true; laySync(); }
+  else {
+    mctx.save();
+    mctx.globalCompositeOperation = cer.add ? 'source-over' : 'destination-out';
+    penFill(mctx, [pts], 'nonzero');
+    mctx.restore();
+    pushUndo(c[0] - r - 2, c[1] - r - 2, c[0] + r + 2, c[1] + r + 2);
   }
-  return pts.filter((_, k) => keep[k]);
+  draw(); drawPen();
+  status(`Cercle de ${r1(r)} px de rayon ${a ? `dans « ${a.nom} »` : 'sur le masque (pixels)'}. Un clic sans glisser : un autre du même rayon.`);
+}
+
+// ----------------------------------------------------------- zone → tracé de plume (demandé le 2026-12-08)
+// Sur un calque dessiné, un clic sur une zone (tools/zones.py) relève son contour en tracé de plume à courbes
+// (/api/contour, courbes) et le range dans le calque actif : la forme ajoute (clic droit : retire), ses trous retirent.
+let zoneFile = Promise.resolve();
+function zonePath(t, add) {
+  const z = zmap(), key = `${zone.big ? 'g' : 'f'}${t}`;
+  if (!t || !z || stroke.done.has(key)) return;
+  if (!stroke.done.size) laySnap();  // (un seul pas d'annulation pour les zones d'un même glissé)
+  stroke.done.add(key);
+  const a = stroke.lay, id = st.cur.id, { d, x0, y0, w, h } = zoneImage(z, t);
+  const c = document.createElement('canvas'); c.width = w + 4; c.height = h + 4;
+  c.getContext('2d').putImageData(d, 2, 2);
+  zoneFile = zoneFile.then(async () => {
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+    const r = await fetch(`/api/contour?eps=1&courbes=1&x0=${x0 - 2}&y0=${y0 - 2}`, { method: 'POST', body: blob });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.erreur);
+    if (st.cur?.id !== id || !lay.list.includes(a)) return;
+    const objs = j.traces.filter((o) => add || o.add).map((o) => ({ t: 'path', pts: o.pts.map(P6), closed: true, add: add && o.add }));
+    a.objs.push(...objs); a.sale = true;
+    laySync(); draw(); drawPen();
+    const n = objs.reduce((k, o) => k + o.pts.length, 0);
+    status(`Zone → ${objs.length} tracé${objs.length > 1 ? 's' : ''} de plume (${n} points) dans « ${a.nom} »${add ? '' : ', qui retire'} (Ctrl+Z pour revenir).`);
+  }).catch((err) => status(`Zone : ${err.message}`, true));
 }
 
 // ----------------------------------------------------------- sélection des tracés
@@ -857,7 +869,6 @@ function selUp() {
       for (const l of lay.list) if (l.vu) for (const o of l.objs) { const k = objBox(o); if (o.pts.length && k[0] >= x0 && k[1] >= y0 && k[2] <= x1 && k[3] <= y1) lay.sel.add(o); }
     }
   } else if (!d.moved) layUnsnap();
-  else for (const o of lay.sel) if (o.t === 'brush') for (const q of o.pts) { q[0] = r1(q[0]); q[1] = r1(q[1]); }
   laySync(); drawPen();
 }
 function selAll() { const a = layAct(); lay.sel.clear(); if (a) for (const o of a.objs) lay.sel.add(o); laySync(); drawPen(); }
@@ -1290,6 +1301,14 @@ function drawPen() {
     }
     return;
   }
+  if (st.tool === 'cercle') {  // le rond en cours, ou celui qu'un clic poserait
+    const c = cer.c || st.last, r = cer.c && cer.r * st.scale >= 3 ? cer.r : cer.dernier;
+    if (!c) return;
+    const [x, y] = toScreen(c);
+    pctx.beginPath(); pctx.arc(x, y, r * st.scale, 0, Math.PI * 2);
+    trait('rgba(0,0,0,.6)', 3); trait(cer.c ? '#ffd84a' : '#fff', 1.5, cer.c ? [] : [4, 3]); pctx.setLineDash([]);
+    return;
+  }
   if (st.tool !== 'pen') return;
   const a = layAct(), L = penList();
   for (const p of L) {
@@ -1332,74 +1351,39 @@ view.addEventListener('pointerdown', (e) => {
   if (st.tool === 'pen') { penDown(e, p); return; }
   if (st.tool === 'sel') { if (e.button === 0) selDown(e, p); return; }
   const add = e.button === 0 && !e.altKey;  // clic gauche : ajouter ; clic droit (ou Alt) : retirer
+  if (st.tool === 'cercle') { cer.c = p; cer.r = 0; cer.add = add; drawPen(); return; }
   const a = layAct();
-  if (a) {  // sur un calque dessiné : le coup de pinceau ou la forme du lasso reste un tracé du calque
-    if (st.tool === 'zones') { status('Les zones agissent sur le masque (pixels) : le choisir dans les calques.', true); return; }
-    stroke = { lay: a, add, pts: [p] };
-    if (st.tool === 'brush') {
-      laySnap();
-      if (a.sale || !a.cv) layRender(a);
-      stroke.obj = { t: 'brush', pts: [[r1(p[0]), r1(p[1])]], size: +$('#size').value, soft: $('#soft').value / 100, add };
-      a.objs.push(stroke.obj);
-      a.cx.globalCompositeOperation = add ? 'source-over' : 'destination-out';
-      strokeOn(a.cx, stroke.obj); draw();
-    }
+  zone.big = e.shiftKey;
+  if (a) {  // sur un calque dessiné : la zone devient un tracé de plume du calque
+    stroke = { lay: a, add, done: new Set() };
+    zonePath(zoneAt(...p), add);
     return;
   }
-  stroke = { add, last: p, box: [Infinity, Infinity, -Infinity, -Infinity], pts: [p], done: new Set() };
-  if (st.tool === 'zones') { zone.big = e.shiftKey; applyZone(zoneAt(...p), add); return; }
-  if (st.tool === 'brush') {
-    mctx.save();
-    mctx.globalCompositeOperation = add ? 'source-over' : 'destination-out';
-    dab(...p); draw();
-  }
+  stroke = { add, box: [Infinity, Infinity, -Infinity, -Infinity], done: new Set() };
+  applyZone(zoneAt(...p), add);
 });
 view.addEventListener('pointermove', (e) => {
   const r = view.getBoundingClientRect();
-  brushEl.style.left = `${e.clientX - r.left}px`; brushEl.style.top = `${e.clientY - r.top}px`;
   const surZoom = !!e.target.closest('#zoom');
   st.ptr = surZoom ? null : [e.clientX - r.left, e.clientY - r.top];
-  brushEl.style.display = st.tool === 'brush' && !space && !panning && !surZoom ? 'block' : 'none';
   if (panning) { st.x = e.clientX - panning[0]; st.y = e.clientY - panning[1]; applyView(); return; }
   const p = toImage(e);
   st.last = p;
   if (st.tool === 'pen') { penMove(e, p); return; }
   if (st.tool === 'sel') { selMove(p); return; }
-  if (st.tool === 'zones' && !layAct()) {
-    setBig(e.shiftKey);
-    const t = zoneAt(...p);
-    if (t !== zone.hover) { zone.hover = t; drawZones(); }
-    if (stroke) applyZone(t, stroke.add);
-    return;
-  }
-  if (!stroke) return;
-  if (stroke.lay) {
-    if (stroke.obj) {
-      const o = stroke.obj, q = [r1(p[0]), r1(p[1])], l = o.pts[o.pts.length - 1];
-      if (q[0] !== l[0] || q[1] !== l[1]) { o.pts.push(q); strokeOn(stroke.lay.cx, o, o.pts.length - 1); draw(); }
-    } else { stroke.pts.push(p); lassoDraw(); }
-    return;
-  }
-  if (st.tool === 'brush') paintTo(...p); else { stroke.pts.push(p); lassoDraw(); }
+  if (st.tool === 'cercle') { if (cer.c) cer.r = Math.hypot(p[0] - cer.c[0], p[1] - cer.c[1]); drawPen(); return; }
+  setBig(e.shiftKey);
+  const t = zoneAt(...p);
+  if (t !== zone.hover) { zone.hover = t; drawZones(); }
+  if (stroke) (stroke.lay ? zonePath : applyZone)(t, stroke.add);
 });
 function endPointer() {
   if (panning) { panning = null; return; }
   if (pen.drag) { penUp(); return; }
   if (sel.drag) { selUp(); return; }
+  if (cer.c) { cercleFin(); return; }
   if (!stroke) return;
-  if (stroke.lay) {
-    const a = stroke.lay;
-    if (stroke.obj) a.cx.globalCompositeOperation = 'source-over';
-    else {  // lasso : la forme, ramenée à ses points utiles, devient un tracé de plume fermé
-      $('#lasso polygon').setAttribute('points', '');
-      const pts = stroke.pts.length >= 3 ? rdp(stroke.pts, Math.max(.3, 1 / st.scale)) : [];
-      if (pts.length >= 3) { laySnap(); a.objs.push({ t: 'path', pts: pts.map((q) => [r1(q[0]), r1(q[1]), 0, 0, 0, 0]), closed: true, add: stroke.add }); a.sale = true; }
-    }
-    stroke = null;
-    laySync(); draw();
-    return;
-  }
-  if (st.tool === 'brush') { mctx.restore(); pushUndo(...stroke.box); } else if (st.tool === 'zones') { if (stroke.done.size) pushUndo(...stroke.box); } else lassoEnd();
+  if (stroke.lay) laySync(); else if (stroke.done.size) pushUndo(...stroke.box);
   stroke = null;
 }
 view.addEventListener('pointerup', endPointer);
@@ -1414,7 +1398,7 @@ view.addEventListener('dblclick', (e) => {
   pen.cur = h.o; pen.sel = null;
   laySync(); penSync();
 });
-view.addEventListener('pointerleave', () => { brushEl.style.display = 'none'; if (zone.hover) { zone.hover = 0; drawZones(); } st.last = null; st.ptr = null; drawPen(); });
+view.addEventListener('pointerleave', () => { if (zone.hover) { zone.hover = 0; drawZones(); } st.last = null; st.ptr = null; drawPen(); });
 view.addEventListener('wheel', (e) => {
   e.preventDefault();
   const r = view.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
@@ -1430,8 +1414,9 @@ function setTool(t) {
   if (t !== 'pen' && pen.open) { if (pen.from) penDrop(pen.open); pen.open = null; pen.from = null; }  // (un tracé laissé ouvert se reprend par un de ses bouts)
   if (t !== 'sel') lay.sel.clear();
   st.tool = t;
-  for (const k of ['brush', 'lasso', 'zones', 'pen', 'sel']) $(`#t-${k}`).classList.toggle('on', k === t);
+  for (const k of ['zones', 'pen', 'cercle', 'sel']) $(`#t-${k}`).classList.toggle('on', k === t);
   view.classList.toggle('zones', t === 'zones');
+  view.classList.toggle('cercle', t === 'cercle');
   view.classList.toggle('pen', t === 'pen');
   view.classList.toggle('sel', t === 'sel');
   $('#pen-box').hidden = t !== 'pen';
@@ -1442,8 +1427,7 @@ function setTool(t) {
 }
 const MODES = ['tint', 'mask', 'img'];
 function setMode(m) { st.mode = m; for (const k of MODES) $(`#m-${k}`).classList.toggle('on', k === m); draw(); }
-$('#t-brush').onclick = () => setTool('brush');
-$('#t-lasso').onclick = () => setTool('lasso');
+$('#t-cercle').onclick = () => setTool('cercle');
 $('#t-zones').onclick = () => setTool('zones');
 $('#t-pen').onclick = () => setTool('pen');
 $('#t-sel').onclick = () => setTool('sel');
@@ -1470,7 +1454,6 @@ $('#b-lisser').onclick = () => refine('lisser');
 $('#rezones').onclick = () => { if (st.cur) loadZones(st.cur.id, true); };
 for (const k of MODES) $(`#m-${k}`).onclick = () => setMode(k);
 $('#op').oninput = draw;
-$('#size').oninput = applyView;
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 
@@ -1478,7 +1461,7 @@ async function save() {
   if (st.cur && penPending()) penApply();  // (un tracé de la plume en attente est appliqué avant d'enregistrer)
   if (!st.cur || !st.dirty) return;
   let dit = '';
-  if (lay.ver !== lay.saved) {  // les calques dessinés : gardés à part, sans refaire les masques ni le holo
+  if (lay.ver !== lay.saved) {  // les calques dessinés : gardés à part, sans refaire les masques (le holo, lui, part d'eux : le serveur le relance)
     status('Enregistrement des calques dessinés…');
     $('#save').disabled = true;
     try { const n = await saveLayers(); dit = `${n} calque${n > 1 ? 's' : ''} dessiné${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}. `; }
@@ -1487,7 +1470,7 @@ async function save() {
     if (st.ver === st.saved) { await loadList(); markCurrent(); status(dit); return; }
   }
   const blob = await maskPngBlob();
-  status('Enregistrement, masques de la carte refaits (R1 à R4)…');
+  status(st.cur.g === '3' ? 'Enregistrement, masques de la carte refaits (R3, et les R1 et R2 qui la suivent)…' : 'Enregistrement, masque de la R4 refait…');
   $('#save').disabled = true;
   const r = await fetch(`/api/masque/${encodeURIComponent(st.cur.id)}`, { method: 'POST', body: blob });
   const j = await r.json();
@@ -1538,9 +1521,8 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { lay.sel.clear(); laySync(); drawPen(); } else selDelete();
     return;
   }
-  if (k === ' ') { space = true; view.classList.add('pan'); brushEl.style.display = 'none'; e.preventDefault(); }
-  else if (k === 'b') setTool('brush');
-  else if (k === 'l') setTool('lasso');
+  if (k === ' ') { space = true; view.classList.add('pan'); e.preventDefault(); }
+  else if (k === 'c') setTool('cercle');
   else if (k === 'z') setTool('zones');
   else if (k === 'p') setTool('pen');
   else if (k === 'v') setTool('sel');
@@ -1549,7 +1531,6 @@ addEventListener('keydown', (e) => {
   else if (k === '1') zoomTo(1);
   else if (e.key === '+' || e.key === '=') zoomTo(st.scale * 1.5);
   else if (e.key === '-') zoomTo(st.scale / 1.5);
-  else if (e.key === '[' || e.key === ']') { const s = $('#size'); s.value = +s.value * (e.key === ']' ? 1.2 : 1 / 1.2); applyView(); }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     const i = st.cards.findIndex((c) => c.id === st.cur?.id) + (e.key === 'ArrowDown' ? 1 : -1);
@@ -1562,6 +1543,7 @@ addEventListener('resize', fit);
 
 (async () => {
   await loadList();
+  setTool('pen');
   fit();
   const want = decodeURIComponent(location.hash.slice(1));
   openCard(st.cards.some((c) => c.id === want) ? want : st.cards[0]?.id);

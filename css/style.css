@@ -505,6 +505,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    .am-gp  la gravure sur le personnage (grille de losanges de la robe rouge, arcs du tablier, plis de la jupe noire,
            manche…) : le même reverse holo à double texture, plus discret, en hard-light (ses secteurs clairs éclairent
            le noir de la jupe, ses secteurs sombres ombrent le blanc du tablier, où la lumière seule ne se voit pas) ;
+   .am-gm  la grille de la robe rouge (« m » dans AMAZING) : dorée partout, l'or de la carte en bandes qui glissent ;
            (des paillettes dessinées au hasard, .am-pa, ont été retirées le 2026-12-08 : elles faisaient des points
            dans les secteurs éteints de la gravure, qui doit seulement se prolonger) ;
    .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le masque est le trait clair imprimé, ramené à
@@ -546,7 +547,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
     hsl(250 100% 93%) 67%, hsl(310 100% 92%) 84%, hsl(350 100% 92%) 100%);
 }
 .cf.big.dor { --am: clamp(.35, calc(.3 + var(--hyp) * 1.1), 1); }
-.cf.big.am :is(.am-gr, .am-gp, .am-ar, .am-tr, .am-ct, .am-tx), .cf.big.dor .am-do {
+.cf.big.am :is(.am-gr, .am-gp, .am-gm, .am-ar, .am-tr, .am-ct, .am-tx), .cf.big.dor .am-do {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
 }
 .cf.big.am .am-gr {
@@ -604,6 +605,20 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   opacity: calc(.75 - var(--hyp) * .25);
   -webkit-mask: var(--am-gp) center / 100% 100% no-repeat;
   mask: var(--am-gp) center / 100% 100% no-repeat;
+}
+.cf.big.am .am-gm {
+  /* la grille de la robe rouge (« m » dans AMAZING, masque gravure-maille) : dorée partout (demandé le 2026-12-09 :
+     dans .am-gp, son niveau unique s'éteignait d'un bloc sous l'anneau sombre du reverse holo, « sombre au milieu »).
+     L'or de la carte en bandes claires qui glissent avec l'inclinaison, jamais plus sombre que son jaune, en
+     hard-light comme la gravure du personnage */
+  background-image: repeating-linear-gradient(133deg,
+    var(--am-j2) 0%, var(--am-j3) 6%, var(--am-j4) 10%, var(--am-j3) 14%, var(--am-j2) 20%);
+  background-size: 300% 300%;
+  background-position: calc(50% + (50% - var(--bgx)) * 2) calc(50% + (50% - var(--bgy)) * 2);
+  mix-blend-mode: hard-light;
+  opacity: calc(.6 + var(--hyp) * .2);
+  -webkit-mask: var(--am-gm) center / 100% 100% no-repeat;
+  mask: var(--am-gm) center / 100% 100% no-repeat;
 }
 .cf.big.am .am-ar {
   /* métal irisé, comme le contour (.am-ct) : la couleur des cristaux du foncé au clair, avec des reflets nacrés (rose,
@@ -707,7 +722,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    neutre (le color-dodge ne fait rien sur du noir) et seuls les effets du holo restent, à leur place (--fm) : l'arc-en-
    ciel des R1 / R3 / R4 (.holo, .tint, .foil, .rim), le cosmos des R2 (.foil) et leur liseré qui brille (.lisere) ; pas
    la lumière du curseur (.glare, .sheen). Les calques cochés en même temps passent par-dessus. */
-dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-gp, .am-ar, .am-tr, .am-ct, .am-tx, .am-do) { visibility: hidden; }
+dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-gp, .am-gm, .am-ar, .am-tr, .am-ct, .am-tx, .am-do) { visibility: hidden; }
 dialog.zoom.show-m .cf.has-photo {
   background: #808080;
   /* plus contrasté que sur la carte, pour bien le voir (demandé le 2026-12-08) : le cosmos des R2 à pleine force */
@@ -715,7 +730,7 @@ dialog.zoom.show-m .cf.has-photo {
   --g-on: 1; --g-lum: 1.43;
 }
 dialog.zoom.show-m .cf.has-photo .cf-photo { visibility: hidden; }
-dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-gp, .am-ar, .am-tr, .am-ct, .am-do) { visibility: visible; }
+dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-gp, .am-gm, .am-ar, .am-tr, .am-ct, .am-do) { visibility: visible; }
 
 /* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère
    de la vue « Masques » seulement (pas des couleurs du décor). */

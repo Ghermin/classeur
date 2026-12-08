@@ -72,7 +72,7 @@ lock = threading.Lock()
 lock_zones = threading.Lock()
 lock_holo = threading.Lock()
 # cartes dont le holo se recalcule quand la zone du personnage change : le script qui le fait
-HOLO_GEN = {'GCG01B-C014(4)': 'amazing.py'}
+HOLO_GEN = {'GCG01B-C014(4)': 'amazing.py', 'GCG01B-C014(3)': 'amazing_r3.py'}
 _holo = {}
 _jpeg = {}
 
@@ -98,7 +98,7 @@ def cards():
 
 # Calques du holo « amazing », du dessous au dessus : nom du fichier, titre, couleur de repère
 HOLO = [('gravure', 'Gravure du fond', '#5ec8ff'), ('silhouette', 'Personnage (zone du holo)', '#ffffff'),
-        ('gravure-perso', 'Gravure du personnage', '#ff7ac8'), ('gravure-foil', 'Foil (niveau de chaque secteur)', '#c0c0c0'),
+        ('gravure-perso', 'Gravure du personnage', '#ff7ac8'), ('gravure-maille', 'Grille de la robe rouge', '#ff4060'), ('gravure-foil', 'Foil (niveau de chaque secteur)', '#c0c0c0'),
         ('traits', 'Traits du dessin', '#b06bff'), ('contour', 'Contour (trait imprimé)', '#ff5a5a'),
         ('cristaux', 'Cristaux (calque à part, sans gravure)', '#ffd93d'), ('aretes', 'Arêtes, orbes et éclats', '#6bff95'),
         ('dorure', 'Dorures (nom, PV, rareté)', '#ffa820')]
@@ -451,7 +451,9 @@ def refresh(stem):
     run = lambda *a: subprocess.run([sys.executable, *map(str, a)], cwd=ROOT, capture_output=True, text=True,
                                     encoding='utf-8', errors='replace', env=env)
     r3 = stem.endswith('(3)')  # la R1 et la R2 suivent la R3
-    steps = ([HERE / 'calques_r1.py', cid] if r3 else []), ([HERE / 'calques_r2.py', cid] if r3 else []), [HERE / 'masques.py']
+    # (calques_r3 ensuite : derive vient de retirer <carte>(3).perso.png s'il n'y a pas de masque en pixels, c'est aussi
+    # le calque perso de la R3, refait d'après le personnage commun)
+    steps = ([HERE / 'calques_r1.py', cid] if r3 else []), ([HERE / 'calques_r2.py', cid] if r3 else []),         ([HERE / 'calques_r3.py', cid] if r3 else []), [HERE / 'masques.py']
     for a in steps:
         if a and (r := run(*a)).returncode:
             raise RuntimeError(r.stderr[-800:])
@@ -537,8 +539,11 @@ class Handler(SimpleHTTPRequestHandler):
                 obj = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))).decode('utf-8'))
                 with lock:
                     n = dessin_ecrire(stem, obj)
+                    # R3 : son calque « Personnage » est aussi le personnage des R1 et R2 (calques_r1.dessine_r3,
+                    # recalé sur leurs cartes ; demandé le 2026-12-09) : leurs masques sont refaits
+                    msg = refresh(stem) if stem.endswith('(3)') else ''
                 # le holo de la carte part de ces calques (tools/amazing.py : calques_dessines) : il est refait
-                return self.send_json({'ok': True, 'calques': n, 'holo': holo_refaire(stem)})
+                return self.send_json({'ok': True, 'calques': n, 'masques': msg, 'holo': holo_refaire(stem)})
             except KeyError:
                 return self.send_json({'erreur': 'carte inconnue'}, 404)
             except Exception as e:  # noqa: BLE001

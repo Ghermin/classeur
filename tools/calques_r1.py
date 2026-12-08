@@ -126,6 +126,17 @@ def edited_r3(cid):
     return (P.MASQUES / f'{cid}(3).perso.png').exists() and P.card(cid, 3).exists()
 
 
+def dessine_r3(cid):
+    """Le calque « Personnage » dessiné à la plume sur la R3 dans l'outil des masques (tools/detourage.py ;
+    tools/.cache/masques/dessin/<carte>(3).perso.png, 1376 × 1920), à la taille des @2x ; None s'il n'y en a pas.
+    Demandé le 2026-12-09 : ce détourage sert aussi aux R1 et R2, recalées sur la R3."""
+    f = P.MASQUES / 'dessin' / f'{cid}(3).perso.png'
+    if not f.exists() or not P.card(cid, 3).exists():
+        return None
+    m = P.load_l(f, P.CARD)
+    return m if (m > .5).mean() > .01 else None
+
+
 def alpha_of(cid):
     return np.asarray(Image.open(P.card(cid, 1)).convert('RGBA').resize(P.CARD, Image.BILINEAR))[..., 3] > 127
 
@@ -765,11 +776,17 @@ def commun(cid, dispo, refaire=False):
     """Le personnage de la carte (demandé le 2026-12-07 : le même calque pour la R1, la R2 et la R3), dans le repère de
     la R3 (repere) : le masque de la R3 édité dans l'outil s'il y en a un ; sinon l'union du détourage de la R3 aux
     textes bouchés (les jambes sous le texte) et de celui de la R2 (perso_r2), chacun s'il n'est pas raté ; la R1 seule
-    si la carte n'a ni R2 ni R3 ; puis les retouches à la main. Gardé dans COMMUN."""
+    si la carte n'a ni R2 ni R3 ; puis les retouches à la main. Avant tout cela, le calque « Personnage » dessiné sur la
+    R3 (dessine_r3), s'il y en a un. Gardé dans COMMUN."""
     f = COMMUN / f'{cid}.png'
     if f.exists() and not refaire:
         return P.load_l(f, P.CARD)
     ref = repere(cid)
+    d3 = dessine_r3(cid) if ref == 3 else None
+    if d3 is not None:  # le personnage dessiné à la main sur la R3 fait foi, tel quel (sans retouches)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        P.save_l(d3, f)
+        return d3
     m1 = _isnetis(cid, 1)
     if cid in _objets():
         m1 = np.maximum(m1 if not voile(m1) else 0, birefnet(cid, 1))
@@ -797,9 +814,33 @@ def commun(cid, dispo, refaire=False):
     return m
 
 
+def recale_fin(cid, a, b, m):
+    """m (repère de la rareté a) dans celui de la rareté b, recalé au pixel près sur l'illustration (ECC affine, sur le
+    personnage et autour, au-dessus du texte) ; None s'il échoue ou s'il est aberrant. Pour le personnage dessiné à la
+    main (dessine_r3) : recale, sur des points, le décalait de quelques pixels (relevé le 2026-12-09 sur Noëlle R2)."""
+    if a == b:
+        return m
+    gris = lambda g: cv2.GaussianBlur(cv2.cvtColor(P.rgb(P.card(cid, g)), cv2.COLOR_RGB2GRAY).astype(np.float32) / 255, (0, 0), 1.5)
+    zone = cv2.dilate((m > .5).astype(np.uint8), np.ones((25, 25), np.uint8))
+    zone[int(H * .66):] = 0  # (le texte : sur l'illustration en R3, dans son cadre en R1 / R2)
+    try:
+        _, w = cv2.findTransformECC(gris(a), gris(b), np.eye(2, 3, dtype=np.float32), cv2.MOTION_AFFINE,
+                                    (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 300, 1e-6), zone, 5)
+    except cv2.error:
+        return None
+    s = np.sqrt(abs(np.linalg.det(w[:, :2])))
+    if not (.95 < s < 1.05 and np.abs(w[:, 2]).max() < 40):
+        return None
+    return cv2.warpAffine(m, w, (W, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+
+
 def perso(cid, dispo, g=1, refaire=False):
-    """Le calque perso de la rareté g : le personnage commun recalé ; si le recalage échoue, le détourage de la carte."""
-    m = recale(cid, repere(cid), g, commun(cid, dispo, refaire))
+    """Le calque perso de la rareté g : le personnage commun recalé ; si le recalage échoue, le détourage de la carte.
+    Le personnage dessiné sur la R3 est recalé au pixel près (recale_fin)."""
+    c = commun(cid, dispo, refaire)
+    m = recale_fin(cid, 3, g, c) if dessine_r3(cid) is not None else None
+    if m is None:
+        m = recale(cid, repere(cid), g, c)
     if m is None:
         m = _isnetis(cid, g)
         if cid in _objets():

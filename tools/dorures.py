@@ -12,7 +12,8 @@ des 90 R4, des 90 R3 de personnage, des 109 R3 d'action et des 28 R3 promo y est
 fixes (PV, LETTRES, à la taille 1376 × 1920), et l'or y est relevé sur la carte elle-même, par sa couleur (un jaune
 vif et clair) :
 - cadre du nom (R4) : le même sur toutes les R4 ; son gabarit est le vote des 90 R4 (or sur plus de la moitié), hors
-  des lettres : l'illustration, jaune sur certaines cartes, ne peut pas s'y mêler ;
+  des lettres : l'illustration, jaune sur certaines cartes, ne peut pas s'y mêler ; rendu symétrique, ses traits droits
+  et pleins sur toute la longueur (cadre_r4) ; Noëlle R4 le prend aussi (tools/amazing.py) ;
 - lettres : l'or de la zone des lettres ; en R3 elles sont sur une plaque crème, sans rien d'autre ; en R4 elles sont
   posées sur l'illustration : seulement sur les lettres de la R3 de la même carte (même nom, même endroit) ;
 - chiffre : l'or de la zone du chiffre, en morceaux d'au moins 900 px qui ne touchent pas le bord de la zone (un bout
@@ -115,6 +116,24 @@ def chiffre(jaune, chroma, g):
     return composantes(b, lambda st: st[4] >= mini and st[0] > 0 and st[1] > 0 and st[0] + st[2] < wb and st[1] + st[3] < hb), int(b.sum())
 
 
+def lettres_r4(cid, jaune):
+    """Les lettres du nom d'une R4 (or), et une note s'il y a lieu : l'or de la zone des lettres, seulement sur les
+    lettres de la R3 (plaque crème : rien que les lettres), recalées à 3 px près : mesuré le 2026-12-08, elles couvrent
+    98 à 100 % de l'or des lettres de la R4 (plus fin, cerné de sombre), et l'illustration, jaune sur certaines cartes,
+    ne s'y mêle plus."""
+    let = composantes(jaune & dans(LETTRES), lambda st: st[4] >= 12)
+    if not chemin(cid, '3').exists():
+        return let, ''
+    r3 = lettres_r3(or_(face(cid, '3'))[0])
+    essais = [(int((np.roll(r3, (dy, dx), (0, 1)) & let).sum()), dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)]
+    _, dx, dy = max(essais, key=lambda e: (e[0], -abs(e[1]) - abs(e[2])))
+    pres = cv2.dilate(np.roll(r3, (dy, dx), (0, 1)).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))) > 0
+    accord = (let & pres).sum() / max(1, r3.sum())
+    if accord > .45:
+        return let & pres, ''
+    return let, f'lettres de la R3 mal retrouvées ({accord:.2f}) : or de la zone tel quel'
+
+
 def lettres_r3(jaune):
     return composantes(jaune & dans(LETTRES), lambda st: st[4] >= 12)
 
@@ -174,6 +193,35 @@ def gabarits(refaire=False):
     return out
 
 
+def cadre_r4(gab):
+    """Le cadre du nom des R4, net (demandé le 2026-12-09 : il ne doit pas s'amincir au milieu ; ses traits sont
+    droits, lisses et entiers sur toute leur longueur ; il passe par-dessus tout). Le vote des R4 (gab['cadre'])
+    laissait les deux traits fins pâles et troués (l'or n'y est relevé que sur une carte sur deux, un trait fin cerné
+    de sombre) : le cadre est rendu symétrique (moyenne avec son miroir, autour de l'axe où ils s'accordent le mieux),
+    puis sa partie droite (entre les étoiles) reprend partout le profil médian de ses colonnes, chaque trait porté à
+    son plein (sa crête à 1, ses bords adoucis), comme ceux des ornements des bouts."""
+    c = gab['cadre'].astype(np.float32)
+    x0, y0, x1, y1 = PLAQUE
+    miroir = lambda m, ax: cv2.warpAffine(m, np.float32([[-1, 0, 2 * ax], [0, 1, 0]]), (W, H), flags=cv2.INTER_LINEAR)
+    axe = max(np.arange(670, 706, .5), key=lambda ax: float((c * miroir(c, ax)).sum()))
+    c = (c + miroir(c, axe)) / 2
+    # les traits fins (et ceux des ornements des bouts), relevés à moitié par le vote, portés à leur plein
+    c = np.clip((c - .08) / .3, 0, 1)
+    xa, xb = 440, int(round(2 * axe - 440))
+    p = np.median(c[y0:y1, xa:xb], axis=1)
+    q = np.zeros_like(p)
+    n, lbl = cv2.connectedComponents((p > .15).astype(np.uint8)[:, None])
+    for i in range(1, n):
+        r = lbl[:, 0] == i
+        q[r] = np.clip((p[r] / p[r].max() - .25) / .5, 0, 1)
+    droit = np.zeros_like(c)
+    droit[y0:y1, :] = q[:, None]
+    # raccord adouci sur 16 px à chaque bout de la partie droite
+    k = np.clip(np.minimum(np.arange(W) - xa, xb - np.arange(W)) / 16, 0, 1).astype(np.float32)[None, :]
+    c = c * (1 - k) + droit * k
+    return np.clip(c, 0, 1) * dans(PLAQUE)
+
+
 def trouve_hexa(f, g, gab, rayon=(50, 8)):
     """L'hexagone de la rareté sur la carte : là où elle ressemble le plus à son aspect moyen (corrélation dans la
     forme de l'hexagone, en gris), à ± rayon px de sa place moyenne. Rend (son masque plein sur la carte, la
@@ -209,20 +257,9 @@ def dorure(cid, g, gab):
     if corr < .75:
         return np.zeros((H, W), np.float32), (0, 0), f'pas d\'hexagone de rareté ({corr:.2f}) : pas de dorure', f
     if g == '4':
-        let = composantes(jaune & dans(LETTRES), lambda st: st[4] >= 12)
-        if chemin(cid, '3').exists():
-            # seulement sur les lettres de la R3 (plaque crème : rien que les lettres), recalées à 3 px près : mesuré
-            # le 2026-12-08, elles couvrent 98 à 100 % de l'or des lettres de la R4 (plus fin, cerné de sombre), et
-            # l'illustration, jaune sur certaines cartes, ne s'y mêle plus
-            r3 = lettres_r3(or_(face(cid, '3'))[0])
-            essais = [(int((np.roll(r3, (dy, dx), (0, 1)) & let).sum()), dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)]
-            _, dx, dy = max(essais, key=lambda e: (e[0], -abs(e[1]) - abs(e[2])))
-            pres = cv2.dilate(np.roll(r3, (dy, dx), (0, 1)).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))) > 0
-            accord = (let & pres).sum() / max(1, r3.sum())
-            if accord > .45:
-                let &= pres
-            else:
-                notes.append(f'lettres de la R3 mal retrouvées ({accord:.2f}) : or de la zone tel quel')
+        let, note = lettres_r4(cid, jaune)
+        if note:
+            notes.append(note)
     else:
         let = lettres_r3(jaune)
     c, brut = chiffre(jaune, chroma, g)
@@ -245,7 +282,7 @@ def dorure(cid, g, gab):
     doux_ = lambda m: cv2.GaussianBlur(m.astype(np.float32), (0, 0), .7)
     parts = [doux_(let), doux_(pv), doux_(hexa & (lum > 105))]
     if g == '4':
-        parts.append(gab['cadre'])
+        parts.append(cadre_r4(gab))
     return np.maximum.reduce(parts), (int(let.sum()), int(c.sum())), ' ; '.join(notes), f
 
 

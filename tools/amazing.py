@@ -368,10 +368,19 @@ def robe_rouge(f, perso=None, texte=None):
     yy = np.arange(H)[:, None]
     m = (((hsv[..., 0] > 150) | (hsv[..., 0] < 8)) & (hsv[..., 1] > 90) & (hsv[..., 2] > 60) & (yy > 1040) & (yy < 1700)).astype(np.uint8)
     if texte is not None:
-        tx = (texte > .3).astype(np.uint8)
+        # toute la hauteur des lignes, pas seulement la barre fine du calque texte (relevé le 2026-12-09 : un vide sans
+        # or sous la première ligne)
+        tx = cv2.dilate((texte > .3).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_RECT, (25, 45)))
         m |= tx & cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41)))
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
     if perso is not None:
+        # l'ombre de la robe (le même rouge, plus sombre) : les creux entre les morceaux sont comblés là où le rouge,
+        # même sombre, continue (demandé le 2026-12-09 : « du doré sur toute la surface »)
+        sombre = (((hsv[..., 0] > 145) | (hsv[..., 0] < 10)) & (hsv[..., 1] > 60) & (hsv[..., 2] > 30)).astype(np.uint8)
+        if texte is not None:
+            sombre |= tx
+        ferme = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (61, 61)))
+        m |= ferme & sombre & (yy > 1040) & (yy < 1700)
         return composantes(m & perso, lambda st: st[4] > 1500)
     return composantes(m, lambda st: st[4] > 8000)
 
@@ -682,6 +691,12 @@ def dorure(f, dos):
     miroir = cv2.warpAffine(cadre.astype(np.uint8), np.float32([[-1, 0, 2 * axe], [0, 1, 0]]), (W, H)) > 0
     cadre |= cv2.dilate(miroir.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & jaune & nom
     cadre = composantes(cadre, lambda st: st[4] >= 30)
+    # le cadre du nom : le gabarit net des R4 (demandé le 2026-12-09 : il passe par-dessus tout, droit et entier sur
+    # toute sa longueur ; relevé sur la carte, le cristal qui le croise le rognait), plus les lettres, prises comme
+    # sur les autres R4 (sur celles de la R3)
+    import dorures as D
+    let, _ = D.lettres_r4(CARTE, D.or_(D.face(CARTE, '4'))[0])
+    cadre = np.maximum(D.cadre_r4(D.gabarits()), let.astype(np.float32))
     pv = jaune & (cv2.erode(calque('pv'), np.ones((9, 9), np.uint8)) > .5) & (chroma > 50)
     pv = composantes(cv2.morphologyEx(pv.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)), lambda st: st[4] >= 400)
     x0, y0, x1, y1 = HEXA_RARETE
@@ -1121,7 +1136,7 @@ def traits(f, reg, zone, ct, cr, ar, bloc_texte=BLOC_TEXTE, bloc_plus=None):
     return np.clip((cv2.GaussianBlur(ln, (0, 0), .6) - .2) / .6, 0, 1) * (1 - np.clip(ct * 1.5, 0, 1))
 
 
-def foil(t):
+def foil(t, zone=None):
     """Le foil du reverse holo (comme sur poke-holo : les formes du masque, chacune à son propre niveau de gris ; demandé
     le 2026-12-08) d'après notre gravure : le niveau suit la direction locale de ses lignes (tenseur de structure). Les
     secteurs de même direction (ceux des hexagones, les rayures d'un cristal) ont le même aplat, comme sur une vraie
@@ -1135,7 +1150,19 @@ def foil(t):
         return ((ligne + 30) % 180) / 180, np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-6)
     n1, c1 = tenseur(4.0)
     niveau = np.where(c1 > .3, n1, .5)  # sans direction nette : niveau moyen
-    return cv2.medianBlur((niveau * 255).astype(np.uint8), 5).astype(np.float32) / 255
+    n = cv2.medianBlur((niveau * 255).astype(np.uint8), 5)
+    if zone is not None:
+        # zone de rayures régulières (la jupe noire) : là où une rayure se casse, la direction lue y tourne et laisse
+        # un îlot de quelques dizaines de pixels à un autre niveau, qui s'allumait seul, en point doré, quand la lumière
+        # passait (relevé le 2026-12-08) : ces îlots prennent le niveau de leur entourage (niveaux circulaires)
+        fond = cv2.medianBlur(n, 25)
+        d = np.abs(n.astype(np.int16) - fond.astype(np.int16))
+        d = np.minimum(d, 255 - d)
+        ilots = composantes((d > 30) & zone, lambda st: st[4] < 400)
+        ilots = cv2.dilate(ilots, np.ones((3, 3), np.uint8)) & zone
+        print(f'foil : {int(ilots.sum())} px en îlots repris dans la zone de rayures')
+        n = np.where(ilots > 0, fond, n)
+    return n.astype(np.float32) / 255
 
 
 def garde(m, nom):
@@ -1349,7 +1376,9 @@ def main():
           % (*detail[0], *detail[1], accord_m))
     print('  sur le dos : rangées %.2f px à %.2f° (× %.0f), colonnes %.2f px à %.2f° (× %.0f)' % (*detail_d[0], *detail_d[1]))
     maille = np.clip((somme + 1.3) / .8, 0, 1)  # les losanges : un peu plus de la moitié du pas, comme sur le scan
-    robe = robe * (1 - rouge) + maille * .85 * loin_traits * rouge
+    # sous les lignes de texte, reposées par-dessus, l'encre des lettres ne coupe pas la grille (2026-12-09)
+    lignes = cv2.GaussianBlur(cv2.dilate((calque('texte') > .3).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_RECT, (25, 45))).astype(np.float32), (0, 0), 2)
+    robe = robe * (1 - rouge) + maille * .85 * np.maximum(loin_traits, lignes) * rouge
     robe = robe * fondu(perso * (cr == 0)) * (1 - tr)
     fond_g = graves * vue
     if k2.max() > 0:
@@ -1366,10 +1395,13 @@ def main():
     # sur le personnage (robe, tablier…), à part : un reflet discret (demandé le 2026-12-08)
     dans_perso = cv2.GaussianBlur((perso * (cr == 0)).astype(np.float32), (0, 0), 1.5)
     sauve(gravure * (1 - dans_perso), 'gravure')
-    sauve(gravure * dans_perso, 'gravure-perso')
+    # la grille de la robe rouge à part (demandé le 2026-12-09 : dorée partout ; dans le reverse holo de la gravure du
+    # personnage, son niveau unique s'éteignait d'un bloc sous l'anneau sombre autour du pointeur) : calque .am-gm
+    sauve(gravure * dans_perso * (1 - rouge), 'gravure-perso')
+    sauve(gravure * dans_perso * rouge, 'gravure-maille')
     # partout le même principe physique : le niveau suit la direction des lignes ; la grille de la robe rouge, aux
     # mailles toutes identiques, n'en a qu'un (le noir : toute l'amplitude de la lumière)
-    sauve(foil(gravure.astype(np.float32)) * (1 - rouge) * (1 - lineart), 'gravure-foil')
+    sauve(foil(gravure.astype(np.float32), (noire > .5).astype(np.uint8)) * (1 - rouge) * (1 - lineart), 'gravure-foil')
     sauve(ct * dessus, 'contour')
     # la couleur du trait imprimé, le long du contour et des traits intérieurs (les deux calques la prennent)
     sauve_couleur(couleur_trait(f, np.maximum(ct, tr) * dessus), 'contour-couleur')
@@ -1387,7 +1419,7 @@ def main():
     jd = np.median(f[jaunes].reshape(-1, 3), axis=0)[::-1]
     cc = np.median(f[(cr > 0) & (orbes == 0) & (libre > .5)].reshape(-1, 3), axis=0)[::-1]
     hexa = lambda c: '#' + ''.join(f'{int(v):02x}' for v in c)
-    print(f"AMAZING : ['{CARTE}#4', '{hexa(jd)},{hexa(cc)},c']")
+    print(f"AMAZING : ['{CARTE}#4', '{hexa(jd)},{hexa(cc)},cm']")
 
 
 if __name__ == '__main__':

@@ -42,6 +42,10 @@
   .lay i { width: 14px; height: 14px; margin: 0 3px; border-radius: 4px; flex: none; }
   .lay span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lay small { color: var(--muted); font-size: 11px; }
+  #demande { background: #23232b; color: inherit; border: 1px solid var(--acc); border-radius: 10px; padding: 14px 16px; max-width: 420px; }
+  #demande::backdrop { background: rgb(0 0 0 / .5); }
+  #demande .row { justify-content: flex-end; gap: 8px; }
+  .lay input.lay-nom { flex: 1; min-width: 0; font: inherit; color: inherit; background: #1d1d24; border: 1px solid var(--acc); border-radius: 4px; padding: 1px 4px; }
   #lay-box .row, #sel-box .row, #pen-box .row { margin-top: 6px; }
   #lay-box .btn, #sel-box .btn, #pen-box .btn { padding: 5px 8px; }
   #lay-info, #sel-box small { color: var(--muted); display: block; font-size: 12px; line-height: 1.4; margin-top: 6px; }
@@ -245,7 +249,7 @@ function setMaskFrom(img) {
 }
 async function openCard(id, memes = false) {
   // memes : la même carte rechargée (son masque remis à l'automatique), ses calques dessinés restent tels quels
-  if (!memes && st.dirty && !confirm('Des changements ne sont pas enregistrés. Changer de carte quand même ?')) return;
+  if (!memes && st.dirty && !await demande('Des changements ne sont pas enregistrés. Changer de carte quand même ?')) return;
   const c = st.cards.find((k) => k.id === id);
   if (!c) return;
   st.cur = c;
@@ -698,15 +702,46 @@ function layMove(d) {
   laySnap(); lay.list.splice(i, 1); lay.list.splice(j, 0, a);
   laySync(); draw();
 }
-function layRename(l) {
-  const n = (prompt('Nom du calque', l.nom) || '').trim().slice(0, 40);
-  if (!n || n === l.nom) return;
-  laySnap(); l.nom = n; laySync();
+function demande(msg) {
+  // une question oui / non dans la page (le panneau de l'appli n'a ni confirm() ni prompt())
+  return new Promise((ok) => {
+    const d = $('#demande');
+    $('#demande-msg').textContent = msg;
+    const fin = (v) => { d.close(); $('#demande-oui').onclick = $('#demande-non').onclick = d.oncancel = null; ok(v); };
+    $('#demande-oui').onclick = () => fin(true);
+    $('#demande-non').onclick = () => fin(false);
+    d.oncancel = (e) => { e.preventDefault(); fin(false); };
+    d.showModal();
+    $('#demande-non').focus();
+  });
 }
-function layDel() {
+function layRename(l) {
+  // sur place, dans la liste (le panneau de l'appli n'a pas de prompt()) : Entrée garde le nom, Échap l'annule
+  if (lay.act !== l.id) layPick(l.id);
+  const row = [...$('#lay-list').children].find((d) => d.classList.contains('on'));
+  const s = row && row.querySelector('span');
+  if (!s) return;
+  const i = document.createElement('input');
+  i.type = 'text'; i.value = l.nom; i.maxLength = 40; i.className = 'lay-nom';
+  let fini = false;
+  const fin = (garder) => {
+    if (fini) return;
+    fini = true;
+    const n = i.value.trim().slice(0, 40);
+    if (garder && n && n !== l.nom) { laySnap(); l.nom = n; }
+    laySync();
+  };
+  i.addEventListener('click', (e) => e.stopPropagation());
+  i.addEventListener('dblclick', (e) => e.stopPropagation());
+  i.addEventListener('keydown', (e) => { if (e.key === 'Enter') fin(true); else if (e.key === 'Escape') fin(false); });
+  i.addEventListener('blur', () => fin(true));
+  s.replaceWith(i);
+  i.focus(); i.select();
+}
+async function layDel() {
   const a = layAct();
   if (!a || (sansMasque() && lay.list.length < 2)) return;  // (une R4 garde au moins un calque : elle n'a pas de masque)
-  if (a.objs.length && !confirm(`Supprimer le calque « ${a.nom} » et ses ${a.objs.length} tracés ?`)) return;
+  if (a.objs.length && !await demande(`Supprimer le calque « ${a.nom} » et ses ${a.objs.length} tracés ?`)) return;
   laySnap(); lay.list = lay.list.filter((l) => l !== a); layPick(null, true);
 }
 async function loadLayers(id) {
@@ -742,7 +777,7 @@ async function layContour() {
   // le contour du masque (pixels), relevé en tracés de plume à courbes, devient les tracés du calque actif
   const a = layAct();
   if (!a || !st.cur) return;
-  if (a.objs.length && !confirm(`Remplacer les ${a.objs.length} tracés du calque « ${a.nom} » par le contour du masque (pixels) ?`)) return;
+  if (a.objs.length && !await demande(`Remplacer les ${a.objs.length} tracés du calque « ${a.nom} » par le contour du masque (pixels) ?`)) return;
   const id = st.cur.id, eps = (.5 + 3.5 * (1 - $('#p-eps').value / 100) ** 2).toFixed(2);
   status('Relevé du contour du masque en courbes…');
   const r = await fetch(`/api/contour?eps=${eps}&courbes=1`, { method: 'POST', body: await maskPngBlob() });
@@ -1252,7 +1287,7 @@ function penApply() {
 async function penContour(suite = false) {
   if (!st.cur) return;
   if (layAct()) { if (!suite) layContour(); return; }
-  if (!suite && pen.paths.some((p) => p.orig && penChanged(p)) && !confirm('Le contour a été modifié sans être appliqué. Le relever de nouveau quand même ?')) return;
+  if (!suite && pen.paths.some((p) => p.orig && penChanged(p)) && !await demande('Le contour a été modifié sans être appliqué. Le relever de nouveau quand même ?')) return;
   const id = st.cur.id;
   if (!suite) status('Plume : relevé du contour…');
   const eps = (.4 + 6 * (1 - $('#p-eps').value / 100) ** 2).toFixed(2);
@@ -1443,7 +1478,7 @@ $('#s-bas').onclick = () => selOrdre(false);
 $('#s-del').onclick = selDelete;
 $('#p-contour').onclick = () => penContour();
 $('#p-ok').onclick = () => { if (pen.open && pen.open.pts.length >= 3 && !pen.from) { penSnap(); penClose(); penSync(); } else if (!layAct()) penApply(); };
-$('#p-non').onclick = () => { if (!penPending() || confirm('Effacer les tracés de la plume ? Le masque ne change pas.')) penReset(); };
+$('#p-non').onclick = async () => { if (!penPending() || await demande('Effacer les tracés de la plume ? Le masque ne change pas.')) penReset(); };
 $('#p-rond').onclick = () => penRond(false, true);
 $('#p-angle').onclick = () => penRond(false, false);
 $('#p-rond-t').onclick = () => penRond(true, true);
@@ -1483,7 +1518,7 @@ async function save() {
   if (j.holo) suivreHolo(st.cur.id);
 }
 async function reset() {
-  if (!st.cur || !confirm('Effacer le masque édité de cette carte et revenir au détourage automatique ?')) return;
+  if (!st.cur || !await demande('Effacer le masque édité de cette carte et revenir au détourage automatique ?')) return;
   status('Retour au masque automatique…');
   const r = await fetch(`/api/masque/${encodeURIComponent(st.cur.id)}`, { method: 'DELETE' });
   const j = await r.json();
@@ -1549,5 +1584,6 @@ addEventListener('resize', fit);
   openCard(st.cards.some((c) => c.id === want) ? want : st.cards[0]?.id);
 })();
 </script>
+<dialog id="demande"><p id="demande-msg"></p><div class="row"><button class="btn" id="demande-non">Annuler</button><button class="btn" id="demande-oui">Oui</button></div></dialog>
 </body>
 </html>

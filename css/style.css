@@ -496,11 +496,10 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    brille dans le jaune dominant de la carte (--am-j) ou la couleur de ses cristaux (--am-c). Masques de tools/amazing.py,
    relevés sur le scan de la vraie carte (app.js, AMAZING) :
    .am-gr  la gravure (--am-gr : ses traits en clair ; fond en nid d'abeilles d'hexagones, rayures propres à chaque
-           cristal, arcs du tablier, là où le scan de la face la montre ; sur la robe, le tissage (partie noire) et la maille (partie rouge) relevés sur le dos) : des bandes d'or qui glissent quand
-           on bouge la carte, allumées en color-dodge, plus vives autour de la lumière ;
+           cristal, arcs du tablier, là où le scan de la face la montre) : comme le « reverse holo » de poke-holo, un
+           anneau de lumière autour du pointeur et une diagonale qui glisse, en différence avec la texture, en color-dodge ;
    .am-gp  la gravure sur le personnage (maille à trous en losange de la partie noire de la robe, maille de la
-           rouge, arcs du tablier) : un reflet discret, à peine doré, sans paillettes, qui bouge très peu (larges
-           bandes or douces qui glissent) ;
+           rouge, arcs du tablier) : le même reverse holo, discret et à peine doré, en screen ;
    .am-pa  des paillettes (css/paillettes.webp, deux couches décalées) sur la gravure, qui scintillent près de la lumière ;
    .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le masque est la crête fine du trait clair
            imprimé) : un métal irisé, comme le contour, dans la couleur des cristaux avec des reflets nacrés, en bandes
@@ -522,6 +521,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   /* un très léger flare arc-en-ciel qui glisse sur les contours (cristaux et personnage), demandé le 2026-12-08 */
   --am-flare: linear-gradient(115deg, transparent 0%, hsl(340 100% 78% / .22) 14%, hsl(45 100% 72% / .18) 28%,
     hsl(140 90% 72% / .2) 42%, hsl(195 100% 76% / .22) 56%, hsl(265 100% 80% / .2) 70%, transparent 86%);
+  --am-rv-anneau: radial-gradient(circle at var(--mx) var(--my), #fff 5%, #000 50%, #fff 80%);
+  --am-rv-diag: linear-gradient(-45deg, #000 15%, #fff, #000 85%);
   --am-or: repeating-linear-gradient(133deg,
     var(--am-j1) 0%, var(--am-j2) 4%, var(--am-j3) 8%, var(--am-j4) 10%, var(--am-j3) 12%, var(--am-j2) 16%, var(--am-j1) 20%);
 }
@@ -529,32 +530,33 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
 }
 .cf.big.am .am-gr {
-  background-image:
-    radial-gradient(circle at var(--mx) var(--my), rgb(255 250 230 / .4) 0, rgb(255 250 230 / .12) 14cqi, transparent 42cqi),
-    var(--am-or);
-  background-size: 100% 100%, 400% 800%;
-  background-position: 0 0, calc(50% + (50% - var(--bgx)) * 2.4) calc(50% + (50% - var(--bgy)) * 2.4);
+  /* comme le « reverse holo » de poke-holo.simey.me (demandé le 2026-12-08 ; sa technique, pas son code) : un anneau de
+     lumière autour du pointeur (clair au centre, sombre à mi-distance, clair au loin) adouci sur une diagonale
+     noir-blanc-noir qui glisse avec l'inclinaison, en différence avec la texture elle-même : ses traits s'allument ou
+     s'éteignent selon où tombe la lumière ; contrasté, en color-dodge, plus fort quand le pointeur est près du centre.
+     La diagonale traverse toute la carte (--mx, --my : 0 à 100 %, pas --bgx qui ne va que de 30 à 70 %) ; sous la
+     gravure, des niveaux de gris en taches (css/reflets.webp) : chaque endroit de la texture a son niveau, la lumière
+     qui glisse en allume d'autres à chaque position, comme le foil (une texture presque blanche s'éclairait en bloc) */
+  background-image: var(--am-rv-anneau), var(--am-rv-diag), var(--am-gr), url("reflets.webp");
+  background-size: 120% 120%, 200% 200%, 100% 100%, 45cqi 45cqi;
+  background-position: center, var(--mx) var(--my), center, 0 0;
+  background-blend-mode: soft-light, difference, multiply, normal;
+  filter: brightness(.65) contrast(1.6);
   mix-blend-mode: color-dodge;
-  opacity: calc(var(--am) * .8);
+  opacity: calc(1 - var(--hyp) * .45);
   -webkit-mask: var(--am-gr) center / 100% 100% no-repeat luminance;
   mask: var(--am-gr) center / 100% 100% no-repeat luminance;
 }
 .cf.big.am .am-gp {
-  /* la gravure sur le personnage (robe, tablier) : un reflet discret, à peine doré, surtout près de la lumière ;
-     un fond or doux en larges bandes qui glissent un peu quand on bouge la carte (demandé le 2026-12-08 : la texture
-     réagit très légèrement au mouvement) */
-  background-image:
-    radial-gradient(circle at var(--mx) var(--my), rgb(255 250 235 / .7) 0, rgb(255 250 235 / .25) 14cqi, transparent 40cqi),
-    linear-gradient(115deg, transparent 40%, rgb(255 252 240 / .45) 50%, transparent 60%),
-    linear-gradient(125deg, rgb(from var(--am-j3) r g b / .4) 0%, rgb(from var(--am-j4) r g b / .7) 18%,
-      rgb(from var(--am-j3) r g b / .4) 36%, rgb(from var(--am-j2) r g b / .3) 52%, rgb(from var(--am-j3) r g b / .45) 68%,
-      rgb(from var(--am-j4) r g b / .65) 84%, rgb(from var(--am-j3) r g b / .4) 100%);
-  background-size: 100% 100%, 300% 300%, 300% 300%;
-  background-position: 0 0, var(--bgx) var(--bgy),
-    calc(50% + (50% - var(--bgx)) * 1.6) calc(50% + (50% - var(--bgy)) * 1.6);
-  background-blend-mode: screen, screen, normal;
-  mix-blend-mode: screen;  /* se voit aussi sur le noir (soft-light n'y fait rien) */
-  opacity: calc(.2 + var(--am) * .25);
+  /* la gravure sur le personnage (robe, tablier) : le même reverse holo que le fond (demandé le 2026-12-08), mais
+     discret et à peine doré ; en screen pour se voir aussi sur le noir de la robe (color-dodge n'y fait rien) */
+  background-image: var(--am-rv-anneau), var(--am-rv-diag), url("reflets.webp");
+  background-size: 120% 120%, 200% 200%, 45cqi 45cqi;
+  background-position: center, var(--mx) var(--my), 0 0;
+  background-blend-mode: soft-light, difference, normal;
+  filter: brightness(.7) contrast(1.6) sepia(.35);
+  mix-blend-mode: screen;
+  opacity: calc(.55 - var(--hyp) * .2);
   -webkit-mask: var(--am-gp) center / 100% 100% no-repeat;
   mask: var(--am-gp) center / 100% 100% no-repeat;
 }

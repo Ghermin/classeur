@@ -77,7 +77,11 @@ NOIR_DES = 1085  # la partie noire de la robe, sous la ceinture
 # texture de la partie rouge de la robe, relevée sur le dos (spectre, le 2026-12-08) : ondes (période en px, angle en °, poids)
 MAILLE = [(12.8, 0, 1.0), (12.8, 90, 1.0), (9.05, 45, .6), (9.05, 135, .6)]  # partie rouge : maille claire, points sombres
 RAYURES = [(6.7, 6, 1.0), (14.1, 84, .3)]  # partie noire : rayures fines presque verticales
-BLOC_TEXTE = (60, 1405, 1300, 1890)  # sous le texte, les traits viennent du scan
+BLOC_TEXTE = (60, 1405, 1300, 1890)
+# repère de l'utilisateur (688 × 960, demandé le 2026-12-08) : en vert, les éclats clairs des cristaux du bas à droite à
+# remplir (sur toute leur largeur) ; seulement cette zone, ceux de gauche sont bien faits par la détection
+REPERE = CACHE / f'{CARTE}.repere.webp'
+ECLATS_ZONE = (880, 1300)  # x, y : en bas à droite  # sous le texte, les traits viennent du scan
 
 
 def doux():
@@ -337,7 +341,43 @@ def cristaux(f, reg):
     ar = cv2.GaussianBlur(ar, (0, 0), .6)
     disque = cv2.GaussianBlur(cv2.erode(orbes, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .8)
     ar = np.maximum(ar, disque)  # les orbes : le disque lui-même (pas d'arête imprimée)
+    ar = np.maximum(ar, eclats_bas_droite(f))
     return np.maximum(cr, orbes), ar, orbes
+
+
+def eclats_bas_droite(f):
+    """Les éclats clairs des cristaux du bas à droite, sur toute leur largeur : là où le repère de l'utilisateur les
+    marque en vert, le clair de la carte elle-même (ses bords, pas ceux du repère)."""
+    if not REPERE.exists():
+        return np.zeros((H, W), np.float32)
+    ref = cv2.imread(str(REPERE)).astype(np.float32)
+    vert = cv2.resize(np.clip((ref[..., 1] - ref[..., 2] - 60) / 80, 0, 1), (W, H), interpolation=cv2.INTER_LINEAR)
+    yy, xx = np.mgrid[:H, :W]
+    zone = (xx >= ECLATS_ZONE[0]) & (yy >= ECLATS_ZONE[1])
+    guide = cv2.dilate(((vert > .5) & zone).astype(np.uint8), np.ones((11, 11), np.uint8))
+    clair = np.clip((lab(f, .7)[0] - 222) / 14, 0, 1) * guide
+    clair = cv2.morphologyEx(clair.astype(np.float32), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    return cv2.GaussianBlur(clair, (0, 0), .6)
+
+
+def contour_dessine(f, silhouette, cr):
+    """Le contour du personnage tel qu'il est dessiné sur la carte (demandé le 2026-12-08 : un contour refait d'après
+    la silhouette paraissait posé par-dessus) : le trait sombre imprimé, sur toute son épaisseur, dans une bande autour
+    du bord de la silhouette ; là où la carte n'a pas de trait (ruban flou de droite), le bord lisse, plus doux."""
+    lf = lab(f, .6)[0]
+    sombre = cv2.GaussianBlur(lf, (0, 0), 5) - lf  # plus sombre que ses alentours : le trait
+    d_in = cv2.distanceTransform(silhouette, cv2.DIST_L2, 5)
+    d_out = cv2.distanceTransform(1 - silhouette, cv2.DIST_L2, 5)
+    bande = np.clip((11 - d_in) / 3, 0, 1) * np.clip((14 - d_out) / 3, 0, 1)
+    trait = np.clip((sombre - 3) / 7, 0, 1) * bande
+    garde = composantes((trait > .35).astype(np.uint8), lambda st: max(st[2], st[3]) >= 30)
+    trait = cv2.GaussianBlur(trait * cv2.dilate(garde, np.ones((5, 5), np.uint8)), (0, 0), .5)
+    sans = cv2.dilate((trait > .35).astype(np.uint8), np.ones((15, 15), np.uint8)) == 0
+    lisse = cv2.GaussianBlur(contour(silhouette) * sans, (0, 0), 1.0) * .55
+    pres_cr = cv2.GaussianBlur(cv2.dilate(cr, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 2)
+    c = np.maximum(trait, lisse) * (1 - pres_cr)
+    c[:4], c[-4:], c[:, :4], c[:, -4:] = 0, 0, 0, 0
+    return c
 
 
 def cretes(lum, s):
@@ -394,6 +434,22 @@ def paillettes(graine=7, n=1400, cote=384):
     Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(ROOT / 'css' / 'paillettes.webp', quality=88, method=6)
 
 
+def reflets(graine=11, cote=512):
+    """Tuile de niveaux de gris doux (se raccorde sur ses bords), taches de ~10 à 60 px : posée sous la gravure pour
+    le reverse holo (css/reflets.webp), elle donne à chaque endroit de la texture son propre niveau ; la lumière qui
+    glisse en allume alors d'autres à chaque position, comme le foil des reverse holo."""
+    rng = np.random.default_rng(graine)
+    t = np.zeros((cote, cote), np.float32)
+    for s, w in ((5, .5), (12, .8), (28, 1.0)):
+        n = rng.standard_normal((cote, cote)).astype(np.float32)
+        n = np.real(np.fft.ifft2(np.fft.fft2(n) * np.fft.fft2(np.fft.ifftshift(
+            np.exp(-((np.arange(cote) - cote // 2)[:, None] ** 2 + (np.arange(cote) - cote // 2)[None] ** 2) / (2 * s * s))))))
+        t += w * n / n.std()
+    t = (t - t.min()) / (t.max() - t.min())
+    t = np.clip((t - .5) * 1.6 + .5, 0, 1)
+    Image.fromarray((t * 255 + .5).astype(np.uint8)).convert('RGB').save(ROOT / 'css' / 'reflets.webp', quality=88, method=6)
+
+
 def sauve(m, nom):
     d = ROOT / 'img' / CARTE.split('-')[0] / 'holo'
     d.mkdir(exist_ok=True)
@@ -420,6 +476,10 @@ def main():
     jv = jambe_vue(f)
     silhouette = np.maximum.reduce([ia, jv, ruban(f)])
     cr, ar, orbes = cristaux(f, dos)
+    # un reflet dans l'œil passe pour une orbe : pas d'orbe à l'intérieur du personnage
+    oeil = cv2.dilate(orbes & cv2.erode(ia, np.ones((15, 15), np.uint8)), np.ones((7, 7), np.uint8))
+    ar = ar * (1 - oeil)
+    orbes, cr = orbes * (1 - oeil), cr * (1 - oeil)
     # pas de contour sur les jambes derrière les cristaux (seulement sur celle qui passe entre deux)
     derriere = cv2.dilate(poly(JAMBES), np.ones((9, 9), np.uint8)) & (cv2.dilate(jv, np.ones((15, 15), np.uint8)) == 0)
     derriere = cv2.GaussianBlur(derriere.astype(np.float32), (0, 0), 3)
@@ -432,7 +492,7 @@ def main():
     libre_traits = 1 - np.maximum(encre, autres)
     libre = 1 - np.maximum(cv2.dilate(calque('texte'), np.ones((5, 5))), autres)
 
-    ct = contour(silhouette) * (1 - derriere) * (1 - cv2.GaussianBlur(cr.astype(np.float32), (0, 0), 2))
+    ct = contour_dessine(f, silhouette, cr) * (1 - derriere)
     tr = traits(f, dos, cv2.dilate(perso, np.ones((9, 9), np.uint8)), ct, cr, ar)
 
     # gravure : celle du dos (nette : hexagones du fond, rayures des cristaux, arcs du tablier, anneaux derrière le
@@ -483,6 +543,7 @@ def main():
     for vieux in ('lignes', 'cristaux'):
         (ROOT / 'img' / CARTE.split('-')[0] / 'holo' / f'{CARTE}(4).{vieux}.webp').unlink(missing_ok=True)
     paillettes()
+    reflets()
     # couleurs pour AMAZING (js/app.js) : jaune dominant de la carte, couleur des cristaux
     lum, teinte, chroma = lab(f)
     jaunes = (teinte > 70) & (teinte < 100) & (chroma > 35) & (libre > .5)

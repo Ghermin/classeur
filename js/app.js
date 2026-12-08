@@ -110,16 +110,29 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // personnage, texte, goutte… ; sans calques : img/cadre-2.webp, commun), et (js/couleurs.js) --c1 à --c3, la couleur du
 // liseré imprimé et deux nuances, pour son reflet ; --lum, la clarté du fond (force du holo « cosmos ») ; --cos, où
 // commence son ciel (css/cosmos-*.webp), propre à chaque carte et toujours le même ; --aox, --aoy, où part son arc-en-ciel.
-// R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x.
+// R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x, sauf
+// les cartes d'AMAZING (ci-dessous).
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
-// Holo « amazing » (essai sur Noëlle R4, demandé le 2026-12-08 ; tools/amazing.py, d'après le scan de la vraie carte) :
-// à la place du holo des R1, la gravure du scan et des paillettes dans le jaune de la carte (pas d'arc-en-ciel), le
-// contour et les traits du personnage, l'arête des cristaux brillants. Masques dans img/<série>/holo/ (--am-gr
-// gravure, --am-gp gravure sur le personnage, --am-ct contour, --am-tr traits, --am-ar arêtes des cristaux) ; valeurs : jaune dominant de la carte,
-// couleur de ses cristaux (affichées par tools/amazing.py). Carte en grand
-// seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
-const AMAZING = new Map([['GCG01B-C014#4', '#b88a50,#e7c985']]);
+// Holo « amazing » (demandé le 2026-12-08 ; d'après le scan de la vraie carte : tools/amazing.py pour Noëlle R4,
+// tools/amazing_faces.py pour les autres R4 scannées de face) : à la place du holo des R1, la gravure du scan
+// dans la couleur dominante de la carte (pas d'arc-en-ciel), le contour et les traits du personnage, et
+// les traits clairs imprimés, brillants (arête des cristaux de Noëlle ; éclairs, arêtes des cubes, méduses… sur les
+// autres). Masques dans img/<série>/holo/ (--am-gr gravure, --am-gp gravure sur le personnage, --am-gf son foil,
+// --am-ct contour, --am-tr traits, --am-ar traits clairs, --am-do dorures) ; valeurs : couleur dominante de la carte,
+// puis couleur de ses cristaux ou la même en clair, puis des lettres : « s » si son fond est sombre (classe .am-s : la
+// gravure du fond en lumière colorée, l'éclaircissement ne ressortant que sur un fond clair), « d » si elle a un
+// masque de dorures (cadre du nom, nom, PV, rareté : calque .am-do), « c » si son contour brille dans la couleur du
+// trait imprimé (image contour-couleur, --am-cc ; classe .am-cc) plutôt qu'en arc-en-ciel. Si ses calques sont publiés, son
+// texte est reposé par-dessus le holo (.am-tx : l'image de la carte, découpée par le calque du texte, --am-tx) : la
+// gravure et les traits passent dessous sans s'interrompre ; affichées par les deux outils. Carte en grand seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
+const AMAZING = new Map([
+  ['GCG01B-C014#4', '#b7894f,#e7c885,dc'],
+  ['GCG01B-C008#4', '#857cbc,#b9a9e4,s'],
+  ['GCG01B-C018#4', '#bac971,#cfe986,s'],
+  ['GCG02B-C023#4', '#808dd8,#bfb5f1,s'],
+  ['GCG02B-C035#4', '#945ea9,#e8befd,s'],
+]);
 const holoUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/holo/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
 // Vignettes de la grille (lazy) : hors R2 (leur ciel reste un peu visible au repos), leurs effets sont nuls au repos et elles ne s'inclinent qu'à la souris ; leur
 // masque n'est donc chargé qu'au premier survol (data-fm, posé par le survol de la grille) : rien au doigt.
@@ -144,8 +157,12 @@ function shineAttrs(id, g, { lazy = false } = {}) {
     vars.push(`--aox:${h2 % 100}%`, `--aoy:${(h2 >>> 8) % 100}%`);
   }
   if (!lazy && AMAZING.has(`${id}#${g}`)) {
-    const [j, c] = AMAZING.get(`${id}#${g}`).split(',');
-    for (const [v, k] of [['gr', 'gravure'], ['gp', 'gravure-perso'], ['gf', 'gravure-foil'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']]) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
+    const [j, c, plus = ''] = AMAZING.get(`${id}#${g}`).split(',');
+    const masques = [['gr', 'gravure'], ['gp', 'gravure-perso'], ['gf', 'gravure-foil'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']];
+    if (plus.includes('d')) masques.push(['do', 'dorure']);
+    if (plus.includes('c')) masques.push(['cc', 'contour-couleur']);
+    if (CALQUES.has(`${id}#${g}`)) vars.push(`--am-tx:url('${calqueUrl(id, g, 'texte')}')`);
+    for (const [v, k] of masques) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
     vars.push(`--am-j:${j}`, `--am-c:${c}`);
   }
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
@@ -188,9 +205,13 @@ function faceHtml(card, g, { big = false } = {}) {
       <img class="cf-photo cf-hd" src="${photo.replace(/\.webp$/, '@2x.webp')}" alt="" draggable="false" decoding="async">`
       : `<img class="cf-photo" src="${photo}" alt="" draggable="false" decoding="async" loading="lazy">`;
     const am = AMAZING.has(`${card.id}#${g}`);
-    const amHtml = am && big ? '<i class="am-gr"></i><i class="am-gp"></i><i class="am-pa"></i><i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>' : '';
+    const amPlus = am ? AMAZING.get(`${card.id}#${g}`).split(',')[2] || '' : '';
+    const amS = amPlus.includes('s');
+    // le texte de la carte par-dessus le holo (les dorures, elles, par-dessus le texte : l'hexagone de la rareté)
+    const amTx = am && big && hasCalques(card.id, g) ? `<i class="am-tx" style="background-image:url('${photo.replace(/\.webp$/, '@2x.webp')}'),url('${photo}')"></i>` : '';
+    const amHtml = am && big ? `<i class="am-gr"></i><i class="am-gp"></i><i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>${amTx}${amPlus.includes('d') ? '<i class="am-do"></i>' : ''}` : '';
     return `
-    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}"${shine.style}>
+    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}"${shine.style}>
       ${imgs}
       <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
     </div>`;

@@ -11,12 +11,23 @@ raretés (la R3 sert aussi aux R1 et R2 : tools/personnage.py, tools/calques_r1.
 (tools/masques.py), et change MASQUES dans sw.js, une fois par commit. « Revenir à l'automatique » efface le masque
 édité : la carte reprend le détourage automatique, comme toutes les cartes sans masque édité.
 Le site est servi aussi (http://127.0.0.1:8766/index.html) pour voir le résultat avec le bouton « Masques ».
+
+Calques du holo « amazing » (depuis le 2026-12-08, Noëlle R4) : tools/amazing.py garde chacun de ses masques sans perte
+dans tools/.cache/masques/<carte>.holo.<nom>.png ; l'outil les montre, cochés un à un, chacun dans sa couleur, du
+dessous au dessus (HOLO), pour voir comment ils sont agencés. Un seul s'édite pour le moment (demandé le 2026-12-08) :
+la zone du personnage. C'est le masque du personnage de l'outil : une fois enregistré, il fait foi pour le holo (son
+contour, sa gravure : personnage_dessine dans tools/amazing.py), qui est recalculé en tâche de fond (HOLO_GEN, quelques
+minutes, en priorité basse ; /api/holo-etat/<carte> dit où il en est). « Partir de la zone du holo » reprend comme
+masque le personnage tel que le holo le voit. Zoom : molette, boutons en bas à gauche, + et − (jusqu'à 16 fois, pixels
+nets), pour dessiner au pixel près.
 """
 import io
 import re
+import os
 import subprocess
 import sys
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -36,6 +47,10 @@ PORT = 8766
 STEM = re.compile(r'^GCG[0-9A-Z]*-[A-Z]*\d+\([34]\)$')
 lock = threading.Lock()
 lock_zones = threading.Lock()
+lock_holo = threading.Lock()
+# cartes dont le holo se recalcule quand la zone du personnage change : le script qui le fait
+HOLO_GEN = {'GCG01B-C014(4)': 'amazing.py'}
+_holo = {}
 _jpeg = {}
 
 
@@ -53,8 +68,66 @@ def cards():
             stem = f'{cid}({g})'
             if personnage.source(stem).exists():
                 out.append({'id': stem, 'card': cid, 'g': g, 'name': n.get(cid, cid),
-                            'edited': (MASQUES / f'{stem}.png').exists()})
+                            'edited': (MASQUES / f'{stem}.png').exists(), 'holo': bool(holo(stem))})
     return out
+
+
+# Calques du holo « amazing », du dessous au dessus : nom du fichier, titre, couleur de repère
+HOLO = [('gravure', 'Gravure du fond', '#5ec8ff'), ('silhouette', 'Personnage (zone du holo)', '#ffffff'),
+        ('gravure-perso', 'Gravure du personnage', '#ff7ac8'), ('gravure-foil', 'Foil (niveau de chaque secteur)', '#c0c0c0'),
+        ('traits', 'Traits du dessin', '#b06bff'), ('contour', 'Contour (trait imprimé)', '#ff5a5a'),
+        ('cristaux', 'Cristaux (calque à part, sans gravure)', '#ffd93d'), ('aretes', 'Arêtes, orbes et éclats', '#6bff95'),
+        ('dorure', 'Dorures (nom, PV, rareté)', '#ffa820')]
+
+
+def holo(stem):
+    """Les calques du holo gardés pour cette carte."""
+    return [{'nom': n, 'titre': t, 'couleur': c} for n, t, c in HOLO if (MASQUES / f'{stem}.holo.{n}.png').exists()]
+
+
+def holo_refaire(stem):
+    """Relance le holo de la carte en tâche de fond (sa zone du personnage a changé) ; un seul calcul à la fois :
+    demandé pendant un calcul, il sera refait à la fin."""
+    gen = HOLO_GEN.get(stem)
+    if not gen:
+        return False
+    with lock_holo:
+        e = _holo.setdefault(stem, {})
+        if e.get('etat') == 'en cours':
+            e['encore'] = True
+            return True
+        e.update(etat='en cours', debut=time.time(), msg='', encore=False)
+    threading.Thread(target=_holo_calcul, args=(stem, gen), daemon=True).start()
+    return True
+
+
+def _holo_calcul(stem, gen):
+    env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
+    while True:
+        try:
+            r = subprocess.run([sys.executable, str(HERE / gen)], cwd=ROOT, capture_output=True, text=True,
+                               encoding='utf-8', errors='replace', env=env)
+            ok, msg = r.returncode == 0, (r.stderr or r.stdout or '')[-600:]
+        except Exception as err:  # noqa: BLE001
+            ok, msg = False, str(err)
+        with lock_holo:
+            e = _holo[stem]
+            if e.get('encore'):
+                e.update(encore=False, debut=time.time())
+                continue
+            e.update(etat='fait' if ok else 'erreur', fin=time.time(), msg='' if ok else msg)
+        if ok:
+            bump_img()
+        return
+
+
+def holo_etat(stem):
+    with lock_holo:
+        e = dict(_holo.get(stem, {}))
+    if e.get('etat') == 'en cours':
+        e['depuis'] = int(time.time() - e['debut'])
+    return {'etat': e.get('etat', ''), 'depuis': e.get('depuis', 0), 'fin': e.get('fin', 0), 'msg': e.get('msg', ''),
+            'recalcule': stem in HOLO_GEN}
 
 
 def check(stem):
@@ -176,6 +249,15 @@ class Handler(SimpleHTTPRequestHandler):
             if path.startswith('/api/zones/'):
                 gros = 'gros=1' in urlparse(self.path).query
                 return self.send_bytes(zones_png(check(path[11:]), gros=gros), 'image/png')
+            if path.startswith('/api/holo-etat/'):
+                return self.send_json(holo_etat(check(path[15:])))
+            if path.startswith('/api/holo/'):
+                stem, _, nom = path[10:].partition('/')
+                if not nom:
+                    return self.send_json(holo(check(stem)))
+                if nom not in [h[0] for h in HOLO] or not (f := MASQUES / f'{check(stem)}.holo.{nom}.png').exists():
+                    raise KeyError(nom)
+                return self.send_bytes(f.read_bytes(), 'image/png')
         except KeyError:
             return self.send_json({'erreur': 'carte inconnue'}, 404)
         return super().do_GET()
@@ -210,7 +292,7 @@ class Handler(SimpleHTTPRequestHandler):
                 im.save(tmp, 'PNG')
                 tmp.replace(MASQUES / f'{stem}.png')
                 msg = refresh(stem)
-            return self.send_json({'ok': True, 'masques': msg})
+            return self.send_json({'ok': True, 'masques': msg, 'holo': holo_refaire(stem)})
         except KeyError:
             return self.send_json({'erreur': 'carte inconnue'}, 404)
         except Exception as e:  # noqa: BLE001
@@ -225,7 +307,7 @@ class Handler(SimpleHTTPRequestHandler):
             with lock:
                 (MASQUES / f'{stem}.png').unlink(missing_ok=True)
                 msg = refresh(stem)
-            return self.send_json({'ok': True, 'masques': msg})
+            return self.send_json({'ok': True, 'masques': msg, 'holo': holo_refaire(stem)})
         except KeyError:
             return self.send_json({'erreur': 'carte inconnue'}, 404)
         except Exception as e:  # noqa: BLE001

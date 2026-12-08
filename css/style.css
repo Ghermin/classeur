@@ -492,25 +492,36 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 }
 
 /* Holo « amazing » (essai sur Noëlle R4, demandé le 2026-12-08), comme l'« amazing rare » de poke-holo.simey.me (sa
-   technique, pas son code ni ses images). Remplace le holo des R1 (.holo, .tint, .rim, .foil). Pas d'arc-en-ciel : tout
-   brille dans le jaune dominant de la carte (--am-j) ou la couleur de ses cristaux (--am-c). Masques de tools/amazing.py,
-   relevés sur le scan de la vraie carte (app.js, AMAZING) :
-   .am-gr  la gravure (--am-gr : ses traits en clair ; fond en nid d'abeilles d'hexagones, rayures propres à chaque
-           cristal, arcs du tablier, là où le scan de la face la montre) : comme le « reverse holo » de poke-holo, un
+   technique, pas son code ni ses images). Remplace le holo des R1 (.holo, .tint, .rim, .foil). Tout brille dans la
+   couleur dominante de la carte (--am-j ; le jaune sur Noëlle) ou la couleur de ses cristaux (--am-c) ; l'arc-en-ciel
+   seulement là où il a été demandé (le 2026-12-08) : le trait du dessin (métal irisé ; plus sur Noëlle, dont les traits
+   brillent dans leur propre couleur), un voile
+   très léger sur la gravure du fond, un léger flare sur les arêtes. Masques de tools/amazing.py, relevés sur le scan de
+   la vraie carte (app.js, AMAZING) :
+   .am-gr  la gravure (--am-gr : ses traits en clair ; fond en nid d'abeilles d'hexagones, arcs du tablier ; pas sur les
+           cristaux, un calque à part qui n'a que la brillance de ses arêtes) : comme le « reverse holo » de poke-holo, un
            anneau de lumière autour du pointeur et une diagonale qui glisse, en différence avec le foil (--am-gf : les
            formes de la gravure, chacune à son niveau de gris selon la direction de ses lignes), en color-dodge ;
-   .am-gp  la gravure sur le personnage (maille à trous en losange de la partie noire de la robe, maille de la
-           rouge, arcs du tablier) : le même reverse holo à double texture, plus discret, en screen ;
-   .am-pa  des paillettes (css/paillettes.webp, deux couches décalées) sur la gravure, qui scintillent près de la lumière ;
-   .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le masque est la crête fine du trait clair
-           imprimé) : un métal irisé, comme le contour, dans la couleur des cristaux avec des reflets nacrés, en bandes
+   .am-gp  la gravure sur le personnage (grille de losanges de la robe rouge, arcs du tablier, plis de la jupe noire,
+           manche…) : le même reverse holo à double texture, plus discret, en hard-light (ses secteurs clairs éclairent
+           le noir de la jupe, ses secteurs sombres ombrent le blanc du tablier, où la lumière seule ne se voit pas) ;
+           (des paillettes dessinées au hasard, .am-pa, ont été retirées le 2026-12-08 : elles faisaient des points
+           dans les secteurs éteints de la gravure, qui doit seulement se prolonger) ;
+   .am-ar  l'arête imprimée des cristaux et des orbes (pas redessinée : le masque est le trait clair imprimé, ramené à
+           ses bords droits) : un métal irisé, dans la couleur des cristaux avec des reflets nacrés, en bandes
            qui glissent nettement quand on bouge la carte, et, comme le liseré des R2, une bande blanche étroite et un
            éclat autour de la lumière, et un très léger flare arc-en-ciel (--am-flare) ; leur intérieur reste tel quel ;
-   .am-tr  les traits intérieurs du personnage, brillants mais légers : or pâle, une bande blanche qui glisse et un
-           éclat sous la lumière ;
-   .am-ct  son contour, lisse et continu, comme un sertissage : un métal or (jaune de la carte, foncé à clair) en bandes
-           qui glissent, une bande blanche et un éclat sous la lumière, comme le liseré des R2, et le même très léger
-           flare arc-en-ciel que les arêtes.
+   .am-tr  les traits intérieurs du personnage, fins et légers ;
+   .am-ct  son contour : le trait imprimé lui-même (le masque est ce trait sombre, continu, pas un trait posé
+           par-dessus) ; sur Noëlle (cartes « c », classe .am-cc ; demandé le 2026-12-08 : plus d'arc-en-ciel), les
+           traits et le contour brillent dans la couleur du trait de base (--am-cc), de sa couleur à un éclat presque
+           blanc ; sur les autres cartes, un métal irisé arc-en-ciel (--am-iris) en bandes qui glissent, une bande
+           blanche et un éclat sous la lumière, ajoutés en lumière (screen) ;
+   .am-tx  le texte de la carte, reposé par-dessus le holo (cartes dont les calques sont publiés) : la gravure et les
+           traits passent dessous sans s'interrompre ;
+   .am-do  les dorures (cartes « d » d'AMAZING : cadre du nom, nom, chiffre des PV, hexagone de la rareté) : un or
+           métallique brillant, à peine irisé, en bandes qui glissent, une bande blanche et un éclat sous la lumière ;
+           sans texture (le fond du bandeau du nom, lui, laisse passer la gravure et les cristaux).
    Au repos, un reflet léger reste (--am : 0,35 à plat, jusqu'à 1 incliné). */
 .cf.has-photo.am :is(.holo, .tint, .rim, .foil) { display: none; }
 .cf.big.am {
@@ -526,8 +537,14 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   --am-rv-diag: linear-gradient(-45deg, #000 15%, #fff, #000 85%);
   --am-or: repeating-linear-gradient(133deg,
     var(--am-j1) 0%, var(--am-j2) 4%, var(--am-j3) 8%, var(--am-j4) 10%, var(--am-j3) 12%, var(--am-j2) 16%, var(--am-j1) 20%);
+  /* métal irisé arc-en-ciel du trait du dessin (demandé le 2026-12-08) : couleurs vives et claires, pour un trait fin */
+  --am-iris: linear-gradient(115deg, hsl(345 100% 62%) 0%, hsl(24 100% 56%) 9%, hsl(48 100% 56%) 18%, hsl(55 100% 86%) 22%, hsl(100 85% 52%) 31%,
+    hsl(168 100% 46%) 42%, hsl(200 100% 58%) 52%, hsl(200 100% 88%) 56%, hsl(242 100% 70%) 66%, hsl(286 100% 66%) 78%, hsl(322 100% 62%) 90%, hsl(345 100% 62%) 100%);
+  /* voile arc-en-ciel très pâle de la gravure du fond (le contraste du filtre le renforce) */
+  --am-arc: linear-gradient(115deg, hsl(350 100% 92%) 0%, hsl(40 100% 91%) 17%, hsl(120 90% 91%) 34%, hsl(190 100% 91%) 50%,
+    hsl(250 100% 93%) 67%, hsl(310 100% 92%) 84%, hsl(350 100% 92%) 100%);
 }
-.cf.big.am :is(.am-gr, .am-gp, .am-pa, .am-ar, .am-tr, .am-ct) {
+.cf.big.am :is(.am-gr, .am-gp, .am-ar, .am-tr, .am-ct, .am-tx, .am-do) {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
 }
 .cf.big.am .am-gr {
@@ -538,43 +555,52 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
      La diagonale traverse toute la carte (--mx, --my : 0 à 100 %, pas --bgx qui ne va que de 30 à 70 %). Double
      texture, comme le reverse holo de poke-holo : le masque est notre gravure (--am-gr) et le foil (--am-gf) ses
      mêmes formes, chacune à son propre niveau de gris, d'après la direction de ses lignes : les secteurs des hexagones
-     et les rayures des cristaux s'allument chacun à leur tour quand la lumière glisse */
-  background-image: var(--am-rv-anneau), var(--am-rv-diag), var(--am-gf);
-  background-size: 120% 120%, 200% 200%, 100% 100%;
-  background-position: center, var(--mx) var(--my), center;
-  background-blend-mode: soft-light, difference, normal;
-  filter: brightness(.7) contrast(1.9);  /* les aplats du foil bien séparés : chaque secteur s'allume net */
+     et les rayures des cristaux s'allument chacun à leur tour quand la lumière glisse. Un secteur éteint ne
+     disparaît pas (demandé le 2026-12-08 : pas de trou, la gravure doit se prolonger) : un plancher gris (lighten,
+     ~15 % après le filtre) y laisse ses traits à peine éclairés. Par-dessus, un voile arc-en-ciel très pâle
+     (--am-arc, multiply) qui glisse avec l'inclinaison : un reflet irisé à peine perceptible (demandé le 2026-12-08) */
+  background-image: var(--am-arc), linear-gradient(#696969, #696969), var(--am-rv-anneau), var(--am-rv-diag), var(--am-gf);
+  background-size: 300% 300%, 100% 100%, 120% 120%, 200% 200%, 100% 100%;
+  background-position: calc(50% + (50% - var(--bgx)) * 2.5) calc(50% + (50% - var(--bgy)) * 2.5), center, center, var(--mx) var(--my), center;
+  background-blend-mode: multiply, lighten, soft-light, difference, normal;
+  filter: brightness(.77) contrast(1.9);  /* les aplats du foil bien séparés ; +10 % de luminosité (demandé le 2026-12-08) */
   mix-blend-mode: color-dodge;
   opacity: calc(1 - var(--hyp) * .45);
   -webkit-mask: var(--am-gr) center / 100% 100% no-repeat luminance;
   mask: var(--am-gr) center / 100% 100% no-repeat luminance;
 }
+/* fond sombre (Keqing, Kokomi… ; « s » dans AMAZING) : le color-dodge n'y éclaircit presque rien ; le même reverse holo,
+   teinté de la couleur claire de la carte et ajouté en lumière (screen), plus clair et à pleine opacité pour que les
+   secteurs s'y voient autant que sur le fond clair de Noëlle */
+.cf.big.am.am-s .am-gr {
+  --am-cs: color-mix(in srgb, var(--am-c), #fff 40%);
+  background-image: linear-gradient(var(--am-cs), var(--am-cs)), linear-gradient(#4d4d4d, #4d4d4d), var(--am-rv-anneau), var(--am-rv-diag), var(--am-gf);
+  background-size: 100% 100%, 100% 100%, 120% 120%, 200% 200%, 100% 100%;
+  background-position: center, center, center, var(--mx) var(--my), center;
+  background-blend-mode: multiply, lighten, soft-light, difference, normal;
+  filter: brightness(1.2) contrast(1.6);
+  mix-blend-mode: screen;
+  opacity: calc(1 - var(--hyp) * .3);
+}
 .cf.big.am .am-gp {
   /* la gravure sur le personnage (robe, tablier) : le même reverse holo à double texture que le fond (demandé le
      2026-12-08, à la place de l'ancien reflet), un peu plus discret ; le foil de la robe suit ses propres formes : chaque
-     maille rouge autour de son point, chaque segment des bandes en losange de la partie noire (foil_robe dans
-     tools/amazing.py) ; en screen pour se voir aussi sur le noir de la robe (color-dodge n'y fait rien) */
-  background-image: var(--am-rv-anneau), var(--am-rv-diag), var(--am-gf);
-  background-size: 120% 120%, 200% 200%, 100% 100%;
-  background-position: center, var(--mx) var(--my), center;
-  background-blend-mode: soft-light, difference, normal;
-  filter: brightness(.7) contrast(1.9);
-  mix-blend-mode: screen;
-  opacity: calc(.7 - var(--hyp) * .25);
+     forme à son niveau, d'après la direction de ses lignes ; la grille de losanges de la robe rouge, aux mailles
+     toutes identiques, n'en a qu'un : la lumière y glisse d'un seul tenant (foil et maille_reguliere dans
+     tools/amazing.py). En hard-light (demandé le 2026-12-08 : la texture ne se voyait ni sur le blanc du tablier ni
+     assez sur la robe ; en screen, la lumière ne ressort pas sur du clair) : un secteur clair éclaire ce qui est
+     sombre (jupe noire, robe), un secteur sombre ombre ce qui est clair (tablier, armure) ; teinté du jaune clair de
+     la carte, avec un plancher (lighten) pour que l'ombre reste légère (relevé le 2026-12-08 : un secteur éteint
+     faisait un trou sombre dans le blanc du tablier) */
+  background-image: linear-gradient(var(--am-j3), var(--am-j3)), linear-gradient(#838383, #838383), var(--am-rv-anneau), var(--am-rv-diag), var(--am-gf);
+  background-size: 100% 100%, 100% 100%, 120% 120%, 200% 200%, 100% 100%;
+  background-position: center, center, center, var(--mx) var(--my), center;
+  background-blend-mode: multiply, lighten, soft-light, difference, normal;
+  filter: brightness(.9) contrast(1.9);
+  mix-blend-mode: hard-light;
+  opacity: calc(.75 - var(--hyp) * .25);
   -webkit-mask: var(--am-gp) center / 100% 100% no-repeat;
   mask: var(--am-gp) center / 100% 100% no-repeat;
-}
-.cf.big.am .am-pa {
-  background-image: url("paillettes.webp"), url("paillettes.webp"), var(--am-or);
-  background-size: 21cqi 21cqi, 29cqi 29cqi, 400% 800%;
-  background-position: 40% 45%, calc(55% + (50% - var(--bgx)) * .4) calc(55% + (50% - var(--bgy)) * .4), calc(50% + (50% - var(--bgx)) * 3) calc(50% + (50% - var(--bgy)) * 3);
-  background-blend-mode: screen, multiply, normal;
-  mix-blend-mode: color-dodge;
-  opacity: calc(var(--am) * .9);
-  -webkit-mask: var(--am-gr) center / 100% 100% no-repeat luminance, radial-gradient(circle at var(--mx) var(--my), #000 0, rgb(0 0 0 / .45) 18cqi, rgb(0 0 0 / .08) 55cqi);
-  -webkit-mask-composite: source-in;
-  mask: var(--am-gr) center / 100% 100% no-repeat luminance, radial-gradient(circle at var(--mx) var(--my), #000 0, rgb(0 0 0 / .45) 18cqi, rgb(0 0 0 / .08) 55cqi);
-  mask-composite: intersect;
 }
 .cf.big.am .am-ar {
   /* métal irisé, comme le contour (.am-ct) : la couleur des cristaux du foncé au clair, avec des reflets nacrés (rose,
@@ -598,30 +624,72 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask: var(--am-ar) center / 100% 100% no-repeat;
   mask: var(--am-ar) center / 100% 100% no-repeat;
 }
-.cf.big.am .am-tr {
+.cf.big.am :is(.am-tr, .am-ct) {
+  /* le trait du dessin, en métal irisé arc-en-ciel (demandé le 2026-12-08) : bandes de couleurs vives qui glissent
+     nettement quand on bouge la carte, une bande blanche étroite et un éclat sous la lumière ; en screen : c'est le
+     trait sombre imprimé qui prend la couleur (rien n'est posé par-dessus) */
   background-image:
-    radial-gradient(circle at var(--mx) var(--my), rgb(255 252 235 / .9) 0, rgb(255 252 235 / .3) 10cqi, transparent 26cqi),
-    linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .6) 49%, #fff 50%, rgb(255 255 255 / .6) 51%, transparent 55%),
-    linear-gradient(115deg, var(--am-j3) 0%, var(--am-j4) 15%, var(--am-j2) 30%, #fffdf2 45%, var(--am-j3) 60%, var(--am-j4) 78%, var(--am-j2) 100%);
-  background-size: 100% 100%, 300% 300%, 250% 250%;
-  background-position: 0 0, var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy);
+    radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / calc(.35 + var(--hyp) * .45)) 0%, rgb(255 255 255 / calc(.06 + var(--hyp) * .2)) 7%, transparent 16%),
+    linear-gradient(115deg, transparent 46.5%, rgb(255 255 255 / .5) 49%, #fff 50%, rgb(255 255 255 / .5) 51%, transparent 53.5%),
+    var(--am-iris);
+  background-size: 100% 100%, 300% 300%, 220% 220%;
+  background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 3) calc(50% + (50% - var(--bgy)) * 3);
   mix-blend-mode: screen;
-  opacity: calc(.22 + var(--am) * .28);
+}
+.cf.big.am .am-tr {
+  opacity: calc(.3 + var(--am) * .3);
   -webkit-mask: var(--am-tr) center / 100% 100% no-repeat;
   mask: var(--am-tr) center / 100% 100% no-repeat;
 }
 .cf.big.am .am-ct {
-  background-image:
-    var(--am-flare),
-    radial-gradient(circle at var(--mx) var(--my), rgb(255 252 235 / calc(.45 + var(--hyp) * .55)) 0%, rgb(255 252 235 / calc(.12 + var(--hyp) * .3)) 9%, transparent 24%),
-    linear-gradient(115deg, transparent 45%, rgb(255 255 255 / .55) 48.5%, #fff 50%, rgb(255 255 255 / .55) 51.5%, transparent 55%),
-    linear-gradient(115deg, var(--am-j1) 0%, var(--am-j3) 10%, var(--am-j2) 20%, var(--am-j4) 30%, var(--am-j1) 42%, var(--am-j3) 52%,
-      var(--am-j4) 60%, var(--am-j2) 72%, var(--am-j3) 86%, var(--am-j1) 100%);
-  background-size: 400% 400%, 100% 100%, 300% 300%, 250% 250%;
-  background-position: calc(50% + (50% - var(--bgx)) * 2.5) calc(50% + (50% - var(--bgy)) * 2.5), 0 0, var(--bgx) var(--bgy), calc(100% - var(--bgx)) var(--bgy);
-  opacity: .95;
+  opacity: calc(.8 + var(--am) * .2);
   -webkit-mask: var(--am-ct) center / 100% 100% no-repeat;
   mask: var(--am-ct) center / 100% 100% no-repeat;
+}
+.cf.big.am.am-cc :is(.am-tr, .am-ct) {
+  /* cartes « c » d'AMAZING (Noëlle, demandé le 2026-12-08 : plus d'arc-en-ciel sur les traits du personnage) : son
+     contour et ses traits intérieurs brillent dans la couleur du trait de base. --am-cc : la couleur du trait imprimé,
+     relevée le long des traits (couleur_trait dans tools/amazing.py) ; par-dessus, en color-dodge, des bandes de gris qui glissent quand on bouge la carte : le trait
+     garde sa teinte et monte de sa couleur de base à un éclat presque blanc, comme un métal poli ; puis une bande
+     blanche étroite et un éclat sous la lumière. Posé tel quel (pas en screen) : au repos, le trait a sa couleur */
+  background-image:
+    radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / calc(.5 + var(--hyp) * .45)) 0%, rgb(255 255 255 / calc(.1 + var(--hyp) * .25)) 6cqi, transparent 15cqi),
+    linear-gradient(115deg, transparent 46.5%, rgb(255 255 255 / .5) 49%, #fff 50%, rgb(255 255 255 / .5) 51%, transparent 53.5%),
+    linear-gradient(115deg, #2e2e2e 0%, #8c8c8c 7%, #c6c6c6 11%, #6e6e6e 16%, #2e2e2e 24%, #7a7a7a 31%, #b4b4b4 36%, #d4d4d4 39%, #707070 45%,
+      #2e2e2e 52%, #969696 60%, #cacaca 64%, #5c5c5c 71%, #2e2e2e 78%, #8a8a8a 86%, #c0c0c0 91%, #2e2e2e 100%),
+    var(--am-cc);
+  background-size: 100% 100%, 300% 300%, 350% 350%, 100% 100%;
+  background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 2.4) calc(50% + (50% - var(--bgy)) * 2.4), center;
+  background-blend-mode: screen, screen, color-dodge, normal;
+  mix-blend-mode: normal;
+}
+.cf.big.am.am-cc .am-ct { opacity: calc(.85 + var(--am) * .15); }
+.cf.big.am.am-cc .am-tr { opacity: calc(.6 + var(--am) * .3); }
+.cf.big.am .am-tx {
+  /* le texte de la carte, reposé par-dessus le holo (demandé le 2026-12-08 : la gravure et les traits passent sous le
+     texte sans s'interrompre) : l'image de la carte, découpée par le calque du texte (--am-tx, img/<série>/calques/) ;
+     sous les dorures (.am-do : l'hexagone de la rareté est dans le calque du texte) */
+  background-size: 100% 100%; background-position: center; background-repeat: no-repeat;
+  -webkit-mask: var(--am-tx) center / 100% 100% no-repeat;
+  mask: var(--am-tx) center / 100% 100% no-repeat;
+}
+.cf.big.am .am-do {
+  /* dorures (cadre du nom, nom, chiffre des PV, hexagone de la rareté ; demandé le 2026-12-08) : un or métallique
+     brillant, du bronze au blanc doré, à peine irisé (rose et menthe très pâles), en bandes qui glissent quand on
+     bouge la carte ; une bande blanche étroite et un éclat sous la lumière, comme le liseré des R2 ; pas de texture */
+  --o0: #8a5a0e; --o1: #c98d1c; --o2: #eeb533; --o3: #ffd866; --o4: #fff3c2;
+  --oi1: color-mix(in srgb, var(--o3), #ffc6e6 40%);
+  --oi2: color-mix(in srgb, var(--o3), #c2f5d8 40%);
+  background-image:
+    radial-gradient(circle at var(--mx) var(--my), rgb(255 250 225 / calc(.4 + var(--hyp) * .45)) 0%, rgb(255 250 225 / calc(.08 + var(--hyp) * .2)) 5cqi, transparent 13cqi),
+    linear-gradient(115deg, transparent 46.5%, rgb(255 255 255 / .5) 49%, #fff 50%, rgb(255 255 255 / .5) 51%, transparent 53.5%),
+    linear-gradient(115deg, var(--o0) 0%, var(--o2) 9%, var(--o3) 14%, var(--o4) 16%, var(--o2) 21%, var(--o1) 28%, var(--oi1) 33%, var(--o2) 38%, var(--o0) 46%,
+      var(--o2) 54%, var(--o4) 58%, var(--o3) 61%, var(--o1) 68%, var(--oi2) 74%, var(--o2) 80%, var(--o0) 88%, var(--o2) 95%, var(--o0) 100%);
+  background-size: 100% 100%, 300% 300%, 350% 350%;
+  background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 1.8) calc(50% + (50% - var(--bgy)) * 1.8);
+  opacity: calc(.78 + var(--am) * .2);
+  -webkit-mask: var(--am-do) center / 100% 100% no-repeat;
+  mask: var(--am-do) center / 100% 100% no-repeat;
 }
 
 /* Bouton « Masques » de la vue en grand : les cases cochées cachent les effets. Case « Holo » (toutes les cartes,
@@ -629,7 +697,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    neutre (le color-dodge ne fait rien sur du noir) et seuls les effets du holo restent, à leur place (--fm) : l'arc-en-
    ciel des R1 / R3 / R4 (.holo, .tint, .foil, .rim), le cosmos des R2 (.foil) et leur liseré qui brille (.lisere) ; pas
    la lumière du curseur (.glare, .sheen). Les calques cochés en même temps passent par-dessus. */
-dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-gp, .am-pa, .am-ar, .am-tr, .am-ct) { visibility: hidden; }
+dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-gp, .am-ar, .am-tr, .am-ct, .am-tx, .am-do) { visibility: hidden; }
 dialog.zoom.show-m .cf.has-photo {
   background: #808080;
   /* plus contrasté que sur la carte, pour bien le voir (demandé le 2026-12-08) : le cosmos des R2 à pleine force */
@@ -637,7 +705,7 @@ dialog.zoom.show-m .cf.has-photo {
   --g-on: 1; --g-lum: 1.43;
 }
 dialog.zoom.show-m .cf.has-photo .cf-photo { visibility: hidden; }
-dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-gp, .am-pa, .am-ar, .am-tr, .am-ct) { visibility: visible; }
+dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-gp, .am-ar, .am-tr, .am-ct, .am-do) { visibility: visible; }
 
 /* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère
    de la vue « Masques » seulement (pas des couleurs du décor). */

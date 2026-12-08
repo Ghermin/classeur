@@ -359,12 +359,20 @@ def texture_personnage(zone, poids, refaire, cote='dos'):
     return z
 
 
-def robe_rouge(f):
-    """La partie rouge de la robe (sans le nœud du haut)."""
+def robe_rouge(f, perso=None, texte=None):
+    """La partie rouge de la robe (sans le nœud du haut). Sous le texte (reposé par-dessus dans l'appli), son encre
+    coupait la robe en bandes, trop petites pour être gardées : la moitié haute d'un pan, sous la première ligne,
+    n'avait pas la grille (relevé le 2026-12-08). La robe est refermée à travers le texte, et dans le personnage
+    (perso : le calque dessiné) des morceaux plus petits sont gardés."""
     hsv = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 2), cv2.COLOR_BGR2HSV)
     yy = np.arange(H)[:, None]
-    m = (((hsv[..., 0] > 150) | (hsv[..., 0] < 8)) & (hsv[..., 1] > 90) & (hsv[..., 2] > 60) & (yy > 1040) & (yy < 1700))
-    m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+    m = (((hsv[..., 0] > 150) | (hsv[..., 0] < 8)) & (hsv[..., 1] > 90) & (hsv[..., 2] > 60) & (yy > 1040) & (yy < 1700)).astype(np.uint8)
+    if texte is not None:
+        tx = (texte > .3).astype(np.uint8)
+        m |= tx & cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41)))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+    if perso is not None:
+        return composantes(m & perso, lambda st: st[4] > 1500)
     return composantes(m, lambda st: st[4] > 8000)
 
 
@@ -472,6 +480,16 @@ def calques_dessines():
     if perso is None or not perso.any():
         return None, None
     return perso, decor if decor is not None else np.zeros((H, W), np.uint8)
+
+
+def contour_dessine(perso, debut=1.0, epaisseur=2.5):
+    """Le contour du personnage d'après son tracé à la main (calque « Personnage » ; demandé le 2026-12-08 : « fais
+    briller mon propre tracé, il est là pour ça »), plus le trait relevé sur la carte : une bande le long du tracé,
+    côté intérieur, sur le trait d'encre (le tracé suit son bord extérieur : mesuré sur Noëlle, le trait est le plus
+    sombre à 3 px à l'intérieur, de 1 à 5 px) ; plus fine que lui (demandé le 2026-12-08 : 2,5 px, de debut à
+    debut + epaisseur px du tracé). Bord adouci (anticrénelage)."""
+    d = cv2.distanceTransform(perso.astype(np.uint8), cv2.DIST_L2, 5) - .5
+    return (np.clip(d - debut + .5, 0, 1) * np.clip(debut + epaisseur + .5 - d, 0, 1) * (perso > 0)).astype(np.float32)
 
 
 def ronds(m):
@@ -1095,8 +1113,12 @@ def traits(f, reg, zone, ct, cr, ar, bloc_texte=BLOC_TEXTE, bloc_plus=None):
         & (cv2.dilate(np.maximum(cr, (ar > .3).astype(np.uint8)), rond(17)) == 0)  # pas le long des cristaux
     ln = composantes(brut & ~pres_ct, lambda st: max(st[2], st[3]) >= 50 and st[4] >= 110)
     # le bout d'un trait gardé, jusqu'au contour (pas la crête du contour lui-même, loin de tout trait)
-    ln = (ln | (cv2.dilate(ln, rond(15)) & brut & pres_ct)).astype(np.float32)
-    return np.clip((cv2.GaussianBlur(ln, (0, 0), .7) - .3) / .55, 0, 1) * (1 - np.clip(ct * 1.5, 0, 1))
+    ln = (ln | (cv2.dilate(ln, rond(15)) & brut & pres_ct)).astype(np.uint8)
+    # plus fins encore (demandé le 2026-12-08) : un px de moins de chaque côté, sauf là où le trait disparaîtrait (ses
+    # bouts trop fins pour l'érosion restent tels quels : pas de trou)
+    coeur = cv2.erode(ln, cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)))
+    ln = (coeur | (ln & (cv2.dilate(coeur, rond(5)) == 0))).astype(np.float32)
+    return np.clip((cv2.GaussianBlur(ln, (0, 0), .6) - .2) / .6, 0, 1) * (1 - np.clip(ct * 1.5, 0, 1))
 
 
 def foil(t):
@@ -1214,9 +1236,14 @@ def main():
     pres_ar = cv2.GaussianBlur(cv2.dilate(np.maximum(cr, (ar > .3).astype(np.uint8)) * hors_or, np.ones((15, 15), np.uint8)).astype(np.float32), (0, 0), 2)
     # sous le bandeau du nom, où passe l'épée (demandé le 2026-12-08 : elle a le contour, comme le personnage), le
     # bord est cherché sur le dos, qui n'a pas de bandeau
-    ct, courbes = contour_trace(f, silhouette, autre=(dos, dans_nom))
-    print(f'contour : {len(courbes)} courbe(s), {sum(len(q) for q in courbes)} px')
-    ct = trait_imprime(f, courbes, sans_trait=dans_nom.astype(np.float32)) * (1 - derriere) * (1 - pres_ar)
+    if calque_p is not None:
+        # le contour est le tracé « Personnage » lui-même (demandé le 2026-12-08), pas sous le décor dessiné
+        ct = contour_dessine(calque_p) * (1 - derriere)
+        print(f'contour : le tracé « Personnage », {int((ct > .5).sum())} px')
+    else:
+        ct, courbes = contour_trace(f, silhouette, autre=(dos, dans_nom))
+        print(f'contour : {len(courbes)} courbe(s), {sum(len(q) for q in courbes)} px')
+        ct = trait_imprime(f, courbes, sans_trait=dans_nom.astype(np.float32)) * (1 - derriere) * (1 - pres_ar)
     tr = traits(f, dos, cv2.dilate(perso, np.ones((9, 9), np.uint8)), ct, cr, ar, bloc_plus=dans_nom)
 
     # gravure : celle du dos (nette : hexagones du fond, rayures des cristaux, arcs du tablier, anneaux derrière le
@@ -1314,7 +1341,7 @@ def main():
     # tenant (pas rangées et colonnes tour à tour). Ce niveau est le noir (relevé le 2026-12-08 : à 0,42, l'écart
     # avec la lumière ne dépassait jamais 0,58, à peine le plancher du calque : la robe ne s'allumait ni ne
     # s'éteignait, pas de reverse comme sur le fond) : la robe suit toute l'amplitude de l'anneau de lumière
-    rouge = cv2.GaussianBlur(cv2.erode(robe_rouge(f), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 3)
+    rouge = cv2.GaussianBlur(cv2.erode(robe_rouge(f, perso if calque_p is not None else None, calque('texte')), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 3)
     somme, detail = maille_reguliere(zf, rouge * loin_traits, GRILLE)
     _, detail_d = maille_reguliere(zd, rouge * loin_traits, GRILLE)
     accord_m = float(np.sum(zf * somme * rouge) / np.sqrt(np.sum(zf * zf * rouge) * np.sum(somme * somme * rouge)))
@@ -1332,14 +1359,17 @@ def main():
         m1, m2 = fond_g[zone_f & (k2 < .3)].mean(), fond_g[zone_f & (k2 > .7)].mean()
         print(f'  force moyenne de la gravure : {m1:.3f} (dos debout), {m2:.3f} (dos couché), ramenée à la première')
         fond_g = fond_g * (1 - k2 * (1 - min(m1 / m2, 1)))
-    gravure = np.maximum(fond_g * hors_perso * pres * sans_orbes, robe) * dessus * sans_cristaux
+    # rien sous le lineart (demandé le 2026-12-08 : le foil passait sur le contour du personnage) : ni gravure, ni
+    # foil, sur le trait du contour et les traits intérieurs, qui ont leur propre brillance
+    lineart = cv2.GaussianBlur(cv2.dilate((np.maximum(ct, tr) > .2).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), .8)
+    gravure = np.maximum(fond_g * hors_perso * pres * sans_orbes, robe) * dessus * sans_cristaux * (1 - lineart)
     # sur le personnage (robe, tablier…), à part : un reflet discret (demandé le 2026-12-08)
     dans_perso = cv2.GaussianBlur((perso * (cr == 0)).astype(np.float32), (0, 0), 1.5)
     sauve(gravure * (1 - dans_perso), 'gravure')
     sauve(gravure * dans_perso, 'gravure-perso')
     # partout le même principe physique : le niveau suit la direction des lignes ; la grille de la robe rouge, aux
     # mailles toutes identiques, n'en a qu'un (le noir : toute l'amplitude de la lumière)
-    sauve(foil(gravure.astype(np.float32)) * (1 - rouge), 'gravure-foil')
+    sauve(foil(gravure.astype(np.float32)) * (1 - rouge) * (1 - lineart), 'gravure-foil')
     sauve(ct * dessus, 'contour')
     # la couleur du trait imprimé, le long du contour et des traits intérieurs (les deux calques la prennent)
     sauve_couleur(couleur_trait(f, np.maximum(ct, tr) * dessus), 'contour-couleur')

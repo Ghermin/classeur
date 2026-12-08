@@ -6,6 +6,16 @@ sur la carte d'origine agrandie (@2x, affichée en 1376 × 1920). Au départ, le
 un clic ajoute ou retire un morceau entier, un flocon, un éclat de glace ; Maj : les grosses zones), on ajoute ou on
 retire. Les zones sont calculées à la demande si elles manquent (~40 s à 1,5 min) ; « Recalculer les zones » les
 recoupe sur le masque enregistré. Bord (tools/affiner.py) : « Coller au lineart », « Lisser ».
+Plume (demandé le 2026-12-08) : des points posés un à un, reliés par des droites ; un tracé fermé s'ajoute au masque
+ou s'en retire. « Modifier le contour » relève le contour du masque en points (/api/contour : contour) à glisser,
+ajouter, retirer, ou à retracer en partie ; seul ce qui a bougé change dans le masque.
+Calques dessinés (demandé le 2026-12-08) : au-dessus du masque (pixels), des calques de tracés gardés un à un (tracés
+de plume, droits ou à poignées de courbe ; coups de pinceau ; formes du lasso), qu'on choisit avec l'outil Sélection,
+qu'on déplace, et qu'on range d'un calque à l'autre. Au départ deux calques : « Personnage », dont le contour est
+relevé en tracés de plume (courbes : le personnage tel que le holo le voit s'il y en a un, sinon le masque), et
+« Décor (par-dessus) », vide. Ils sont enregistrés à part, dans tools/.cache/masques/dessin/ (<carte>.json : les
+tracés ; <carte>.<calque>.png : chaque calque en niveaux de gris), sans toucher au masque ni au holo : ils serviront
+ensuite à régler les effets.
 « Enregistrer » garde le masque dans tools/.cache/masques/<carte>.png, refait les masques de la carte à toutes les
 raretés (la R3 sert aussi aux R1 et R2 : tools/personnage.py, tools/calques_r1.py, tools/calques_r2.py) puis ceux de la page
 (tools/masques.py), et change MASQUES dans sw.js, une fois par commit. « Revenir à l'automatique » efface le masque
@@ -21,7 +31,9 @@ minutes, en priorité basse ; /api/holo-etat/<carte> dit où il en est). « Part
 masque le personnage tel que le holo le voit. Zoom : molette, boutons en bas à gauche, + et − (jusqu'à 16 fois, pixels
 nets), pour dessiner au pixel près.
 """
+import base64
 import io
+import json
 import re
 import os
 import subprocess
@@ -43,6 +55,8 @@ import affiner  # noqa: E402
 
 ROOT = personnage.ROOT
 MASQUES = personnage.MASQUES
+DESSIN = MASQUES / 'dessin'  # les calques dessinés à la main dans l'outil
+CALQUE = re.compile(r'^[a-z0-9]{1,12}$')
 PORT = 8766
 STEM = re.compile(r'^GCG[0-9A-Z]*-[A-Z]*\d+\([34]\)$')
 lock = threading.Lock()
@@ -68,7 +82,8 @@ def cards():
             stem = f'{cid}({g})'
             if personnage.source(stem).exists():
                 out.append({'id': stem, 'card': cid, 'g': g, 'name': n.get(cid, cid),
-                            'edited': (MASQUES / f'{stem}.png').exists(), 'holo': bool(holo(stem))})
+                            'edited': (MASQUES / f'{stem}.png').exists(), 'holo': bool(holo(stem)),
+                            'dessin': (DESSIN / f'{stem}.json').exists()})
     return out
 
 
@@ -169,6 +184,199 @@ def zones_png(stem, again=False, gros=False):
     return f.read_bytes()
 
 
+def contour(data, eps):
+    """Le contour du masque envoyé par l'outil (PNG en niveaux de gris), en polygones pour la plume (demandé le
+    2026-12-08 : modifier le contour existant, point par point) : chaque forme pleine et chaque trou (au-dessus de
+    la moitié), ramenés à leurs sommets (Douglas-Peucker, eps px), au centre des pixels. Les miettes de moins de
+    8 px de tour ne sont pas relevées : elles restent telles quelles dans le masque."""
+    import cv2
+    m = (np.asarray(Image.open(io.BytesIO(data)).convert('L')) > 127).astype(np.uint8)
+    polys = []
+    for c in cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)[0]:
+        if len(c) < 8:
+            continue
+        a = cv2.approxPolyDP(c, eps, True)[:, 0, :]
+        if len(a) >= 3:
+            polys.append([[float(x) + .5, float(y) + .5] for x, y in a])
+    return polys
+
+
+def _unite(v):
+    n = float(np.hypot(v[0], v[1]))
+    return v / n if n > 1e-9 else np.array([1., 0.])
+
+
+def _bezier(b, u):
+    u = u[:, None]
+    return (1 - u) ** 3 * b[0] + 3 * (1 - u) ** 2 * u * b[1] + 3 * (1 - u) * u ** 2 * b[2] + u ** 3 * b[3]
+
+
+def _genere(p, u, t1, t2):
+    """La courbe de Bézier qui part de p[0] dans la direction t1, arrive en p[-1] par t2, et passe au plus près des
+    points (moindres carrés sur la longueur des deux poignées)."""
+    a1 = t1 * (3 * u * (1 - u) ** 2)[:, None]
+    a2 = t2 * (3 * u ** 2 * (1 - u))[:, None]
+    c00, c01, c11 = (a1 * a1).sum(), (a1 * a2).sum(), (a2 * a2).sum()
+    reste = p - (p[0] * ((1 - u) ** 3 + 3 * u * (1 - u) ** 2)[:, None] + p[-1] * (3 * u ** 2 * (1 - u) + u ** 3)[:, None])
+    x0, x1 = (a1 * reste).sum(), (a2 * reste).sum()
+    det = c00 * c11 - c01 * c01
+    l1, l2 = ((x0 * c11 - x1 * c01) / det, (c00 * x1 - c01 * x0) / det) if abs(det) > 1e-12 else (0, 0)
+    corde = float(np.hypot(*(p[-1] - p[0])))
+    if l1 < 1e-6 * corde or l2 < 1e-6 * corde:
+        l1 = l2 = corde / 3
+    return np.array([p[0], p[0] + t1 * l1, p[-1] + t2 * l2, p[-1]])
+
+
+def _ajuste(p, t1, t2, err, out):
+    """Des points (N × 2) en courbes de Bézier à moins de err px (Schneider, Graphics Gems) : une courbe si elle
+    suffit, sinon coupée là où elle s'écarte le plus."""
+    n = len(p)
+    if n <= 2:
+        d = float(np.hypot(*(p[-1] - p[0]))) / 3
+        out.append(np.array([p[0], p[0] + t1 * d, p[-1] + t2 * d, p[-1]]))
+        return
+    pas = np.hypot(*np.diff(p, axis=0).T)
+    u = np.concatenate([[0], np.cumsum(pas)])
+    u = u / u[-1] if u[-1] > 0 else np.linspace(0, 1, n)
+    k = n // 2
+    for essai in range(5):
+        b = _genere(p, u, t1, t2)
+        e = ((_bezier(b, u) - p) ** 2).sum(1)
+        k = int(e.argmax())
+        if e[k] < err * err:
+            out.append(b)
+            return
+        if e[k] > (4 * err) ** 2:
+            break
+        # chaque point rapproché de son point de la courbe (Newton)
+        d = _bezier(b, u) - p
+        b1 = 3 * (b[1:] - b[:-1])
+        b2 = 2 * (b1[1:] - b1[:-1])
+        v = u[:, None]
+        q1 = (1 - v) ** 2 * b1[0] + 2 * (1 - v) * v * b1[1] + v ** 2 * b1[2]
+        q2 = (1 - v) * b2[0] + v * b2[1]
+        den = (q1 * q1).sum(1) + (d * q2).sum(1)
+        u = np.clip(u - np.where(np.abs(den) > 1e-12, (d * q1).sum(1) / np.where(den == 0, 1, den), 0), 0, 1)
+    k = min(max(k, 1), n - 2)
+    tc = _unite(p[k - 1] - p[k + 1])
+    _ajuste(p[:k + 1], t1, tc, err, out)
+    _ajuste(p[k:], -tc, t2, err, out)
+
+
+def _trace(c, err):
+    """Un contour fermé (N × 2, pixel à pixel) en tracé de plume : des points d'ancrage et leurs poignées
+    [x, y, avant x, avant y, après x, après y] (poignées en écart au point ; 0 : angle vif ou droite). Le contour est
+    d'abord adouci le long de son tour (l'escalier des pixels) et posé au bord des pixels (DEMI) ; ses angles (plus de ~45° en 5 px) restent des angles, entre eux des courbes à moins de err px."""
+    n = len(c)
+    r = 4
+    if n > 4 * r:
+        g = np.exp(-np.arange(-r, r + 1) ** 2 / (2 * 1.2 ** 2))
+        g /= g.sum()
+        e = np.concatenate([c[-r:], c, c[:r]])
+        c = np.stack([np.convolve(e[:, 0], g, 'valid'), np.convolve(e[:, 1], g, 'valid')], 1)
+    t = np.roll(c, -2, 0) - np.roll(c, 2, 0)
+    t /= np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-9)[:, None]
+    c = c + DEMI * np.stack([t[:, 1], -t[:, 0]], 1)
+    coins, k = [], 5
+    if n >= 6 * k:
+        v1, v2 = c - np.roll(c, k, 0), np.roll(c, -k, 0) - c
+        a = np.abs(np.arctan2(v1[:, 0] * v2[:, 1] - v1[:, 1] * v2[:, 0], (v1 * v2).sum(1)))
+        for i in np.argsort(-a):
+            if a[i] < .75:
+                break
+            if all(min(abs(i - j), n - abs(i - j)) > 2 * k for j in coins):
+                coins.append(int(i))
+        coins.sort()
+    bz = []
+    if not coins:
+        p = np.concatenate([c, c[:1]])
+        t1 = _unite(c[2 % n] - c[-2 % n])
+        _ajuste(p, t1, -t1, err, bz)
+    else:
+        for a, b in zip(coins, coins[1:] + [coins[0] + n]):
+            p = c[np.arange(a, b + 1) % n]
+            m = min(3, len(p) - 1)
+            _ajuste(p, _unite(p[m] - p[0]), _unite(p[-1 - m] - p[-1]), err, bz)
+    pts = [[float(b[0][0]), float(b[0][1]), 0., 0., 0., 0.] for b in bz]
+    for i, b in enumerate(bz):
+        corde = b[3] - b[0]
+        l = float(np.hypot(*corde))
+        ecart = max(abs(float(corde[0] * (q[1] - b[0][1]) - corde[1] * (q[0] - b[0][0]))) / l for q in (b[1], b[2])) if l > 1e-6 else 1
+        if ecart < .2:  # une droite : pas de poignées
+            continue
+        j = (i + 1) % len(bz)
+        pts[i][4], pts[i][5] = (float(v) for v in b[1] - b[0])
+        pts[j][2], pts[j][3] = (float(v) for v in b[2] - b[3])
+    return [[round(v, 2) for v in q] for q in pts]
+
+
+# Le contour relevé passe par le centre des pixels du bord, et l'adoucir le rentre un peu : décalé vers le fond (à
+# droite du sens de parcours d'OpenCV), il retombe sur le bord du masque (mesuré : autant de pixels en plus qu'en moins).
+DEMI = -.3
+
+
+def courbes(data, err):
+    """Le contour d'un masque (PNG en niveaux de gris) en tracés de plume à courbes, pour les calques dessinés
+    (demandé le 2026-12-08 : le contour du personnage devient un tracé de plume à ajuster) : chaque forme pleine
+    ajoute, chaque trou retire, une île dans un trou ajoute de nouveau ; rangés du dehors vers le dedans, l'ordre où
+    ils s'appliquent. Les miettes de moins de 12 px de tour ne sont pas relevées."""
+    import cv2
+    im = Image.open(io.BytesIO(data)).convert('L')
+    if im.size != personnage.SIZE:
+        im = im.resize(personnage.SIZE, Image.BILINEAR)
+    cs, hier = cv2.findContours((np.asarray(im) > 127).astype(np.uint8), cv2.RETR_TREE, cv2.CHAIN_APPROX_NONE)
+    out = []
+    for i, c in enumerate(cs):
+        if len(c) < 12:
+            continue
+        prof, j = 0, hier[0][i][3]
+        while j >= 0:
+            prof, j = prof + 1, hier[0][j][3]
+        pts = _trace(c[:, 0, :].astype(np.float64) + .5, err)
+        if len(pts) >= 2:
+            out.append((prof, {'t': 'path', 'pts': pts, 'closed': True, 'add': prof % 2 == 0}))
+    out.sort(key=lambda k: k[0])
+    return [k[1] for k in out]
+
+
+def dessin(stem):
+    """Les calques dessinés de la carte, du dessous au dessus. Sans rien d'enregistré : « Personnage », son contour
+    relevé en tracés de plume (le personnage du holo s'il y en a un, sinon le masque), et « Décor (par-dessus) »."""
+    f = DESSIN / f'{stem}.json'
+    if f.exists():
+        return {**json.loads(f.read_text('utf-8')), 'neuf': False}
+    h = MASQUES / f'{stem}.holo.silhouette.png'
+    perso = courbes(h.read_bytes() if h.exists() else mask_png(stem), 1.2)
+    return {'neuf': True, 'calques': [
+        {'id': 'perso', 'nom': 'Personnage', 'couleur': '#4fd8ff', 'vu': True, 'objs': perso},
+        {'id': 'decor', 'nom': 'Décor (par-dessus)', 'couleur': '#ffb03a', 'vu': True, 'objs': []}]}
+
+
+def dessin_ecrire(stem, obj):
+    """Enregistre les calques dessinés : leurs tracés (<carte>.json) et l'image de chacun (<carte>.<calque>.png,
+    en niveaux de gris, rendue par l'outil) ; les images des calques supprimés sont retirées."""
+    DESSIN.mkdir(exist_ok=True)
+    calques, garde = [], set()
+    for k in obj['calques']:
+        cid = str(k['id'])
+        if not CALQUE.match(cid) or cid in garde:
+            raise ValueError(f'calque {cid}')
+        im = Image.open(io.BytesIO(base64.b64decode(obj['images'][cid].split(',', 1)[1]))).convert('L')
+        if im.size != personnage.SIZE:
+            raise ValueError(f'taille {im.size}')
+        im.save(DESSIN / f'{stem}.{cid}.png', 'PNG')
+        garde.add(cid)
+        calques.append({'id': cid, 'nom': str(k.get('nom', cid))[:40], 'couleur': str(k.get('couleur', '#4fd8ff'))[:7],
+                        'vu': bool(k.get('vu', True)), 'objs': list(k.get('objs', []))})
+    for f in DESSIN.iterdir():
+        if f.name.startswith(f'{stem}.') and f.suffix == '.png' and f.name[len(stem) + 1:-4] not in garde:
+            f.unlink()
+    tmp = DESSIN / f'{stem}.json.tmp'
+    tmp.write_text(json.dumps({'calques': calques}, ensure_ascii=False, separators=(',', ':')), 'utf-8')
+    tmp.replace(DESSIN / f'{stem}.json')
+    return len(calques)
+
+
 def refine(stem, mode, data):
     """Le masque envoyé par l'outil (PNG en niveaux de gris), son bord collé au lineart ou lissé (tools/affiner.py)."""
     m = np.asarray(Image.open(io.BytesIO(data)).convert('L'), np.float32) / 255
@@ -225,7 +433,6 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(b)
 
     def send_json(self, obj, code=200):
-        import json
         self.send_bytes(json.dumps(obj, ensure_ascii=False).encode(), 'application/json; charset=utf-8', code)
 
     def end_headers(self):
@@ -249,6 +456,8 @@ class Handler(SimpleHTTPRequestHandler):
             if path.startswith('/api/zones/'):
                 gros = 'gros=1' in urlparse(self.path).query
                 return self.send_bytes(zones_png(check(path[11:]), gros=gros), 'image/png')
+            if path.startswith('/api/calques/'):
+                return self.send_json(dessin(check(path[13:])))
             if path.startswith('/api/holo-etat/'):
                 return self.send_json(holo_etat(check(path[15:])))
             if path.startswith('/api/holo/'):
@@ -269,6 +478,27 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_bytes(zones_png(check(path[11:]), again=True), 'image/png')
             except KeyError:
                 return self.send_json({'erreur': 'carte inconnue'}, 404)
+        if path == '/api/contour':
+            try:
+                q = urlparse(self.path).query
+                eps = min(max(float(re.search(r'eps=([\d.]+)', q).group(1)), .2), 12)
+                data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+                if 'courbes=1' in q:
+                    return self.send_json({'traces': courbes(data, eps)})
+                return self.send_json({'polys': contour(data, eps)})
+            except Exception as e:  # noqa: BLE001
+                return self.send_json({'erreur': str(e)}, 500)
+        if path.startswith('/api/calques/'):
+            try:
+                stem = check(path[13:])
+                obj = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))).decode('utf-8'))
+                with lock:
+                    n = dessin_ecrire(stem, obj)
+                return self.send_json({'ok': True, 'calques': n})
+            except KeyError:
+                return self.send_json({'erreur': 'carte inconnue'}, 404)
+            except Exception as e:  # noqa: BLE001
+                return self.send_json({'erreur': str(e)}, 500)
         if path.startswith('/api/affiner/'):
             try:
                 stem = check(path[13:])

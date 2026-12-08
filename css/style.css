@@ -519,7 +519,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
            blanche et un éclat sous la lumière, ajoutés en lumière (screen) ;
    .am-tx  le texte de la carte, reposé par-dessus le holo (cartes dont les calques sont publiés) : la gravure et les
            traits passent dessous sans s'interrompre ;
-   .am-do  les dorures (cartes « d » d'AMAZING : cadre du nom, nom, chiffre des PV, hexagone de la rareté) : un or
+   .am-do  les dorures (toutes les R3 et R4, classe .dor, au-delà d'AMAZING : en R4 le cadre du nom, le nom, le chiffre
+           des PV, l'hexagone de la rareté ; en R3 les lettres du nom, le chiffre, l'hexagone) : un or
            métallique brillant, à peine irisé, en bandes qui glissent, une bande blanche et un éclat sous la lumière ;
            sans texture (le fond du bandeau du nom, lui, laisse passer la gravure et les cristaux).
    Au repos, un reflet léger reste (--am : 0,35 à plat, jusqu'à 1 incliné). */
@@ -544,7 +545,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   --am-arc: linear-gradient(115deg, hsl(350 100% 92%) 0%, hsl(40 100% 91%) 17%, hsl(120 90% 91%) 34%, hsl(190 100% 91%) 50%,
     hsl(250 100% 93%) 67%, hsl(310 100% 92%) 84%, hsl(350 100% 92%) 100%);
 }
-.cf.big.am :is(.am-gr, .am-gp, .am-ar, .am-tr, .am-ct, .am-tx, .am-do) {
+.cf.big.dor { --am: clamp(.35, calc(.3 + var(--hyp) * 1.1), 1); }
+.cf.big.am :is(.am-gr, .am-gp, .am-ar, .am-tr, .am-ct, .am-tx), .cf.big.dor .am-do {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
 }
 .cf.big.am .am-gr {
@@ -586,7 +588,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   /* la gravure sur le personnage (robe, tablier) : le même reverse holo à double texture que le fond (demandé le
      2026-12-08, à la place de l'ancien reflet), un peu plus discret ; le foil de la robe suit ses propres formes : chaque
      forme à son niveau, d'après la direction de ses lignes ; la grille de losanges de la robe rouge, aux mailles
-     toutes identiques, n'en a qu'un : la lumière y glisse d'un seul tenant (foil et maille_reguliere dans
+     toutes identiques, n'en a qu'un, le noir : la lumière y glisse d'un seul tenant, sur toute son amplitude (relevé
+     le 2026-12-08 : à un gris moyen, la robe ne s'allumait ni ne s'éteignait) (foil et maille_reguliere dans
      tools/amazing.py). En hard-light (demandé le 2026-12-08 : la texture ne se voyait ni sur le blanc du tablier ni
      assez sur la robe ; en screen, la lumière ne ressort pas sur du clair) : un secteur clair éclaire ce qui est
      sombre (jupe noire, robe), un secteur sombre ombre ce qui est clair (tablier, armure) ; teinté du jaune clair de
@@ -649,9 +652,12 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.big.am.am-cc :is(.am-tr, .am-ct) {
   /* cartes « c » d'AMAZING (Noëlle, demandé le 2026-12-08 : plus d'arc-en-ciel sur les traits du personnage) : son
      contour et ses traits intérieurs brillent dans la couleur du trait de base. --am-cc : la couleur du trait imprimé,
-     relevée le long des traits (couleur_trait dans tools/amazing.py) ; par-dessus, en color-dodge, des bandes de gris qui glissent quand on bouge la carte : le trait
-     garde sa teinte et monte de sa couleur de base à un éclat presque blanc, comme un métal poli ; puis une bande
-     blanche étroite et un éclat sous la lumière. Posé tel quel (pas en screen) : au repos, le trait a sa couleur */
+     relevée le long des traits (couleur_trait dans tools/amazing.py) ; par-dessus, en hard-light, des bandes de gris
+     qui glissent quand on bouge la carte : une bande sombre assombrit le trait, une bande claire le tire vers le
+     blanc, toujours dans sa teinte, comme un métal poli (pas en color-dodge : relevé le 2026-12-08, il saturait les
+     couleurs et décalait les teintes, brun vers jaune vif, rose vers magenta, et l'ensemble se lisait comme un
+     arc-en-ciel) ; puis une bande blanche étroite et un éclat sous la lumière. Posé tel quel (pas en screen) : au
+     repos, le trait a sa couleur */
   background-image:
     radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / calc(.5 + var(--hyp) * .45)) 0%, rgb(255 255 255 / calc(.1 + var(--hyp) * .25)) 6cqi, transparent 15cqi),
     linear-gradient(115deg, transparent 46.5%, rgb(255 255 255 / .5) 49%, #fff 50%, rgb(255 255 255 / .5) 51%, transparent 53.5%),
@@ -660,7 +666,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
     var(--am-cc);
   background-size: 100% 100%, 300% 300%, 350% 350%, 100% 100%;
   background-position: 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 2.4) calc(50% + (50% - var(--bgy)) * 2.4), center;
-  background-blend-mode: screen, screen, color-dodge, normal;
+  background-blend-mode: screen, screen, hard-light, normal;
   mix-blend-mode: normal;
 }
 .cf.big.am.am-cc .am-ct { opacity: calc(.85 + var(--am) * .15); }
@@ -673,8 +679,10 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask: var(--am-tx) center / 100% 100% no-repeat;
   mask: var(--am-tx) center / 100% 100% no-repeat;
 }
-.cf.big.am .am-do {
-  /* dorures (cadre du nom, nom, chiffre des PV, hexagone de la rareté ; demandé le 2026-12-08) : un or métallique
+.cf.big.dor .am-do {
+  /* dorures (validées sur Noëlle R4, puis toutes les R3 et R4 : classe .dor, masque --am-do, tools/dorures.py ; en
+     R4 le cadre du nom, le nom, le chiffre des PV, l'hexagone de la rareté ; en R3 les lettres du nom, pas la
+     bordure de la plaque, le chiffre et l'hexagone ; demandé le 2026-12-08) : un or métallique
      brillant, du bronze au blanc doré, à peine irisé (rose et menthe très pâles), en bandes qui glissent quand on
      bouge la carte ; une bande blanche étroite et un éclat sous la lumière, comme le liseré des R2 ; pas de texture */
   --o0: #8a5a0e; --o1: #c98d1c; --o2: #eeb533; --o3: #ffd866; --o4: #fff3c2;

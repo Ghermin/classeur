@@ -996,15 +996,17 @@ def trait_imprime(f, courbes, demi=3.2, k=4, sans_trait=None):
 def couleur_trait(f, m, s=5.0):
     """La couleur du trait imprimé sous le masque m (demandé le 2026-12-08 : les traits du personnage, contour et
     traits intérieurs, brillent dans la couleur du trait de base, plus en arc-en-ciel) : la moyenne de la carte le long du trait (pondérée par le masque, sur une
-    dizaine de px : pas le grain d'un pixel), un peu éclaircie et ravivée pour qu'un trait presque noir garde sa
-    teinte une fois éclairé. Rend une image BGR, pleine (la couleur du trait le plus proche, à côté de lui)."""
+    dizaine de px : pas le grain d'un pixel), un peu éclaircie pour qu'un trait presque noir garde sa teinte une fois
+    éclairé, et adoucie (saturation × 0,72 ; relevé le 2026-12-08 : ravivée, elle donnait des traits rose vif, jaune
+    vif, rouge vif d'une zone à l'autre, qui se lisaient ensemble comme un arc-en-ciel). Rend une image BGR, pleine
+    (la couleur du trait le plus proche, à côté de lui)."""
     w = (m ** 2).astype(np.float32)
     c = cv2.GaussianBlur(f.astype(np.float32) * w[..., None], (0, 0), s) / (cv2.GaussianBlur(w, (0, 0), s)[..., None] + 1e-4)
     large = cv2.GaussianBlur(f.astype(np.float32) * w[..., None], (0, 0), 6 * s) / (cv2.GaussianBlur(w, (0, 0), 6 * s)[..., None] + 1e-4)
     k = np.clip(cv2.GaussianBlur(w, (0, 0), s) * 40, 0, 1)[..., None]
     c = c * k + large * (1 - k)
     hsv = cv2.cvtColor(np.clip(c, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV).astype(np.float32)
-    hsv[..., 1] = np.clip(hsv[..., 1] * 1.3, 0, 255)
+    hsv[..., 1] = np.clip(hsv[..., 1] * .72, 0, 255)
     hsv[..., 2] = np.clip(64 + hsv[..., 2] * .6, 0, 255)
     return cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
 
@@ -1233,7 +1235,9 @@ def main():
     # angle, plus faible), mais décalée d'environ une demi-maille par rapport à celle du dos : elle est donc ajustée
     # d'un bloc sur la face (maille_reguliere), qui fait foi pour sa place, et dessinée avec le motif net du dos,
     # discrète ; toutes ses mailles sont identiques : un seul niveau dans le foil, la lumière y glisse d'un seul
-    # tenant (pas rangées et colonnes tour à tour)
+    # tenant (pas rangées et colonnes tour à tour). Ce niveau est le noir (relevé le 2026-12-08 : à 0,42, l'écart
+    # avec la lumière ne dépassait jamais 0,58, à peine le plancher du calque : la robe ne s'allumait ni ne
+    # s'éteignait, pas de reverse comme sur le fond) : la robe suit toute l'amplitude de l'anneau de lumière
     rouge = cv2.GaussianBlur(cv2.erode(robe_rouge(f), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 3)
     somme, detail = maille_reguliere(zf, rouge * loin_traits, GRILLE)
     _, detail_d = maille_reguliere(zd, rouge * loin_traits, GRILLE)
@@ -1258,8 +1262,8 @@ def main():
     sauve(gravure * (1 - dans_perso), 'gravure')
     sauve(gravure * dans_perso, 'gravure-perso')
     # partout le même principe physique : le niveau suit la direction des lignes ; la grille de la robe rouge, aux
-    # mailles toutes identiques, n'en a qu'un
-    sauve(foil(gravure.astype(np.float32)) * (1 - rouge) + .42 * rouge, 'gravure-foil')
+    # mailles toutes identiques, n'en a qu'un (le noir : toute l'amplitude de la lumière)
+    sauve(foil(gravure.astype(np.float32)) * (1 - rouge), 'gravure-foil')
     sauve(ct * dessus, 'contour')
     # la couleur du trait imprimé, le long du contour et des traits intérieurs (les deux calques la prennent)
     sauve_couleur(couleur_trait(f, np.maximum(ct, tr) * dessus), 'contour-couleur')
@@ -1277,7 +1281,7 @@ def main():
     jd = np.median(f[jaunes].reshape(-1, 3), axis=0)[::-1]
     cc = np.median(f[(cr > 0) & (orbes == 0) & (libre > .5)].reshape(-1, 3), axis=0)[::-1]
     hexa = lambda c: '#' + ''.join(f'{int(v):02x}' for v in c)
-    print(f"AMAZING : ['{CARTE}#4', '{hexa(jd)},{hexa(cc)},dc']")
+    print(f"AMAZING : ['{CARTE}#4', '{hexa(jd)},{hexa(cc)},c']")
 
 
 if __name__ == '__main__':

@@ -33,7 +33,21 @@
   #status.err { color: #ff7b84; }
   main { position: relative; overflow: hidden; cursor: none; background: repeating-conic-gradient(#1c1c22 0 25%, #202027 0 50%) 0 0 / 24px 24px; }
   main.pan { cursor: grab; }
-  main.zones:not(.pan) { cursor: crosshair; }
+  main.zones:not(.pan), main.pen:not(.pan) { cursor: crosshair; }
+  main.sel:not(.pan) { cursor: default; }
+  .lay { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
+  .lay:hover { background: #2b2b35; }
+  .lay.on { border-color: var(--acc); background: #2e2230; }
+  .lay input[type=color] { width: 20px; height: 20px; padding: 0; border: 0; background: none; flex: none; cursor: pointer; }
+  .lay i { width: 14px; height: 14px; margin: 0 3px; border-radius: 4px; flex: none; }
+  .lay span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lay small { color: var(--muted); font-size: 11px; }
+  #lay-box .row, #sel-box .row, #pen-box .row { margin-top: 6px; }
+  #lay-box .btn, #sel-box .btn, #pen-box .btn { padding: 5px 8px; }
+  #lay-info, #sel-box small { color: var(--muted); display: block; font-size: 12px; line-height: 1.4; margin-top: 6px; }
+  select { width: 100%; padding: 5px; border-radius: 7px; border: 1px solid var(--line); background: #2a2a33; color: var(--txt); font: inherit; }
+  #pen { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+  #pen-box small { color: var(--muted); display: block; line-height: 1.4; margin-top: 6px; }
   #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #stage img, #stage canvas { position: absolute; left: 0; top: 0; display: block; image-rendering: auto; }
   #brush { position: absolute; pointer-events: none; border: 1.5px solid #fff; border-radius: 50%; mix-blend-mode: difference; translate: -50% -50%; }
@@ -43,7 +57,7 @@
   #holo label { display: flex; align-items: center; gap: 7px; color: var(--txt); font-size: 13px; padding: 2px 0; cursor: pointer; }
   #holo label i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
   #holo small { color: var(--muted); display: block; margin: 0 0 6px; line-height: 1.4; }
-  #hl { pointer-events: none; }
+  #hl, #ly { pointer-events: none; }
   #holo-etat { color: #ffb35c; font-size: 12px; line-height: 1.4; margin-top: 6px; }
   #stage.pix img, #stage.pix canvas { image-rendering: pixelated; }
   .zoom { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(0,0,0,.55); cursor: default; }
@@ -56,8 +70,9 @@
   <div class="list" id="list"></div>
 </aside>
 <main id="view">
-  <div id="stage"><img id="base" alt="" draggable="false"><canvas id="over"></canvas><canvas id="hl"></canvas><canvas id="zl"></canvas></div>
+  <div id="stage"><img id="base" alt="" draggable="false"><canvas id="over"></canvas><canvas id="ly"></canvas><canvas id="hl"></canvas><canvas id="zl"></canvas></div>
   <svg id="lasso"><polygon fill="rgba(255,255,255,.18)" stroke="#fff" stroke-width="1.5" stroke-dasharray="5 4"></polygon></svg>
+  <canvas id="pen"></canvas>
   <div id="brush"></div>
   <div class="title" id="title"></div>
   <div class="zoom" id="zoom">
@@ -65,13 +80,35 @@
   </div>
 </main>
 <aside class="right">
+  <div id="lay-box">
+    <h2>Calques</h2>
+    <div id="lay-list"></div>
+    <div class="row"><button class="btn" id="lay-add" title="Un calque vide, au-dessus des autres">+ Calque</button><button class="btn" id="lay-up" title="Monter le calque actif">↑</button><button class="btn" id="lay-down" title="Descendre le calque actif">↓</button><button class="btn" id="lay-ren" title="Renommer le calque actif (ou double clic sur son nom)">Nom</button><button class="btn" id="lay-del" title="Supprimer le calque actif et ses tracés">Suppr.</button></div>
+    <small id="lay-info"></small>
+  </div>
   <div>
     <h2>Outil</h2>
-    <div class="row"><button class="btn on" id="t-brush">Pinceau</button><button class="btn" id="t-lasso">Lasso</button><button class="btn" id="t-zones">Zones</button></div>
+    <div class="row"><button class="btn on" id="t-brush">Pinceau</button><button class="btn" id="t-lasso">Lasso</button><button class="btn" id="t-zones">Zones</button><button class="btn" id="t-pen" title="Des points reliés par des droites ou des courbes (cliquer-glisser), et le contour en points à déplacer (touche P)">Plume</button><button class="btn" id="t-sel" title="Choisir un tracé des calques (plume, pinceau, lasso), le déplacer, le ranger dans un calque (touche V)">Sélection</button></div>
+  </div>
+  <div id="sel-box" hidden>
+    <h2>Sélection</h2>
+    <label>Ranger dans le calque <select id="s-lay"></select></label>
+    <div class="row"><button class="btn main" id="s-ranger" disabled title="Les tracés choisis passent dans ce calque, au-dessus de ses autres tracés">Ranger</button><button class="btn" id="s-sens" disabled title="Le tracé ajoute à son calque, ou en retire (en pointillé rouge)">Ajoute ↔ retire</button></div>
+    <div class="row"><button class="btn" id="s-haut" disabled title="Dans son calque, au-dessus des autres tracés (appliqué en dernier)">Dessus</button><button class="btn" id="s-bas" disabled title="Dans son calque, en dessous des autres tracés">Dessous</button><button class="btn" id="s-del" disabled title="Suppr">Effacer</button></div>
+    <small id="s-info"></small>
   </div>
   <div>
     <h2>Bord</h2>
     <div class="row"><button class="btn" id="b-coller" title="Le bord se pose sur le contour le plus net, le trait du contour revient au personnage (seul le bord bouge, ~10 px)">Coller au lineart</button><button class="btn" id="b-lisser" title="Bord arrondi, miettes et petits trous enlevés">Lisser</button></div>
+  </div>
+  <div id="pen-box" hidden>
+    <h2>Plume</h2>
+    <div class="row"><button class="btn" id="p-contour" title="Relève le contour du masque (pixels) en points : on les glisse, on en ajoute (clic sur un trait), on en retire (clic droit), on retrace une partie (Ctrl+clic). Sur un calque dessiné : le contour devient les tracés de plume du calque, en courbes">Modifier le contour</button></div>
+    <div class="row"><button class="btn main" id="p-ok" disabled title="Entrée">Appliquer</button><button class="btn" id="p-non" disabled title="Efface les tracés de la plume, le masque ne change pas">Abandonner</button></div>
+    <div class="row"><button class="btn" id="p-rond" disabled title="Le point choisi devient arrondi : deux poignées dans l'axe de ses voisins (Alt+clic sur le point)">Arrondir le point</button><button class="btn" id="p-angle" disabled title="Le point choisi redevient un angle vif, sans poignées (Alt+clic sur le point)">Angle vif</button></div>
+    <div class="row"><button class="btn" id="p-rond-t" disabled title="Tous les points du tracé deviennent arrondis">Arrondir le tracé</button><button class="btn" id="p-angle-t" disabled title="Tous les points du tracé redeviennent des angles, reliés par des droites">Tracé en droites</button></div>
+    <label style="margin-top:8px">Points du contour : moins · plus <input type="range" id="p-eps" min="0" max="100" value="55"></label>
+    <small id="p-info"></small>
   </div>
   <label>Taille du pinceau <input type="range" id="size" min="1" max="300" value="40"></label>
   <label>Douceur du bord <input type="range" id="soft" min="0" max="100" value="25"></label>
@@ -99,9 +136,12 @@
   <a class="btn" id="voir" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Voir sur la page</a>
   <div id="status"></div>
   <div class="keys">
-    <b>B</b> pinceau · <b>L</b> lasso · <b>Z</b> zones<br>
+    <b>B</b> pinceau · <b>L</b> lasso · <b>Z</b> zones · <b>P</b> plume · <b>V</b> sélection<br>
+    calques : sur un calque dessiné, plume, pinceau et lasso laissent des tracés qu'on reprend ; sur « Masque (pixels) », ils peignent le masque<br>
+    plume : un clic pose un angle (<b>Maj</b> : à 45°), cliquer-glisser pose un point arrondi et tire ses poignées ; clic sur le premier point ou <b>Entrée</b> : fermer (sur le masque, encore <b>Entrée</b> : appliquer) ; glisser un point ou une poignée (<b>Alt</b> : une poignée seule) ; <b>Alt+clic</b> sur un point : angle ↔ arrondi ; clic sur un trait : nouveau point ; clic droit : retirer un point ; <b>Suppr</b> : le dernier ; <b>Échap</b> : abandonner le tracé en cours ; <b>Ctrl+clic</b> sur un tracé fermé : en retracer une partie<br>
+    sélection : clic sur un tracé (<b>Maj</b> : plusieurs, <b>Ctrl+A</b> : tout le calque), glisser : déplacer, <b>Suppr</b> : effacer, double clic : ses points à la plume<br>
     zones : un clic (ou un glissé) prend le morceau entier, <b>Maj</b> : les grosses<br>
-    clic gauche : ajouter · clic droit : retirer (ou <b>Alt</b>)<br>
+    clic gauche : ajouter · clic droit : retirer (ou <b>Alt</b>, sauf à la plume)<br>
     <b>[</b> <b>]</b> taille · <b>M</b> vue suivante<br>
     molette ou <b>+</b> <b>−</b> : zoom (jusqu'à 16 fois) · <b>1</b> taille réelle<br>
     <b>Espace</b> + glisser ou clic molette : déplacer<br>
@@ -129,7 +169,7 @@ const zone = { fine: null, gros: null, big: false, hover: 0, stem: null };
 const st = { cards: [], cur: null, tool: 'brush', mode: 'tint', scale: 1, x: 0, y: 0, dirty: false, undo: [], redo: [], before: null, ver: 0, saved: 0 };
 
 function status(t, err = false) { const s = $('#status'); s.textContent = t; s.classList.toggle('err', err); }
-function syncDirty() { setDirty(st.ver !== st.saved); }
+function syncDirty() { setDirty(st.ver !== st.saved || lay.ver !== lay.saved); }
 function setDirty(d) { st.dirty = d; $('#title').classList.toggle('dirty', d); $('#save').disabled = !d; }
 
 // ----------------------------------------------------------- affichage
@@ -140,7 +180,7 @@ function draw() {
     raf = 0;
     octx.clearRect(0, 0, W, H);
     const op = $('#op').value / 100;
-    if (st.mode === 'tint') {
+    if (st.mode === 'tint' && lay.maskVu) {
       // en couleur : là où va l'effet (hors du personnage)
       tctx.globalCompositeOperation = 'source-over';
       tctx.clearRect(0, 0, W, H);
@@ -148,10 +188,11 @@ function draw() {
       tctx.globalCompositeOperation = 'destination-out';
       tctx.drawImage(mask, 0, 0);
       octx.globalAlpha = op; octx.drawImage(tint, 0, 0); octx.globalAlpha = 1;
-    } else if (st.mode === 'mask') {
+    } else if (st.mode === 'mask' && !layAct()) {
       octx.fillStyle = '#000'; octx.fillRect(0, 0, W, H);
       octx.drawImage(mask, 0, 0);
     }
+    drawLayers();
   });
 }
 const ZMAX = 16;
@@ -160,6 +201,7 @@ function applyView() {
   stage.classList.toggle('pix', st.scale >= 3);  // de près : les pixels nets, pour dessiner au pixel près
   brushEl.style.width = brushEl.style.height = `${$('#size').value * st.scale}px`;
   $('#z-pct').textContent = `${Math.round(st.scale * 100)} %`;
+  drawPen();
 }
 // Zoom autour d'un point de la vue (par défaut : le pointeur s'il est sur la carte, sinon le centre).
 function zoomTo(s, mx, my) {
@@ -188,7 +230,7 @@ async function loadList() {
   for (const c of st.cards) {
     const b = document.createElement('button');
     b.dataset.id = c.id;
-    b.innerHTML = `<span>${c.name}<br><small>${c.card} · R${c.g}</small></span>${c.holo ? '<i>holo</i>' : ''}${c.edited ? '<i>édité</i>' : ''}`;
+    b.innerHTML = `<span>${c.name}<br><small>${c.card} · R${c.g}</small></span>${c.holo ? '<i>holo</i>' : ''}${c.edited ? '<i>édité</i>' : ''}${c.dessin ? '<i>calques</i>' : ''}`;
     b.addEventListener('click', () => openCard(c.id));
     list.append(b);
   }
@@ -205,8 +247,9 @@ function setMaskFrom(img) {
   mctx.putImageData(d, 0, 0);
   st.before = mctx.getImageData(0, 0, W, H);
 }
-async function openCard(id) {
-  if (st.dirty && !confirm('Le masque n\'est pas enregistré. Changer de carte quand même ?')) return;
+async function openCard(id, memes = false) {
+  // memes : la même carte rechargée (son masque remis à l'automatique), ses calques dessinés restent tels quels
+  if (!memes && st.dirty && !confirm('Des changements ne sont pas enregistrés. Changer de carte quand même ?')) return;
   const c = st.cards.find((k) => k.id === id);
   if (!c) return;
   st.cur = c;
@@ -218,9 +261,10 @@ async function openCard(id) {
   const [img, m] = await Promise.all([loadImage(`/api/base/${encodeURIComponent(id)}?t=${t}`), loadImage(`/api/masque/${encodeURIComponent(id)}?t=${t}`)]);
   baseImg.src = img.src;
   setMaskFrom(m);
-  st.undo = []; st.redo = []; syncUndo();
+  st.undo = []; st.redo = []; filDrop('m'); syncUndo();
   st.top = st.ver = st.saved = 0;
-  setDirty(false);
+  if (!memes) { lay.ver = lay.saved = 0; loadLayers(id); }
+  penReset();
   draw();
   status(c.edited ? 'Masque édité.' : 'Masque automatique.');
   loadZones(id);
@@ -429,7 +473,31 @@ function replaceMask(img) {
 }
 
 // ----------------------------------------------------------- annuler
-function syncUndo() { $('#undo').disabled = !st.undo.length; $('#redo').disabled = !st.redo.length; }
+// Un seul fil pour Annuler et Rétablir, dans l'ordre des gestes, quel que soit le calque actif : le masque ('m'), les
+// tracés de la plume sur le masque ('p', pas encore appliqués : pas de Rétablir) et les calques dessinés ('l').
+const fil = { fait: [], refait: [] };
+function filPush(t) { fil.fait.push(t); if (fil.fait.length > 400) fil.fait.shift(); fil.refait = []; st.redo = []; lay.redo = []; }
+function filPop(t) { const i = fil.fait.lastIndexOf(t); if (i >= 0) fil.fait.splice(i, 1); }
+function filDrop(t) { fil.fait = fil.fait.filter((k) => k !== t); fil.refait = fil.refait.filter((k) => k !== t); }
+function syncUndo() {
+  $('#undo').disabled = !(st.undo.length || lay.hist.length || pen.hist.length);
+  $('#redo').disabled = !(st.redo.length || lay.redo.length);
+}
+function undo() {
+  while (fil.fait.length) {
+    const t = fil.fait.pop();
+    if (t === 'm' && st.undo.length) { fil.refait.push(t); swap(st.undo, st.redo, 'old'); return; }
+    if (t === 'l' && lay.hist.length) { fil.refait.push(t); layUndo(); return; }
+    if (t === 'p' && pen.hist.length) { penUndo(); return; }
+  }
+}
+function redo() {
+  while (fil.refait.length) {
+    const t = fil.refait.pop();
+    if (t === 'm' && st.redo.length) { fil.fait.push(t); swap(st.redo, st.undo, 'now'); return; }
+    if (t === 'l' && lay.redo.length) { fil.fait.push(t); layRedo(); return; }
+  }
+}
 function pushUndo(x0, y0, x1, y1) {
   x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
   x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
@@ -441,7 +509,7 @@ function pushUndo(x0, y0, x1, y1) {
   for (let y = 0; y < h; y++) src.set(now.data.subarray(y * w * 4, (y + 1) * w * 4), ((y0 + y) * W + x0) * 4);
   st.undo.push({ x0, y0, old, now });
   if (st.undo.length > 60) st.undo.shift();
-  st.redo = [];
+  filPush('m');
   // chaque changement a son numéro : revenir par Annuler à l'état enregistré n'est plus « non enregistré »
   const u = st.undo[st.undo.length - 1];
   u.prior = st.ver; st.ver = u.after = ++st.top;
@@ -493,6 +561,767 @@ function lassoEnd() {
   pushUndo(Math.min(...xs) - 2, Math.min(...ys) - 2, Math.max(...xs) + 2, Math.max(...ys) + 2);
   draw();
 }
+// ----------------------------------------------------------- calques dessinés (demandé le 2026-12-08)
+// Au-dessus du masque (pixels), des calques de tracés gardés un à un : tracés de plume (des points, droits ou à
+// poignées de courbe), coups de pinceau, formes du lasso (ramenées à des points). Chaque tracé ajoute à son calque ou
+// en retire (clic droit), dans l'ordre où ils sont rangés. Le calque actif reçoit ce qu'on dessine ; « Masque
+// (pixels) » actif : les outils agissent sur le masque, comme avant. Les calques sont enregistrés à part
+// (/api/calques : tools/.cache/masques/dessin/), sans toucher au masque ni au holo.
+// Un point de plume : [x, y, ax, ay, bx, by], ses deux poignées en écart au point (avant, après) ; 0 : angle vif.
+const ly = $('#ly'); ly.width = W; ly.height = H;
+const lctx = ly.getContext('2d');
+const lay = { list: [], act: null, sel: new Set(), hist: [], redo: [], ver: 0, saved: 0, top: 0, maskVu: true };
+const COULEURS = ['#4fd8ff', '#ffb03a', '#9dff6b', '#d58bff', '#ff8f8f', '#fff06b'];
+const layAct = () => lay.list.find((l) => l.id === lay.act) || null;  // (null : le masque en pixels)
+const P6 = (q) => [q[0], q[1], q[2] || 0, q[3] || 0, q[4] || 0, q[5] || 0];
+const courbe = (a, b) => !!(a[4] || a[5] || b[2] || b[3]);
+const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
+function traceSeg(ctx, a, b) {
+  if (courbe(a, b)) ctx.bezierCurveTo(a[0] + (a[4] || 0), a[1] + (a[5] || 0), b[0] + (b[2] || 0), b[1] + (b[3] || 0), b[0], b[1]);
+  else ctx.lineTo(b[0], b[1]);
+}
+function tracePath(ctx, pts, closed) {
+  const n = pts.length;
+  if (!n) return;
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let k = 1; k < n; k++) traceSeg(ctx, pts[k - 1], pts[k]);
+  if (closed && n > 1) { traceSeg(ctx, pts[n - 1], pts[0]); ctx.closePath(); }
+}
+function dabOn(ctx, x, y, r, soft) {
+  if (soft > 0) {
+    const g = ctx.createRadialGradient(x, y, r * (1 - soft), x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+function strokeOn(ctx, o, from = 0) {
+  // un coup de pinceau rejoué (à partir du point « from » : la suite d'un coup en cours), comme il a été peint
+  const r = o.size / 2, step = Math.max(1, o.size / 8);
+  if (!from) dabOn(ctx, o.pts[0][0], o.pts[0][1], r, o.soft);
+  for (let k = Math.max(1, from); k < o.pts.length; k++) {
+    const [px, py] = o.pts[k - 1], [x, y] = o.pts[k];
+    const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / step));
+    for (let i = 1; i <= n; i++) dabOn(ctx, px + (x - px) * i / n, py + (y - py) * i / n, r, o.soft);
+  }
+}
+function layRender(l) {
+  // l'image du calque (blanc, son opacité) : ses tracés l'un après l'autre
+  if (!l.cv) { l.cv = document.createElement('canvas'); l.cv.width = W; l.cv.height = H; l.cx = l.cv.getContext('2d'); }
+  const x = l.cx;
+  x.globalCompositeOperation = 'source-over';
+  x.clearRect(0, 0, W, H);
+  for (const o of l.objs) {
+    x.globalCompositeOperation = o.add ? 'source-over' : 'destination-out';
+    if (o.t === 'brush') strokeOn(x, o);
+    else if (o.closed && o.pts.length >= 2) { x.beginPath(); tracePath(x, o.pts, true); x.fillStyle = '#fff'; x.fill(); }
+  }
+  x.globalCompositeOperation = 'source-over';
+  l.sale = false;
+}
+function drawLayers() {
+  lctx.clearRect(0, 0, W, H);
+  const a = layAct();
+  if (st.mode === 'img') return;
+  if (st.mode === 'mask') {
+    if (!a) return;
+    if (a.sale || !a.cv) layRender(a);
+    lctx.fillStyle = '#000'; lctx.fillRect(0, 0, W, H); lctx.drawImage(a.cv, 0, 0);
+    return;
+  }
+  const op = $('#op').value / 100 * .8;
+  for (const l of lay.list) {
+    if (!l.vu) continue;
+    if (l.sale || !l.cv) layRender(l);
+    tctx.globalCompositeOperation = 'source-over';
+    tctx.clearRect(0, 0, W, H);
+    tctx.fillStyle = l.couleur; tctx.fillRect(0, 0, W, H);
+    tctx.globalCompositeOperation = 'destination-in';
+    tctx.drawImage(l.cv, 0, 0);
+    lctx.globalAlpha = op; lctx.drawImage(tint, 0, 0);
+  }
+  lctx.globalAlpha = 1;
+}
+function layData(rond = false) {
+  return lay.list.map((l) => ({ id: l.id, nom: l.nom, couleur: l.couleur, vu: l.vu,
+    objs: l.objs.map((o) => (o.t === 'brush' ? { t: 'brush', pts: o.pts, size: o.size, soft: o.soft, add: o.add }
+      : { t: 'path', pts: rond ? o.pts.map((q) => P6(q).map(r2)) : o.pts, closed: !!o.closed, add: o.add })) }));
+}
+// Annuler, pour les calques : l'état entier avant chaque changement (les tracés sont légers).
+function layShot() {
+  const a = layAct(), i = (o) => (a && o ? a.objs.indexOf(o) : -1);
+  return { s: JSON.stringify(layData()), act: lay.act, open: i(pen.open), from: pen.from ? [i(pen.from.p), pen.from.i] : null, ver: lay.ver };
+}
+function laySnap() { lay.hist.push(layShot()); if (lay.hist.length > 80) lay.hist.shift(); filPush('l'); lay.ver = ++lay.top; }
+function layUnsnap() { const h = lay.hist.pop(); if (h) { lay.ver = h.ver; filPop('l'); } }
+function layRestore(h) {
+  const vieux = new Map(lay.list.map((l) => [l.id, l]));
+  lay.list = JSON.parse(h.s).map((l) => ({ ...l, cv: vieux.get(l.id)?.cv, cx: vieux.get(l.id)?.cx, sale: true }));
+  lay.act = lay.list.some((l) => l.id === h.act) ? h.act : null;
+  const a = layAct();
+  pen.open = (a && a.objs[h.open]) || null;
+  pen.from = a && h.from && a.objs[h.from[0]] && pen.open ? { p: a.objs[h.from[0]], i: h.from[1] } : null;
+  pen.sel = null; pen.cur = pen.open; pen.drag = null; lay.sel.clear(); lay.ver = h.ver;
+  laySync(); penSync(); draw();
+}
+function layUndo() { const h = lay.hist.pop(); if (h) { lay.redo.push(layShot()); layRestore(h); } }
+function layRedo() { const h = lay.redo.pop(); if (h) { lay.hist.push(layShot()); layRestore(h); } }
+function layRow(l) {
+  const d = document.createElement('div');
+  d.className = `lay${(l ? l.id : null) === lay.act ? ' on' : ''}`;
+  const vu = document.createElement('input'); vu.type = 'checkbox'; vu.checked = l ? l.vu : lay.maskVu; vu.title = 'Montrer ou cacher';
+  vu.addEventListener('click', (e) => e.stopPropagation());
+  vu.addEventListener('change', () => { if (l) l.vu = vu.checked; else lay.maskVu = vu.checked; draw(); drawPen(); });
+  d.append(vu);
+  if (l) {
+    const c = document.createElement('input'); c.type = 'color'; c.value = l.couleur; c.title = 'Couleur de repère';
+    c.addEventListener('click', (e) => e.stopPropagation());
+    c.addEventListener('input', () => { l.couleur = c.value; lay.ver = ++lay.top; syncDirty(); draw(); drawPen(); });
+    d.append(c);
+  } else { const i = document.createElement('i'); i.style.background = '#e0457b'; d.append(i); }
+  const s = document.createElement('span'); s.textContent = l ? l.nom : 'Masque (pixels)'; d.append(s);
+  const n = document.createElement('small'); n.textContent = l ? `${l.objs.length}` : ''; d.append(n);
+  if (l) { l.cnt = n; n.title = 'Nombre de tracés'; }
+  d.addEventListener('click', () => layPick(l ? l.id : null));
+  if (l) d.addEventListener('dblclick', () => layRename(l));
+  return d;
+}
+function laySync() {
+  // la liste : le calque du dessus en haut, le masque (pixels) tout en bas
+  $('#lay-list').replaceChildren(...[...lay.list].reverse().map(layRow), layRow(null));
+  const a = layAct(), i = lay.list.indexOf(a);
+  $('#lay-up').disabled = !a || i === lay.list.length - 1;
+  $('#lay-down').disabled = !a || i <= 0;
+  $('#lay-ren').disabled = $('#lay-del').disabled = !a;
+  $('#lay-info').textContent = a ? `Calque actif : « ${a.nom} ». Ce qu'on y dessine (plume, pinceau, lasso) reste un tracé, à choisir avec l'outil Sélection.`
+    : 'Actif : le masque (pixels). Les outils le peignent, comme avant.';
+  $('#p-contour').textContent = a ? 'Contour du masque → ce calque' : 'Modifier le contour';
+  $('#p-ok').textContent = a ? 'Fermer le tracé' : 'Appliquer';
+  $('#p-non').hidden = !!a;
+  const s = $('#s-lay'), v = s.value;
+  s.replaceChildren(...[...lay.list].reverse().map((l) => new Option(l.nom, l.id)));
+  if (lay.list.some((l) => l.id === v)) s.value = v;
+  const n = lay.sel.size;
+  for (const k of ['ranger', 'sens', 'haut', 'bas', 'del']) $(`#s-${k}`).disabled = !n;
+  const ou = new Set(lay.list.filter((l) => l.objs.some((o) => lay.sel.has(o))).map((l) => `« ${l.nom} »`));
+  $('#s-info').textContent = n ? `${n} tracé${n > 1 ? 's' : ''} choisi${n > 1 ? 's' : ''} (${[...ou].join(', ')}). Glisser : déplacer ; Suppr : effacer.`
+    : 'Cliquer un tracé pour le choisir (Maj : plusieurs ; glisser dans le vide : un cadre ; Ctrl+A : tout le calque actif).';
+  syncUndo(); syncDirty();
+}
+function layPick(id, force = false) {
+  if (id === lay.act && !force) return;
+  if (pen.open) { if (pen.from) penDrop(pen.open); pen.open = null; pen.from = null; }
+  lay.act = id; lay.sel.clear(); pen.sel = null; pen.cur = null; pen.drag = null;
+  laySync(); penSync(); draw();
+}
+function layNew() {
+  laySnap();
+  let k = 1; while (lay.list.some((l) => l.id === `c${k}`)) k++;
+  lay.list.push({ id: `c${k}`, nom: `Calque ${lay.list.length + 1}`, couleur: COULEURS[lay.list.length % COULEURS.length], vu: true, objs: [], sale: true });
+  layPick(`c${k}`, true);
+}
+function layMove(d) {
+  const a = layAct(), i = lay.list.indexOf(a), j = i + d;
+  if (!a || j < 0 || j >= lay.list.length) return;
+  laySnap(); lay.list.splice(i, 1); lay.list.splice(j, 0, a);
+  laySync(); draw();
+}
+function layRename(l) {
+  const n = (prompt('Nom du calque', l.nom) || '').trim().slice(0, 40);
+  if (!n || n === l.nom) return;
+  laySnap(); l.nom = n; laySync();
+}
+function layDel() {
+  const a = layAct();
+  if (!a || (a.objs.length && !confirm(`Supprimer le calque « ${a.nom} » et ses ${a.objs.length} tracés ?`))) return;
+  laySnap(); lay.list = lay.list.filter((l) => l !== a); layPick(null, true);
+}
+async function loadLayers(id) {
+  Object.assign(lay, { list: [], act: null, hist: [], redo: [], ver: 0, saved: 0, top: 0 }); lay.sel.clear(); filDrop('l');
+  laySync(); draw();
+  const j = await (await fetch(`/api/calques/${encodeURIComponent(id)}`)).json().catch(() => null);
+  if (st.cur?.id !== id || !j || !j.calques) return;
+  lay.list = j.calques.map((l) => ({ id: l.id, nom: l.nom, couleur: l.couleur, vu: l.vu !== false, sale: true,
+    objs: l.objs.map((o) => (o.t === 'brush' ? o : { t: 'path', pts: o.pts.map(P6), closed: !!o.closed, add: o.add !== false })) }));
+  laySync(); penSync(); draw();
+}
+function grisURL(cv) {
+  // l'image d'un calque en PNG en niveaux de gris (gris = opacité)
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const x = out.getContext('2d'), d = cv.getContext('2d').getImageData(0, 0, W, H), p = d.data;
+  for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = p[i + 3]; p[i + 3] = 255; }
+  x.putImageData(d, 0, 0);
+  return out.toDataURL('image/png');
+}
+async function saveLayers() {
+  const images = {};
+  for (const l of lay.list) { if (l.sale || !l.cv) layRender(l); images[l.id] = grisURL(l.cv); }
+  const ver = lay.ver;
+  const r = await fetch(`/api/calques/${encodeURIComponent(st.cur.id)}`, { method: 'POST', body: JSON.stringify({ calques: layData(true), images }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.erreur);
+  lay.saved = ver; st.cur.dessin = true;
+  return j.calques;
+}
+async function layContour() {
+  // le contour du masque (pixels), relevé en tracés de plume à courbes, devient les tracés du calque actif
+  const a = layAct();
+  if (!a || !st.cur) return;
+  if (a.objs.length && !confirm(`Remplacer les ${a.objs.length} tracés du calque « ${a.nom} » par le contour du masque (pixels) ?`)) return;
+  const id = st.cur.id, eps = (.5 + 3.5 * (1 - $('#p-eps').value / 100) ** 2).toFixed(2);
+  status('Relevé du contour du masque en courbes…');
+  const r = await fetch(`/api/contour?eps=${eps}&courbes=1`, { method: 'POST', body: await maskPngBlob() });
+  const j = await r.json();
+  if (!r.ok) { status(`Erreur : ${j.erreur}`, true); return; }
+  if (st.cur?.id !== id || layAct() !== a) return;
+  laySnap();
+  a.objs = j.traces.map((o) => ({ t: 'path', pts: o.pts.map(P6), closed: true, add: o.add }));
+  pen.open = null; pen.from = null; pen.sel = null; pen.cur = null;
+  laySync(); penSync();
+  const n = a.objs.reduce((s, o) => s + o.pts.length, 0);
+  status(`« ${a.nom} » : ${a.objs.length} tracé${a.objs.length > 1 ? 's' : ''} de plume, ${n} points (Ctrl+Z pour revenir).`);
+}
+function rdp(pts, eps) {
+  // un tracé à main levée ramené à ses points utiles (Douglas-Peucker)
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const pile = [[0, pts.length - 1]];
+  while (pile.length) {
+    const [a, b] = pile.pop(), [ax, ay] = pts[a], vx = pts[b][0] - ax, vy = pts[b][1] - ay, l = Math.hypot(vx, vy);
+    let m = -1, md = eps;
+    for (let k = a + 1; k < b; k++) {
+      const d = l ? Math.abs((pts[k][0] - ax) * vy - (pts[k][1] - ay) * vx) / l : Math.hypot(pts[k][0] - ax, pts[k][1] - ay);
+      if (d > md) { md = d; m = k; }
+    }
+    if (m > 0) { keep[m] = 1; pile.push([a, m], [m, b]); }
+  }
+  return pts.filter((_, k) => keep[k]);
+}
+
+// ----------------------------------------------------------- sélection des tracés
+// Outil Sélection (V) : un clic choisit le tracé sous le pointeur (celui du dessus ; Maj : plusieurs), on le glisse
+// pour le déplacer, « Ranger » l'envoie dans un autre calque, Suppr l'efface. Double clic sur un tracé de plume :
+// ses points, avec la plume.
+const sel = { drag: null };
+const hitCtx = document.createElement('canvas').getContext('2d');
+function objPath(o) {
+  const P = new Path2D();
+  if (o.t === 'brush') { P.moveTo(o.pts[0][0], o.pts[0][1]); for (const q of o.pts) P.lineTo(q[0], q[1]); P.lineTo(o.pts[0][0] + .01, o.pts[0][1]); } else tracePath(P, o.pts, o.closed);
+  return P;
+}
+function objHit(o, p) {
+  const P = objPath(o);
+  hitCtx.lineCap = hitCtx.lineJoin = 'round';
+  if (o.t === 'brush') { hitCtx.lineWidth = o.size + 6 / st.scale; return hitCtx.isPointInStroke(P, p[0], p[1]); }
+  hitCtx.lineWidth = 10 / st.scale;
+  return (o.closed && hitCtx.isPointInPath(P, p[0], p[1])) || hitCtx.isPointInStroke(P, p[0], p[1]);
+}
+function objBox(o) {
+  let b = [Infinity, Infinity, -Infinity, -Infinity];
+  const m = o.t === 'brush' ? o.size / 2 : 0;
+  for (const q of o.pts) b = [Math.min(b[0], q[0] - m), Math.min(b[1], q[1] - m), Math.max(b[2], q[0] + m), Math.max(b[3], q[1] + m)];
+  return b;
+}
+function selAt(p) {
+  for (let i = lay.list.length - 1; i >= 0; i--) {
+    const l = lay.list[i];
+    if (!l.vu) continue;
+    for (let k = l.objs.length - 1; k >= 0; k--) if (l.objs[k].pts.length && objHit(l.objs[k], p)) return { l, o: l.objs[k] };
+  }
+  return null;
+}
+function selDown(e, p) {
+  const h = selAt(p);
+  if (h) {
+    if (e.shiftKey) { if (lay.sel.has(h.o)) lay.sel.delete(h.o); else lay.sel.add(h.o); } else if (!lay.sel.has(h.o)) { lay.sel.clear(); lay.sel.add(h.o); }
+    lay.act = h.l.id;
+    if (lay.sel.has(h.o)) { laySnap(); sel.drag = { start: p, last: p, moved: false }; }
+  } else { if (!e.shiftKey) lay.sel.clear(); sel.drag = { box: [p, p] }; }
+  laySync(); drawPen(); draw();
+}
+function selMove(p) {
+  const d = sel.drag;
+  if (!d) return;
+  if (d.box) { d.box[1] = p; drawPen(); return; }
+  if (!d.moved && Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) * st.scale < 3) return;
+  const dx = p[0] - d.last[0], dy = p[1] - d.last[1];
+  for (const o of lay.sel) for (const q of o.pts) { q[0] += dx; q[1] += dy; }
+  d.last = p; d.moved = true;
+  for (const l of lay.list) if (l.objs.some((o) => lay.sel.has(o))) l.sale = true;
+  draw(); drawPen();
+}
+function selUp() {
+  const d = sel.drag; sel.drag = null;
+  if (d.box) {
+    const [a, b] = d.box, x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]);
+    if (Math.hypot(x1 - x0, y1 - y0) * st.scale > 4) {
+      for (const l of lay.list) if (l.vu) for (const o of l.objs) { const k = objBox(o); if (o.pts.length && k[0] >= x0 && k[1] >= y0 && k[2] <= x1 && k[3] <= y1) lay.sel.add(o); }
+    }
+  } else if (!d.moved) layUnsnap();
+  else for (const o of lay.sel) if (o.t === 'brush') for (const q of o.pts) { q[0] = r1(q[0]); q[1] = r1(q[1]); }
+  laySync(); drawPen();
+}
+function selAll() { const a = layAct(); lay.sel.clear(); if (a) for (const o of a.objs) lay.sel.add(o); laySync(); drawPen(); }
+function selDelete() {
+  if (!lay.sel.size) return;
+  laySnap();
+  for (const l of lay.list) { if (l.objs.some((o) => lay.sel.has(o))) { l.objs = l.objs.filter((o) => !lay.sel.has(o)); l.sale = true; } }
+  const n = lay.sel.size; lay.sel.clear();
+  if (pen.open && !penList().includes(pen.open)) { pen.open = null; pen.from = null; }
+  laySync(); penSync(); draw();
+  status(`${n} tracé${n > 1 ? 's' : ''} effacé${n > 1 ? 's' : ''} (Ctrl+Z pour revenir).`);
+}
+function selRanger() {
+  const c = lay.list.find((l) => l.id === $('#s-lay').value);
+  if (!c || !lay.sel.size) return;
+  laySnap();
+  const pris = [];
+  for (const l of lay.list) { pris.push(...l.objs.filter((o) => lay.sel.has(o))); l.objs = l.objs.filter((o) => !lay.sel.has(o)); l.sale = true; }
+  c.objs.push(...pris);
+  lay.act = c.id;
+  laySync(); penSync(); draw();
+  status(`${pris.length} tracé${pris.length > 1 ? 's' : ''} rangé${pris.length > 1 ? 's' : ''} dans « ${c.nom} », au-dessus des autres (Ctrl+Z pour revenir).`);
+}
+function selSens() {
+  if (!lay.sel.size) return;
+  laySnap();
+  for (const o of lay.sel) o.add = !o.add;
+  for (const l of lay.list) l.sale = true;
+  laySync(); draw(); drawPen();
+}
+function selOrdre(haut) {
+  // dans son calque, le tracé passe au-dessus des autres (appliqué en dernier) ou en dessous
+  if (!lay.sel.size) return;
+  laySnap();
+  for (const l of lay.list) {
+    const pris = l.objs.filter((o) => lay.sel.has(o)), reste = l.objs.filter((o) => !lay.sel.has(o));
+    if (pris.length) { l.objs = haut ? [...reste, ...pris] : [...pris, ...reste]; l.sale = true; }
+  }
+  laySync(); draw(); drawPen();
+}
+// ----------------------------------------------------------- plume (demandé le 2026-12-08)
+// Des points posés un à un. Un clic : un angle, relié par une droite ; cliquer-glisser : un point arrondi, on tire
+// ses deux poignées (courbes de Bézier, comme la plume de Photoshop). On glisse un point ou une poignée (Alt : une
+// poignée seule, l'angle se casse) ; Alt+clic sur un point : angle vif ↔ arrondi ; clic sur un trait : nouveau point
+// (la courbe garde sa forme) ; clic droit : retirer un point, ou dans le vide commencer un tracé qui retire.
+// Sur un calque dessiné, les tracés de plume du calque s'éditent directement. Sur le masque (pixels) : un tracé fermé
+// s'ajoute au masque (vert) ou s'en retire (rouge), « Modifier le contour » relève le contour du masque en points
+// (/api/contour) et « Appliquer » (Entrée) ne change le masque que là où le contour a bougé (l'écart entre l'ancien
+// et le nouveau tracé) : le reste garde ses pixels, bord doux compris. Ctrl+clic sur un tracé fermé : en retracer
+// une partie (des points, puis un clic sur le même tracé).
+const pc = $('#pen'), pctx = pc.getContext('2d');
+const pen = { paths: [], open: null, from: null, sel: null, cur: null, drag: null, hist: [], shift: false };
+const toScreen = (q) => [q[0] * st.scale + st.x, q[1] * st.scale + st.y];
+const penList = () => { const a = layAct(); return a ? a.objs.filter((o) => o.t === 'path') : pen.paths; };
+const penChanged = (p) => !p.orig || p.pts.length !== p.orig.length
+  || p.pts.some((q, k) => { for (let c = 0; c < 6; c++) if ((q[c] || 0) !== (p.orig[k][c] || 0)) return true; return false; });
+const penPending = () => pen.paths.some((p) => (p.orig ? penChanged(p) : p.closed));
+const penLisse = (q) => { const a = Math.hypot(q[2], q[3]), b = Math.hypot(q[4], q[5]); return a > 0 && b > 0 && (q[2] * q[4] + q[3] * q[5]) / (a * b) < -.985; };
+function penSnap() {
+  if (layAct()) { laySnap(); return; }
+  pen.hist.push({
+    paths: pen.paths.map((p) => ({ t: 'path', pts: p.pts.map((q) => q.slice()), closed: p.closed, orig: p.orig, add: p.add })),
+    open: pen.paths.indexOf(pen.open), from: pen.from ? [pen.paths.indexOf(pen.from.p), pen.from.i] : null,
+  });
+  if (pen.hist.length > 80) pen.hist.shift();
+  filPush('p');
+}
+function penUnsnap() { if (layAct()) layUnsnap(); else if (pen.hist.pop()) filPop('p'); }
+function penUndo() {
+  const h = pen.hist.pop();
+  if (!h) return;
+  pen.paths = h.paths;
+  pen.open = pen.paths[h.open] || null;
+  pen.from = h.from && pen.paths[h.from[0]] && pen.open ? { p: pen.paths[h.from[0]], i: h.from[1] } : null;
+  pen.sel = null; pen.cur = pen.open; pen.drag = null;
+  penSync();
+}
+function penReset() { pen.paths = []; pen.open = null; pen.from = null; pen.sel = null; pen.cur = null; pen.drag = null; pen.hist = []; filDrop('p'); penSync(); }
+function penSync() {
+  const a = layAct(), L = penList(), o = pen.open;
+  if (pen.cur && !L.includes(pen.cur)) pen.cur = null;
+  if (pen.sel && (!L.includes(pen.sel.p) || !pen.sel.p.pts[pen.sel.i])) pen.sel = null;
+  const n = L.reduce((s, p) => s + p.pts.length, 0), att = !a && penPending();
+  $('#p-ok').disabled = !(o && o.pts.length >= 3 && !pen.from) && !att;
+  $('#p-non').disabled = !pen.paths.length;
+  $('#p-rond').disabled = $('#p-angle').disabled = !pen.sel;
+  $('#p-rond-t').disabled = $('#p-angle-t').disabled = !(pen.cur || pen.sel);
+  $('#p-info').textContent = !L.length ? (a ? 'Pas encore de tracé de plume dans ce calque : cliquer pour poser des points, ou relever le contour du masque.' : '')
+    : `${L.length} tracé${L.length > 1 ? 's' : ''}, ${n} point${n > 1 ? 's' : ''}${att ? ' · à appliquer (Entrée)' : ''}${o ? ' · tracé en cours (clic sur le premier point ou Entrée : fermer)' : ''}`;
+  if (a) { a.sale = true; if (a.cnt) a.cnt.textContent = `${a.objs.length}`; draw(); }
+  syncUndo(); syncDirty();
+  drawPen();
+}
+function penConstrain(p, shift) {
+  // Maj : la droite à l'horizontale, à la verticale ou à 45° du dernier point
+  const o = pen.open;
+  if (!shift || !o || !o.pts.length) return p;
+  const l = o.pts[o.pts.length - 1], dx = p[0] - l[0], dy = p[1] - l[1];
+  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, d = Math.hypot(dx, dy);
+  return [l[0] + Math.cos(a) * d, l[1] + Math.sin(a) * d];
+}
+function penHit(s, seul) {
+  // le point d'ancrage le plus proche (à 9 px de l'écran)
+  let best = null, bd = 9;
+  for (const p of penList()) {
+    if (seul && p !== seul) continue;
+    for (let i = 0; i < p.pts.length; i++) {
+      const q = toScreen(p.pts[i]), d = Math.hypot(q[0] - s[0], q[1] - s[1]);
+      if (d <= bd) { bd = d; best = { p, i, d }; }
+    }
+  }
+  return best;
+}
+function penPoignees() {
+  // les poignées montrées : celles du point choisi, et celles de ses voisins qui regardent vers lui
+  const sl = pen.sel, out = [];
+  if (!sl || !sl.p.pts[sl.i]) return out;
+  const P = sl.p.pts, n = P.length;
+  for (const [d, hs] of [[0, [2, 4]], [-1, [4]], [1, [2]]]) {
+    let i = sl.i + d;
+    if (sl.p.closed) i = (i + n) % n; else if (i < 0 || i >= n) continue;
+    if (d && i === sl.i) continue;
+    for (const h of hs) if ((P[i][h] || P[i][h + 1]) && !out.some((k) => k.i === i && k.h === h)) out.push({ p: sl.p, i, h, at: [P[i][0] + P[i][h], P[i][1] + P[i][h + 1]] });
+  }
+  return out;
+}
+function penHandle(s) {
+  let best = null, bd = 8;
+  for (const k of penPoignees()) { const q = toScreen(k.at), d = Math.hypot(q[0] - s[0], q[1] - s[1]); if (d <= bd) { bd = d; best = { ...k, d }; } }
+  return best;
+}
+function segProche(a, b, s) {
+  // le point du trait a → b (droite ou courbe) le plus proche de s, à l'écran : { d : sa distance, t : où sur le trait }
+  const A = toScreen(a), B = toScreen(b);
+  if (!courbe(a, b)) {
+    const vx = B[0] - A[0], vy = B[1] - A[1], l2 = vx * vx + vy * vy;
+    if (!l2) return null;
+    const t = Math.max(0, Math.min(1, ((s[0] - A[0]) * vx + (s[1] - A[1]) * vy) / l2));
+    return { d: Math.hypot(A[0] + vx * t - s[0], A[1] + vy * t - s[1]), t };
+  }
+  const C = toScreen([a[0] + (a[4] || 0), a[1] + (a[5] || 0)]), D = toScreen([b[0] + (b[2] || 0), b[1] + (b[3] || 0)]);
+  if (s[0] < Math.min(A[0], B[0], C[0], D[0]) - 8 || s[0] > Math.max(A[0], B[0], C[0], D[0]) + 8
+    || s[1] < Math.min(A[1], B[1], C[1], D[1]) - 8 || s[1] > Math.max(A[1], B[1], C[1], D[1]) + 8) return null;
+  const at = (t) => {
+    const u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
+    return Math.hypot(k0 * A[0] + k1 * C[0] + k2 * D[0] + k3 * B[0] - s[0], k0 * A[1] + k1 * C[1] + k2 * D[1] + k3 * B[1] - s[1]);
+  };
+  let bt = 0, bd = Infinity;
+  for (let k = 0; k <= 24; k++) { const d = at(k / 24); if (d < bd) { bd = d; bt = k / 24; } }
+  for (let pas = 1 / 48, k = 0; k < 7; k++, pas /= 2) for (const t of [bt - pas, bt + pas]) if (t >= 0 && t <= 1) { const d = at(t); if (d < bd) { bd = d; bt = t; } }
+  return { d: bd, t: bt };
+}
+function penSeg(s, seul) {
+  // le trait le plus proche (à 6 px de l'écran) : { p : le tracé, i : le point d'avant, t : où sur le trait }
+  let best = null, bd = 6;
+  for (const p of penList()) {
+    if (seul && p !== seul) continue;
+    const n = p.pts.length, m = p.closed ? n : n - 1;
+    for (let i = 0; i < m; i++) {
+      const g = segProche(p.pts[i], p.pts[(i + 1) % n], s);
+      if (g && g.d <= bd) { bd = g.d; best = { p, i, t: g.t }; }
+    }
+  }
+  return best;
+}
+function penInsert(p, i, t) {
+  // un point de plus sur le trait après le point i, à t : une courbe est coupée en deux sans changer de forme
+  const n = p.pts.length, a = p.pts[i], b = p.pts[(i + 1) % n], L = (u, v) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+  let q;
+  if (courbe(a, b)) {
+    const P0 = [a[0], a[1]], P1 = [a[0] + (a[4] || 0), a[1] + (a[5] || 0)], P2 = [b[0] + (b[2] || 0), b[1] + (b[3] || 0)], P3 = [b[0], b[1]];
+    const Q0 = L(P0, P1), Q1 = L(P1, P2), Q2 = L(P2, P3), R0 = L(Q0, Q1), R1 = L(Q1, Q2), S = L(R0, R1);
+    a[4] = Q0[0] - a[0]; a[5] = Q0[1] - a[1]; b[2] = Q2[0] - b[0]; b[3] = Q2[1] - b[1];
+    q = [S[0], S[1], R0[0] - S[0], R0[1] - S[1], R1[0] - S[0], R1[1] - S[1]];
+  } else { const S = L(a, b); q = [S[0], S[1], 0, 0, 0, 0]; }
+  p.pts.splice(i + 1, 0, q);
+  return i + 1;
+}
+function penAuto(p, i) {
+  // un point arrondi : ses poignées dans l'axe de ses deux voisins, au tiers de chaque trait
+  const n = p.pts.length, q = p.pts[i];
+  const a = p.closed || i > 0 ? p.pts[(i - 1 + n) % n] : null, b = p.closed || i < n - 1 ? p.pts[(i + 1) % n] : null;
+  if (!a || !b || n < 3) { q[2] = q[3] = q[4] = q[5] = 0; return; }
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+  const la = Math.hypot(q[0] - a[0], q[1] - a[1]) / 3, lb = Math.hypot(b[0] - q[0], b[1] - q[1]) / 3;
+  q[2] = -dx / l * la; q[3] = -dy / l * la; q[4] = dx / l * lb; q[5] = dy / l * lb;
+}
+function penRond(tout, rond) {
+  // arrondir (ou remettre en angle vif) le point choisi, ou tous les points de son tracé
+  const sl = pen.sel, p = tout ? (pen.cur || (sl && sl.p)) : sl && sl.p;
+  if (!p) return;
+  penSnap();
+  for (const k of tout ? p.pts.keys() : [sl.i]) { if (rond) penAuto(p, k); else { const q = p.pts[k]; q[2] = q[3] = q[4] = q[5] = 0; } }
+  penSync();
+}
+function penStart(p, add, from = null) {
+  const o = { t: 'path', pts: [[p[0], p[1], 0, 0, 0, 0]], closed: false, add }, a = layAct();
+  if (a) a.objs.push(o); else pen.paths.push(o);
+  pen.open = o; pen.from = from; pen.sel = { p: o, i: 0 }; pen.cur = o;
+}
+function penClose() {
+  const o = pen.open;
+  if (!o || o.pts.length < 3) return;
+  o.closed = true; pen.open = null; pen.from = null; pen.sel = null; pen.cur = o;
+}
+function penDrop(p) {
+  const a = layAct();
+  if (a) a.objs = a.objs.filter((k) => k !== p); else pen.paths = pen.paths.filter((k) => k !== p);
+  if (pen.from && pen.from.p === p && pen.open && pen.open !== p) { const o = pen.open; pen.open = null; pen.from = null; penDrop(o); }
+  if (pen.open === p) { pen.open = null; pen.from = null; }
+  if (pen.cur === p) pen.cur = null;
+  if (pen.sel && pen.sel.p === p) pen.sel = null;
+  lay.sel.delete(p);
+}
+function penRemove(h) {
+  const p = h.p;
+  p.pts.splice(h.i, 1);
+  if (pen.from && pen.from.p === p) { if (h.i < pen.from.i) pen.from.i--; else if (h.i === pen.from.i) pen.from = null; }
+  if (p === pen.open) { if (!p.pts.length) penDrop(p); }
+  else if (p.pts.length < (p.closed ? 3 : 1)) { if (p.orig) p.pts = []; else penDrop(p); }  // (un contour vidé : sa forme sera retirée du masque)
+  pen.sel = null;
+}
+function penRetrace(o, j) {
+  // la partie du tracé entre le point de départ et le point j (la plus courte des deux) remplacée par le tracé o
+  const c = pen.from.p, P = c.pts, i = pen.from.i, n = P.length, d = o.pts[0];
+  const long = (a, b) => { let l = 0; for (let k = a; k !== b; k = (k + 1) % n) l += Math.hypot(P[(k + 1) % n][0] - P[k][0], P[(k + 1) % n][1] - P[k][1]); return l; };
+  const res = [];
+  if (long(i, j) <= long(j, i)) {  // le reste du tracé garde son sens
+    res.push([P[i][0], P[i][1], P[i][2], P[i][3], d[4], d[5]], ...o.pts.slice(1), [P[j][0], P[j][1], 0, 0, P[j][4], P[j][5]]);
+    for (let k = (j + 1) % n; k !== i; k = (k + 1) % n) res.push(P[k]);
+  } else {  // le reste est parcouru à l'envers : ses poignées s'échangent
+    res.push([P[i][0], P[i][1], P[i][4], P[i][5], d[4], d[5]], ...o.pts.slice(1), [P[j][0], P[j][1], 0, 0, P[j][2], P[j][3]]);
+    for (let k = (j - 1 + n) % n; k !== i; k = (k - 1 + n) % n) res.push([P[k][0], P[k][1], P[k][4], P[k][5], P[k][2], P[k][3]]);
+  }
+  c.pts = res.map(P6);
+  pen.from = null; penDrop(o); pen.sel = null; pen.cur = c;
+}
+function penDown(e, p) {
+  const s = toScreen(p), o = pen.open, h = penHit(s), hh = e.button === 0 ? penHandle(s) : null;
+  pen.shift = e.shiftKey;
+  if (hh && (!h || hh.d < h.d)) {  // une poignée : on la tire ; l'autre suit si le point est arrondi (Alt : elle seule)
+    penSnap();
+    pen.sel = { p: hh.p, i: hh.i }; pen.cur = hh.p;
+    pen.drag = { mode: 'h', h: hh.h, lie: !e.altKey && penLisse(hh.p.pts[hh.i]), moved: false };
+    return penSync();
+  }
+  if (e.button === 2) {  // clic droit : retirer un point ; dans le vide : un tracé qui retire
+    if (h) { penSnap(); penRemove(h); } else if (!o) { penSnap(); penStart(p, false); pen.drag = { mode: 'new', moved: false }; }
+    return penSync();
+  }
+  if (e.altKey && h) {  // Alt sur un point : angle vif ↔ arrondi (un clic), ou de nouvelles poignées (glisser)
+    penSnap(); pen.sel = { p: h.p, i: h.i }; pen.cur = h.p; pen.drag = { mode: 'conv', moved: false };
+    return penSync();
+  }
+  if (o) {
+    if (h && h.p === o && h.i === 0 && o.pts.length >= 3 && !pen.from) { penSnap(); penClose(); return penSync(); }
+    if (pen.from) {  // retracé : il se termine sur le tracé d'où il est parti
+      const c = pen.from.p;
+      let j = h && h.p === c ? h.i : -1, pris = false;
+      if (j < 0 && !h) {
+        const g = penSeg(s, c);
+        if (g) { penSnap(); pris = true; j = penInsert(c, g.i, g.t); if (g.i < pen.from.i) pen.from.i++; }
+      }
+      if (j >= 0 && j !== pen.from.i) { if (!pris) penSnap(); penRetrace(o, j); return penSync(); }
+      if (j >= 0) return;
+    }
+    if (h && h.p === o) { penSnap(); pen.sel = { p: o, i: h.i }; pen.drag = { mode: 'pt', moved: false }; return penSync(); }
+    const q = h ? h.p.pts[h.i] : penConstrain(p, e.shiftKey), l = o.pts[o.pts.length - 1];
+    if (Math.hypot(q[0] - l[0], q[1] - l[1]) * st.scale < 3) return;  // (second clic d'un double clic)
+    penSnap(); o.pts.push([q[0], q[1], 0, 0, 0, 0]); pen.sel = { p: o, i: o.pts.length - 1 }; pen.drag = { mode: 'new', moved: false };
+    return penSync();
+  }
+  if (e.ctrlKey) {  // retracer une partie d'un tracé fermé, à partir d'un de ses points (ou d'un point de ses traits)
+    let from = h && h.p.closed ? { p: h.p, i: h.i } : null, pris = false;
+    if (!from && !h) {
+      const g = penSeg(s);
+      if (g && g.p.closed) { penSnap(); pris = true; from = { p: g.p, i: penInsert(g.p, g.i, g.t) }; }
+    }
+    if (from) { if (!pris) penSnap(); penStart(from.p.pts[from.i], true, from); pen.drag = { mode: 'new', moved: false }; penSync(); }
+    return;
+  }
+  if (h) {
+    penSnap(); pen.sel = { p: h.p, i: h.i }; pen.cur = h.p;
+    pen.drag = { mode: 'pt', moved: false, bout: !h.p.closed && (h.i === 0 || h.i === h.p.pts.length - 1) };
+    return penSync();
+  }
+  const g = penSeg(s);
+  if (g) { penSnap(); pen.sel = { p: g.p, i: penInsert(g.p, g.i, g.t) }; pen.cur = g.p; pen.drag = { mode: 'pt', moved: true }; return penSync(); }
+  penSnap(); penStart(p, true); pen.drag = { mode: 'new', moved: false }; penSync();
+}
+function penMove(e, p) {
+  pen.shift = e.shiftKey;
+  const d = pen.drag, sl = pen.sel, q = d && sl ? sl.p.pts[sl.i] : null;
+  if (q) {
+    if (d.mode === 'pt') { q[0] = p[0]; q[1] = p[1]; d.moved = true; }
+    else if (d.mode === 'h') {
+      const k = d.h, c = k === 2 ? 4 : 2;
+      q[k] = p[0] - q[0]; q[k + 1] = p[1] - q[1]; d.moved = true;
+      if (e.altKey) d.lie = false;
+      const l = Math.hypot(q[c], q[c + 1]), m = Math.hypot(q[k], q[k + 1]);
+      if (d.lie && l && m) { q[c] = -q[k] / m * l; q[c + 1] = -q[k + 1] / m * l; }
+    } else {  // un point qu'on vient de poser (ou Alt sur un point) : glisser tire ses deux poignées, en face l'une de l'autre
+      const dx = p[0] - q[0], dy = p[1] - q[1];
+      if (d.moved || Math.hypot(dx, dy) * st.scale > 4) { d.moved = true; q[4] = dx; q[5] = dy; q[2] = -dx; q[3] = -dy; }
+    }
+    const a = layAct();
+    if (a && d.moved) { a.sale = true; draw(); }
+  }
+  drawPen();
+}
+function penUp() {
+  const d = pen.drag, sl = pen.sel;
+  pen.drag = null;
+  if (d && sl && sl.p.pts[sl.i]) {
+    const q = sl.p.pts[sl.i];
+    if (d.mode === 'conv' && !d.moved) { if (q[2] || q[3] || q[4] || q[5]) q[2] = q[3] = q[4] = q[5] = 0; else penAuto(sl.p, sl.i); }
+    else if (!d.moved && (d.mode === 'pt' || d.mode === 'h')) {
+      penUnsnap();  // (un clic sans glisser : rien à annuler)
+      if (d.bout && !pen.open) {  // le bout d'un tracé resté ouvert : on le reprend là
+        const p = sl.p;
+        if (sl.i === 0 && p.pts.length > 1) { p.pts.reverse(); for (const k of p.pts) [k[2], k[3], k[4], k[5]] = [k[4], k[5], k[2], k[3]]; }
+        pen.open = p; pen.from = null; pen.sel = { p, i: p.pts.length - 1 };
+      }
+    }
+  }
+  penSync();
+}
+function penBox(polys) {
+  let b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const pts of polys) for (const q of pts) for (const [x, y] of [[q[0], q[1]], [q[0] + (q[2] || 0), q[1] + (q[3] || 0)], [q[0] + (q[4] || 0), q[1] + (q[5] || 0)]]) b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)];
+  return [Math.max(0, Math.floor(b[0] - 3)), Math.max(0, Math.floor(b[1] - 3)), Math.min(W, Math.ceil(b[2] + 3)), Math.min(H, Math.ceil(b[3] + 3))];
+}
+function penFill(ctx, polys, rule) {
+  ctx.beginPath();
+  for (const pts of polys) if (pts.length >= 2) tracePath(ctx, pts, true);
+  ctx.fillStyle = '#fff'; ctx.fill(rule);
+}
+function penApply() {
+  // (le masque en pixels seulement : sur un calque dessiné, les tracés restent des tracés)
+  const o = pen.open;
+  if (o && pen.paths.includes(o)) { if (o.pts.length >= 3 && !pen.from) { o.closed = true; pen.open = null; } else { pen.paths = pen.paths.filter((k) => k !== o); pen.open = null; pen.from = null; } }
+  if (!penPending()) { penSync(); return false; }
+  const ctr = pen.paths.filter((p) => p.orig), mod = ctr.filter(penChanged), neufs = pen.paths.filter((p) => !p.orig && p.closed);
+  const boites = [];
+  if (mod.length) {
+    // seulement l'écart entre l'ancien et le nouveau contour (les formes pleines et leurs trous : règle pair-impair) ;
+    // là où les deux tracés sont les mêmes, l'écart est nul au pixel près et le masque ne change pas
+    const [x0, y0, x1, y1] = penBox([...mod.map((p) => p.pts), ...mod.map((p) => p.orig)]), w = x1 - x0, h = y1 - y0;
+    const toile = (polys) => {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      penFill(x, polys, 'evenodd');
+      return x.getImageData(x0, y0, w, h).data;
+    };
+    const a = toile(ctr.map((p) => p.pts)), b = toile(ctr.map((p) => p.orig));
+    const d = mctx.getImageData(x0, y0, w, h), m = d.data;
+    for (let k = 3; k < m.length; k += 4) {
+      if (a[k] === b[k]) continue;
+      const v = Math.max(0, Math.min(255, m[k] + a[k] - b[k]));
+      m[k - 3] = m[k - 2] = m[k - 1] = 255; m[k] = v;
+    }
+    mctx.putImageData(d, x0, y0);
+    boites.push([x0, y0, x1, y1]);
+  }
+  for (const p of neufs) {
+    mctx.save();
+    mctx.globalCompositeOperation = p.add ? 'source-over' : 'destination-out';
+    penFill(mctx, [p.pts], 'nonzero');
+    mctx.restore();
+    boites.push(penBox([p.pts]));
+  }
+  const avait = ctr.length > 0;
+  pen.paths = []; pen.hist = []; filDrop('p');
+  if (!layAct()) { pen.open = null; pen.from = null; pen.sel = null; pen.cur = null; }
+  pushUndo(Math.min(...boites.map((b) => b[0])), Math.min(...boites.map((b) => b[1])), Math.max(...boites.map((b) => b[2])), Math.max(...boites.map((b) => b[3])));
+  penSync(); draw();
+  status('Plume : tracé appliqué au masque (Ctrl+Z pour revenir).');
+  if (avait) penContour(true);  // on continue sur le contour tel qu'il est maintenant
+  return true;
+}
+async function penContour(suite = false) {
+  if (!st.cur) return;
+  if (layAct()) { if (!suite) layContour(); return; }
+  if (!suite && pen.paths.some((p) => p.orig && penChanged(p)) && !confirm('Le contour a été modifié sans être appliqué. Le relever de nouveau quand même ?')) return;
+  const id = st.cur.id;
+  if (!suite) status('Plume : relevé du contour…');
+  const eps = (.4 + 6 * (1 - $('#p-eps').value / 100) ** 2).toFixed(2);
+  const r = await fetch(`/api/contour?eps=${eps}`, { method: 'POST', body: await maskPngBlob() });
+  const j = await r.json();
+  if (!r.ok) { status(`Erreur : ${j.erreur}`, true); return; }
+  if (st.cur?.id !== id) return;
+  if (pen.from && pen.paths.includes(pen.open)) { pen.paths = pen.paths.filter((p) => p !== pen.open); pen.open = null; pen.from = null; }
+  pen.paths = pen.paths.filter((p) => !p.orig);
+  pen.paths.unshift(...j.polys.map((pts) => ({ t: 'path', pts: pts.map(P6), closed: true, orig: pts, add: true })));
+  pen.hist = []; filDrop('p'); pen.sel = null; pen.cur = null;
+  penSync();
+  const n = j.polys.reduce((a, p) => a + p.length, 0);
+  if (!suite) status(`Contour : ${j.polys.length} tracé${j.polys.length > 1 ? 's' : ''}, ${n} points. Glisser un point ; clic sur un trait : nouveau point ; clic droit : le retirer ; Alt+clic : l'arrondir ; Ctrl+clic sur le contour : retracer une partie jusqu'au prochain clic sur le contour. Entrée : appliquer.`);
+}
+function drawPen() {
+  const dpr = devicePixelRatio || 1, cw = view.clientWidth, ch = view.clientHeight;
+  if (pc.width !== Math.round(cw * dpr) || pc.height !== Math.round(ch * dpr)) { pc.width = Math.round(cw * dpr); pc.height = Math.round(ch * dpr); }
+  const ecran = () => pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const image = () => pctx.setTransform(dpr * st.scale, 0, 0, dpr * st.scale, dpr * st.x, dpr * st.y);
+  ecran();
+  pctx.clearRect(0, 0, cw, ch);
+  pctx.lineCap = 'butt'; pctx.lineJoin = 'miter';
+  const trait = (col, w, dash = []) => { pctx.setLineDash(dash); pctx.lineWidth = w; pctx.strokeStyle = col; pctx.stroke(); };
+  const chemin = (o) => {  // le tracé, posé sur l'image ; les traits gardent leur épaisseur à l'écran
+    image(); pctx.beginPath();
+    if (o.t === 'brush') { pctx.moveTo(o.pts[0][0], o.pts[0][1]); for (const q of o.pts) pctx.lineTo(q[0], q[1]); pctx.lineTo(o.pts[0][0] + .01, o.pts[0][1]); } else tracePath(pctx, o.pts, o.closed);
+    ecran();
+  };
+  if (st.tool === 'sel') {
+    for (const l of lay.list) {
+      if (!l.vu) continue;
+      for (const o of l.objs) {
+        if (!o.pts.length) continue;
+        const s = lay.sel.has(o), col = s ? '#ffd84a' : o.add ? l.couleur : '#ff7b6b';
+        chemin(o);
+        if (o.t === 'brush') { pctx.lineCap = pctx.lineJoin = 'round'; trait(s ? 'rgba(255,216,74,.4)' : `${col}38`, Math.max(2, o.size * st.scale)); pctx.lineCap = 'butt'; pctx.lineJoin = 'miter'; }
+        trait('rgba(0,0,0,.6)', s ? 4 : 2.5); trait(col, s ? 2 : 1, o.add ? [] : [5, 4]);
+      }
+    }
+    pctx.setLineDash([]);
+    if (sel.drag && sel.drag.box) {
+      const a = toScreen(sel.drag.box[0]), b = toScreen(sel.drag.box[1]);
+      pctx.beginPath(); pctx.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      pctx.fillStyle = 'rgba(255,216,74,.12)'; pctx.fill(); trait('#ffd84a', 1, [4, 3]); pctx.setLineDash([]);
+    }
+    return;
+  }
+  if (st.tool !== 'pen') return;
+  const a = layAct(), L = penList();
+  for (const p of L) {
+    if (!p.pts.length) continue;
+    const col = p.orig ? '#4fd8ff' : !p.add ? '#ff7b6b' : a ? a.couleur : '#7dff9a';
+    chemin(p);
+    if (!a && p.closed && !p.orig) { pctx.fillStyle = `${col}40`; pctx.fill(); }
+    trait('rgba(0,0,0,.6)', 3); trait(col, p === pen.cur ? 2 : 1.5);
+    if (p === pen.open && st.last && !pen.drag) {  // la droite vers le pointeur
+      const l = p.pts[p.pts.length - 1], q = penConstrain(st.last, pen.shift);
+      image(); pctx.beginPath(); pctx.moveTo(l[0], l[1]); traceSeg(pctx, l, [q[0], q[1], 0, 0, 0, 0]); ecran();
+      trait('rgba(0,0,0,.6)', 3); trait(col, 1.5, [5, 4]);
+    }
+  }
+  pctx.setLineDash([]);
+  for (const p of L) {
+    const r = p !== pen.cur && p.closed && st.scale < .7 ? 1.5 : 3;
+    for (let i = 0; i < p.pts.length; i++) {
+      const [x, y] = toScreen(p.pts[i]);
+      if (x < -6 || y < -6 || x > cw + 6 || y > ch + 6) continue;
+      const s = pen.sel && pen.sel.p === p && pen.sel.i === i, premier = p === pen.open && i === 0 && p.pts.length >= 3;
+      const k = s || premier ? 5 : r;
+      pctx.fillStyle = 'rgba(0,0,0,.7)'; pctx.fillRect(x - k - 1, y - k - 1, 2 * k + 2, 2 * k + 2);
+      pctx.fillStyle = s ? '#ffd84a' : premier ? '#7dff9a' : '#fff'; pctx.fillRect(x - k, y - k, 2 * k, 2 * k);
+    }
+  }
+  for (const k of penPoignees()) {  // les poignées : un trait du point à sa poignée, un rond au bout
+    const [x0, y0] = toScreen(k.p.pts[k.i]), [x, y] = toScreen(k.at);
+    pctx.beginPath(); pctx.moveTo(x0, y0); pctx.lineTo(x, y); trait('rgba(0,0,0,.6)', 3); trait('#ffd84a', 1.2);
+    pctx.beginPath(); pctx.arc(x, y, 4.5, 0, Math.PI * 2); pctx.fillStyle = '#ffd84a'; pctx.fill(); trait('rgba(0,0,0,.8)', 1);
+  }
+}
 view.addEventListener('contextmenu', (e) => e.preventDefault());
 view.addEventListener('pointerdown', (e) => {
   if (!st.cur || e.target.closest('#zoom')) return;
@@ -500,7 +1329,23 @@ view.addEventListener('pointerdown', (e) => {
   if (e.button === 1 || space) { panning = [e.clientX - st.x, e.clientY - st.y]; return; }
   if (e.button !== 0 && e.button !== 2) return;
   const p = toImage(e);
+  if (st.tool === 'pen') { penDown(e, p); return; }
+  if (st.tool === 'sel') { if (e.button === 0) selDown(e, p); return; }
   const add = e.button === 0 && !e.altKey;  // clic gauche : ajouter ; clic droit (ou Alt) : retirer
+  const a = layAct();
+  if (a) {  // sur un calque dessiné : le coup de pinceau ou la forme du lasso reste un tracé du calque
+    if (st.tool === 'zones') { status('Les zones agissent sur le masque (pixels) : le choisir dans les calques.', true); return; }
+    stroke = { lay: a, add, pts: [p] };
+    if (st.tool === 'brush') {
+      laySnap();
+      if (a.sale || !a.cv) layRender(a);
+      stroke.obj = { t: 'brush', pts: [[r1(p[0]), r1(p[1])]], size: +$('#size').value, soft: $('#soft').value / 100, add };
+      a.objs.push(stroke.obj);
+      a.cx.globalCompositeOperation = add ? 'source-over' : 'destination-out';
+      strokeOn(a.cx, stroke.obj); draw();
+    }
+    return;
+  }
   stroke = { add, last: p, box: [Infinity, Infinity, -Infinity, -Infinity], pts: [p], done: new Set() };
   if (st.tool === 'zones') { zone.big = e.shiftKey; applyZone(zoneAt(...p), add); return; }
   if (st.tool === 'brush') {
@@ -518,7 +1363,9 @@ view.addEventListener('pointermove', (e) => {
   if (panning) { st.x = e.clientX - panning[0]; st.y = e.clientY - panning[1]; applyView(); return; }
   const p = toImage(e);
   st.last = p;
-  if (st.tool === 'zones') {
+  if (st.tool === 'pen') { penMove(e, p); return; }
+  if (st.tool === 'sel') { selMove(p); return; }
+  if (st.tool === 'zones' && !layAct()) {
     setBig(e.shiftKey);
     const t = zoneAt(...p);
     if (t !== zone.hover) { zone.hover = t; drawZones(); }
@@ -526,17 +1373,48 @@ view.addEventListener('pointermove', (e) => {
     return;
   }
   if (!stroke) return;
+  if (stroke.lay) {
+    if (stroke.obj) {
+      const o = stroke.obj, q = [r1(p[0]), r1(p[1])], l = o.pts[o.pts.length - 1];
+      if (q[0] !== l[0] || q[1] !== l[1]) { o.pts.push(q); strokeOn(stroke.lay.cx, o, o.pts.length - 1); draw(); }
+    } else { stroke.pts.push(p); lassoDraw(); }
+    return;
+  }
   if (st.tool === 'brush') paintTo(...p); else { stroke.pts.push(p); lassoDraw(); }
 });
 function endPointer() {
   if (panning) { panning = null; return; }
+  if (pen.drag) { penUp(); return; }
+  if (sel.drag) { selUp(); return; }
   if (!stroke) return;
+  if (stroke.lay) {
+    const a = stroke.lay;
+    if (stroke.obj) a.cx.globalCompositeOperation = 'source-over';
+    else {  // lasso : la forme, ramenée à ses points utiles, devient un tracé de plume fermé
+      $('#lasso polygon').setAttribute('points', '');
+      const pts = stroke.pts.length >= 3 ? rdp(stroke.pts, Math.max(.3, 1 / st.scale)) : [];
+      if (pts.length >= 3) { laySnap(); a.objs.push({ t: 'path', pts: pts.map((q) => [r1(q[0]), r1(q[1]), 0, 0, 0, 0]), closed: true, add: stroke.add }); a.sale = true; }
+    }
+    stroke = null;
+    laySync(); draw();
+    return;
+  }
   if (st.tool === 'brush') { mctx.restore(); pushUndo(...stroke.box); } else if (st.tool === 'zones') { if (stroke.done.size) pushUndo(...stroke.box); } else lassoEnd();
   stroke = null;
 }
 view.addEventListener('pointerup', endPointer);
 view.addEventListener('pointercancel', endPointer);
-view.addEventListener('pointerleave', () => { brushEl.style.display = 'none'; if (zone.hover) { zone.hover = 0; drawZones(); } st.last = null; st.ptr = null; });
+view.addEventListener('dblclick', (e) => {
+  // sélection : double clic sur un tracé de plume → ses points, avec la plume
+  if (st.tool !== 'sel' || e.target.closest('#zoom')) return;
+  const h = selAt(toImage(e));
+  if (!h || h.o.t !== 'path') return;
+  lay.act = h.l.id;
+  setTool('pen');
+  pen.cur = h.o; pen.sel = null;
+  laySync(); penSync();
+});
+view.addEventListener('pointerleave', () => { brushEl.style.display = 'none'; if (zone.hover) { zone.hover = 0; drawZones(); } st.last = null; st.ptr = null; drawPen(); });
 view.addEventListener('wheel', (e) => {
   e.preventDefault();
   const r = view.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
@@ -549,9 +1427,16 @@ $('#z-fit').onclick = () => fit();
 
 // ----------------------------------------------------------- boutons
 function setTool(t) {
+  if (t !== 'pen' && pen.open) { if (pen.from) penDrop(pen.open); pen.open = null; pen.from = null; }  // (un tracé laissé ouvert se reprend par un de ses bouts)
+  if (t !== 'sel') lay.sel.clear();
   st.tool = t;
-  for (const k of ['brush', 'lasso', 'zones']) $(`#t-${k}`).classList.toggle('on', k === t);
+  for (const k of ['brush', 'lasso', 'zones', 'pen', 'sel']) $(`#t-${k}`).classList.toggle('on', k === t);
   view.classList.toggle('zones', t === 'zones');
+  view.classList.toggle('pen', t === 'pen');
+  view.classList.toggle('sel', t === 'sel');
+  $('#pen-box').hidden = t !== 'pen';
+  $('#sel-box').hidden = t !== 'sel';
+  laySync(); penSync();
   if (t === 'zones' && !zone.fine && st.cur) status(`${$('#status').textContent.split(' Zones')[0]} Zones : chargement…`);
   drawZones();
 }
@@ -560,17 +1445,47 @@ function setMode(m) { st.mode = m; for (const k of MODES) $(`#m-${k}`).classList
 $('#t-brush').onclick = () => setTool('brush');
 $('#t-lasso').onclick = () => setTool('lasso');
 $('#t-zones').onclick = () => setTool('zones');
+$('#t-pen').onclick = () => setTool('pen');
+$('#t-sel').onclick = () => setTool('sel');
+$('#lay-add').onclick = layNew;
+$('#lay-up').onclick = () => layMove(1);
+$('#lay-down').onclick = () => layMove(-1);
+$('#lay-ren').onclick = () => { const a = layAct(); if (a) layRename(a); };
+$('#lay-del').onclick = layDel;
+$('#s-ranger').onclick = selRanger;
+$('#s-sens').onclick = selSens;
+$('#s-haut').onclick = () => selOrdre(true);
+$('#s-bas').onclick = () => selOrdre(false);
+$('#s-del').onclick = selDelete;
+$('#p-contour').onclick = () => penContour();
+$('#p-ok').onclick = () => { if (pen.open && pen.open.pts.length >= 3 && !pen.from) { penSnap(); penClose(); penSync(); } else if (!layAct()) penApply(); };
+$('#p-non').onclick = () => { if (!penPending() || confirm('Effacer les tracés de la plume ? Le masque ne change pas.')) penReset(); };
+$('#p-rond').onclick = () => penRond(false, true);
+$('#p-angle').onclick = () => penRond(false, false);
+$('#p-rond-t').onclick = () => penRond(true, true);
+$('#p-angle-t').onclick = () => penRond(true, false);
+$('#p-eps').onchange = () => { if (!layAct() && pen.paths.some((p) => p.orig) && !pen.paths.some((p) => p.orig && penChanged(p))) penContour(); };
 $('#b-coller').onclick = () => refine('coller');
 $('#b-lisser').onclick = () => refine('lisser');
 $('#rezones').onclick = () => { if (st.cur) loadZones(st.cur.id, true); };
 for (const k of MODES) $(`#m-${k}`).onclick = () => setMode(k);
 $('#op').oninput = draw;
 $('#size').oninput = applyView;
-$('#undo').onclick = () => swap(st.undo, st.redo, 'old');
-$('#redo').onclick = () => swap(st.redo, st.undo, 'now');
+$('#undo').onclick = undo;
+$('#redo').onclick = redo;
 
 async function save() {
+  if (st.cur && penPending()) penApply();  // (un tracé de la plume en attente est appliqué avant d'enregistrer)
   if (!st.cur || !st.dirty) return;
+  let dit = '';
+  if (lay.ver !== lay.saved) {  // les calques dessinés : gardés à part, sans refaire les masques ni le holo
+    status('Enregistrement des calques dessinés…');
+    $('#save').disabled = true;
+    try { const n = await saveLayers(); dit = `${n} calque${n > 1 ? 's' : ''} dessiné${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}. `; }
+    catch (err) { status(`Erreur (calques) : ${err.message}`, true); syncDirty(); return; }
+    syncDirty();
+    if (st.ver === st.saved) { await loadList(); markCurrent(); status(dit); return; }
+  }
   const blob = await maskPngBlob();
   status('Enregistrement, masques de la carte refaits (R1 à R4)…');
   $('#save').disabled = true;
@@ -578,10 +1493,10 @@ async function save() {
   const j = await r.json();
   if (!r.ok) { status(`Erreur : ${j.erreur}`, true); $('#save').disabled = false; return; }
   st.saved = st.ver;
-  setDirty(false);
+  syncDirty();
   st.cur.edited = true;
   await loadList(); markCurrent();
-  status(`Enregistré. ${j.masques || ''}`);
+  status(`${dit}Masque enregistré. ${j.masques || ''}`);
   if (j.holo) suivreHolo(st.cur.id);
 }
 async function reset() {
@@ -590,10 +1505,10 @@ async function reset() {
   const r = await fetch(`/api/masque/${encodeURIComponent(st.cur.id)}`, { method: 'DELETE' });
   const j = await r.json();
   if (!r.ok) { status(`Erreur : ${j.erreur}`, true); return; }
-  setDirty(false);
   const id = st.cur.id;
   await loadList();
-  await openCard(id);
+  await openCard(id, true);
+  syncDirty();
   status(`Masque automatique remis. ${j.masques || ''}`);
 }
 function markCurrent() { for (const b of document.querySelectorAll('.list button')) b.classList.toggle('on', b.dataset.id === st.cur?.id); }
@@ -601,17 +1516,34 @@ $('#save').onclick = save;
 $('#reset').onclick = reset;
 
 addEventListener('keydown', (e) => {
-  if (e.target.matches('input')) return;
+  if (e.target.matches('input:not([type=checkbox]), select')) return;
   const k = e.key.toLowerCase();
   if (e.ctrlKey && k === 's') { e.preventDefault(); save(); return; }
-  if (e.ctrlKey && k === 'z') { e.preventDefault(); swap(st.undo, st.redo, 'old'); return; }
-  if (e.ctrlKey && k === 'y') { e.preventDefault(); swap(st.redo, st.undo, 'now'); return; }
+  if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
+  if (e.ctrlKey && k === 'y') { e.preventDefault(); redo(); return; }
+  if (e.ctrlKey && k === 'a' && st.tool === 'sel') { e.preventDefault(); selAll(); return; }
   if (e.key === 'Shift') { setBig(true); return; }
   if (e.ctrlKey) return;
+  if (st.tool === 'pen' && ['Enter', 'Escape', 'Delete', 'Backspace'].includes(e.key)) {
+    e.preventDefault();
+    const o = pen.open;
+    if (e.key === 'Enter') { if (o && o.pts.length >= 3 && !pen.from) { penSnap(); penClose(); penSync(); } else if (!o && !layAct()) penApply(); }
+    else if (e.key === 'Escape') { if (o) { penSnap(); penDrop(o); } pen.sel = null; penSync(); }
+    else if (o) { penSnap(); penRemove({ p: o, i: o.pts.length - 1 }); penSync(); }
+    else if (pen.sel) { penSnap(); penRemove(pen.sel); penSync(); }
+    return;
+  }
+  if (st.tool === 'sel' && ['Delete', 'Backspace', 'Escape'].includes(e.key)) {
+    e.preventDefault();
+    if (e.key === 'Escape') { lay.sel.clear(); laySync(); drawPen(); } else selDelete();
+    return;
+  }
   if (k === ' ') { space = true; view.classList.add('pan'); brushEl.style.display = 'none'; e.preventDefault(); }
   else if (k === 'b') setTool('brush');
   else if (k === 'l') setTool('lasso');
   else if (k === 'z') setTool('zones');
+  else if (k === 'p') setTool('pen');
+  else if (k === 'v') setTool('sel');
   else if (k === 'm') setMode(MODES[(MODES.indexOf(st.mode) + 1) % MODES.length]);
   else if (k === '0') fit();
   else if (k === '1') zoomTo(1);

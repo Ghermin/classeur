@@ -121,18 +121,22 @@ const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // autres). Masques dans img/<série>/holo/ (--am-gr gravure, --am-gp gravure sur le personnage, --am-gf son foil,
 // --am-ct contour, --am-tr traits, --am-ar traits clairs, --am-do dorures) ; valeurs : couleur dominante de la carte,
 // puis couleur de ses cristaux ou la même en clair, puis des lettres : « s » si son fond est sombre (classe .am-s : la
-// gravure du fond en lumière colorée, l'éclaircissement ne ressortant que sur un fond clair), « d » si elle a un
-// masque de dorures (cadre du nom, nom, PV, rareté : calque .am-do), « c » si son contour brille dans la couleur du
+// gravure du fond en lumière colorée, l'éclaircissement ne ressortant que sur un fond clair), « c » si son contour brille dans la couleur du
 // trait imprimé (image contour-couleur, --am-cc ; classe .am-cc) plutôt qu'en arc-en-ciel. Si ses calques sont publiés, son
 // texte est reposé par-dessus le holo (.am-tx : l'image de la carte, découpée par le calque du texte, --am-tx) : la
 // gravure et les traits passent dessous sans s'interrompre ; affichées par les deux outils. Carte en grand seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
 const AMAZING = new Map([
-  ['GCG01B-C014#4', '#b7894f,#e7c885,dc'],
+  ['GCG01B-C014#4', '#b7894f,#e7c885,c'],
   ['GCG01B-C008#4', '#857cbc,#b9a9e4,s'],
   ['GCG01B-C018#4', '#bac971,#cfe986,s'],
   ['GCG02B-C023#4', '#808dd8,#bfb5f1,s'],
   ['GCG02B-C035#4', '#945ea9,#e8befd,s'],
 ]);
+// Dorures (demandé le 2026-12-08 : l'or validé sur Noëlle R4, décliné sur toutes les R3 et R4) : un masque par carte
+// (img/<série>/holo/<carte>(<rareté>).dorure.webp ; tools/dorures.py, tools/amazing.py pour Noëlle R4), --am-do, pour
+// le calque .am-do de la carte en grand (classe .dor) : en R4 le cadre du nom, ses lettres, le chiffre des PV et
+// l'hexagone de la rareté ; en R3 les lettres du nom (pas la bordure), le chiffre des PV (ou du coût) et l'hexagone.
+const hasDorure = (id, g) => (g === '3' || g === '4') && IMAGES.has(`${id}#${g}`);
 const holoUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/holo/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
 // Vignettes de la grille (lazy) : hors R2 (leur ciel reste un peu visible au repos), leurs effets sont nuls au repos et elles ne s'inclinent qu'à la souris ; leur
 // masque n'est donc chargé qu'au premier survol (data-fm, posé par le survol de la grille) : rien au doigt.
@@ -159,12 +163,12 @@ function shineAttrs(id, g, { lazy = false } = {}) {
   if (!lazy && AMAZING.has(`${id}#${g}`)) {
     const [j, c, plus = ''] = AMAZING.get(`${id}#${g}`).split(',');
     const masques = [['gr', 'gravure'], ['gp', 'gravure-perso'], ['gf', 'gravure-foil'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']];
-    if (plus.includes('d')) masques.push(['do', 'dorure']);
     if (plus.includes('c')) masques.push(['cc', 'contour-couleur']);
     if (CALQUES.has(`${id}#${g}`)) vars.push(`--am-tx:url('${calqueUrl(id, g, 'texte')}')`);
     for (const [v, k] of masques) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
     vars.push(`--am-j:${j}`, `--am-c:${c}`);
   }
+  if (!lazy && hasDorure(id, g)) vars.push(`--am-do:url('${holoUrl(id, g, 'dorure')}')`);
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
 }
 function imageUrl(id, g) {
@@ -209,11 +213,12 @@ function faceHtml(card, g, { big = false } = {}) {
     const amS = amPlus.includes('s');
     // le texte de la carte par-dessus le holo (les dorures, elles, par-dessus le texte : l'hexagone de la rareté)
     const amTx = am && big && hasCalques(card.id, g) ? `<i class="am-tx" style="background-image:url('${photo.replace(/\.webp$/, '@2x.webp')}'),url('${photo}')"></i>` : '';
-    const amHtml = am && big ? `<i class="am-gr"></i><i class="am-gp"></i><i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>${amTx}${amPlus.includes('d') ? '<i class="am-do"></i>' : ''}` : '';
+    const amHtml = am && big ? `<i class="am-gr"></i><i class="am-gp"></i><i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>${amTx}` : '';
+    const dor = big && hasDorure(card.id, g);
     return `
-    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}"${shine.style}>
+    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}${dor ? ' dor' : ''}"${shine.style}>
       ${imgs}
-      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
+      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}${dor ? '<i class="am-do"></i>' : ''}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
     </div>`;
   }
   return `

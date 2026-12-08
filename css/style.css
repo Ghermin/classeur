@@ -195,6 +195,9 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 @property --rx { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
 @property --ry { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
 @property --hyp { syntax: '<number>'; inherits: true; initial-value: 0; }
+/* (--dr, --dry : la dérive de l'arc-en-ciel des R2 quand la carte en grand bouge seule, plus bas) */
+@property --dr { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --dry { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
 
 /* ---------------------------------------------------------------- face d'une carte */
 .cf {
@@ -287,24 +290,13 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 }
 :is(.g1, .g3, .g4).active .holo { opacity: .8; }
 
-/* Lv2 : paillettes fines (细闪) */
-.g2 .holo {
-  opacity: .55;
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' numOctaves='1' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 14 -9.6'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
-    linear-gradient(115deg, hsl(0 90% 60%), hsl(60 95% 60%), hsl(140 80% 55%), hsl(200 90% 60%), hsl(270 85% 65%), hsl(330 85% 62%), hsl(0 90% 60%));
-  background-size: 160px 160px, 260% 260%;
-  background-position: calc(var(--bgx) * -1) calc(var(--bgy) * -1), var(--bgx) var(--bgy);
-  background-blend-mode: multiply;
-}
-.g2.active .holo { opacity: 1; }
+/* Lv2 : pas de holo */
 
 /* ---------------------------------------------------------------- brillance sur les vraies cartes (images)
    Calée sur des photos de vraies cartes (annonces eBay en lumière directe) et la fiche des finitions de Shining Soul.
    Le personnage n'est jamais couvert par une texture, à aucune rareté (il continue sous le cadre du texte).
    R1 pelliculage holo « verre irisé » (玻璃幻彩镭射) : arc-en-ciel très discret, hors du personnage
-   R2 grain scintillant fin (细闪) : effet « galaxie », de tout petits points fixes sur la carte que l'arc-en-ciel
-       traverse quand on la bouge ; le liseré et les étoiles des coins brillent aux couleurs de la carte
+   R2 holo « cosmos » : un ciel de petites planètes fixe que l'arc-en-ciel traverse ; le liseré et les étoiles des coins brillent aux couleurs de la carte
    R3 / R4 : pour le moment le même effet que les R1 (leurs propres effets seront refaits sur une base propre)
    Tout suit le dessin de chaque carte : masques calculés par tools/masques.py (--fm fond, --fc liseré des R2). Comme
    une vraie carte : presque rien à plat, l'effet s'allume quand on l'incline (--hyp = inclinaison, 0 à 1). */
@@ -336,7 +328,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    fond sombre, où color ne change presque rien). Sur un fond très pâle (Ganyu), color ne peut presque rien teinter
    et color-dodge reste blanc : .tint pose le même arc-en-ciel en multiply, qui colore le clair et presque pas le
    sombre (Chongyun ne change pas ; demandé le 2026-12-07). Sur toute la carte, calques compris, un reflet à peine irisé (.rim),
-   en plus du reflet blanc (.glare). R2 : rien de tout ça, son propre effet (plus bas). */
+   en plus du reflet blanc (.glare). R2 : rien de tout ça (plus bas). */
 .cf.has-photo:is(.g1, .g3, .g4) {
   --spot: radial-gradient(farthest-corner circle at var(--mx) var(--my), #000 0%, rgb(0 0 0 / .45) 30%, rgb(0 0 0 / .1) 75%);
 }
@@ -358,73 +350,98 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   mix-blend-mode: color-dodge; opacity: clamp(0, calc((var(--hyp) - .1) * .3), .08);
   -webkit-mask: var(--spot); mask: var(--spot);
 }
-/* R1, R3, R4 : là où il n'y a pas de holo (hors de --fm : texte, coût, bandeau, icônes, personnage ; en R1 le cadre),
-   un petit reflet, comme si la lumière (la souris) éclairait le vernis de la carte ; presque rien à plat (R3 et R4
-   depuis qu'elles ont leurs calques, le 2026-12-07 ; plus sur les R2 depuis le 2026-12-08). */
-.cf.has-photo:is(.g1, .g3, .g4) .sheen {
+/* Toutes les raretés : la même lumière de la souris (.sheen), sur toute la carte et tous ses calques, personnage
+   compris, comme si elle éclairait le vernis de la carte ; presque rien à plat (demandé le 2026-12-08 : la même partout,
+   un peu moins forte que celle essayée sur les R2, puis plus petite ; jusque-là, sur les R1, R3, R4, seulement hors
+   de --fm). */
+.cf.has-photo .sheen {
   display: block; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
   mix-blend-mode: screen;
-  background: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, rgb(255 255 255 / .55) 12%, rgb(255 255 255 / 0) 36%);
-  opacity: clamp(0, calc((var(--hyp) - .1) * .6), .16);
-  -webkit-mask: linear-gradient(#000 0 0), var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0), var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
-  mask-composite: exclude;
+  background: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, rgb(255 255 255 / .55) 6%, rgb(255 255 255 / 0) 16%);
+  opacity: clamp(0, calc((var(--hyp) - .1) * .9), .3);
 }
 
-/* R2 : effet « galaxie » en petits points (demandé le 2026-12-08), sur le modèle du holo galaxie / cosmos de
-   poke-holo.simey.me (sa technique, pas son code ni ses images) : trois textures fixes sur la carte, un même
-   arc-en-ciel qui les traverse quand on bouge la carte, une lumière sous la souris, le tout allumé en color-dodge. Au
-   lieu de son ciel d'étoiles, de tout petits points serrés, comme sur les scans de Ganyu et Chongyun R2
-   (css/points-fond.webp, points-milieu.webp, points-dessus.webp : tools/points.py ; 512 px qui se répètent, affichés à
-   leur taille ; tous trois avec les mêmes points, qui commencent à un endroit propre à chaque carte, --pts, posé par
-   app.js). Les points ne bougent jamais : seuls l'arc-en-ciel et la lumière se déplacent.
-   .foil          fond : les points (noir ailleurs, chacun de sa teinte : il s'allume quand la bande de sa couleur
-                  passe, chacun à son moment, au lieu d'une grande bande de même couleur) en color-burn sur l'arc-en-ciel posé sur une lumière presque
-                  transparente (comme sur le galaxie, mesuré sur le site le 2026-12-08 : l'arc-en-ciel passe presque
-                  entier sur toute la carte, tous les points s'allument et changent de couleur quand on la bouge, pas
-                  seulement sous la souris) ; ici presque uniforme (0,3 jusqu'à plus de la moitié de la carte, un peu
-                  plus sombre seulement dans le coin le plus loin) : la souris n'éclaire pas plus que le reste ;
-   .foil::before  milieu, en overlay : une partie des points ressort, plus vive ;
-   .foil::after   dessus, en multiply : l'arc-en-ciel, un peu décalé, approfondit les couleurs (les points les plus vifs
-                  restent clairs) ;
-   les trois couches se mélangent entre elles, puis le tout s'allume sur la carte (color-dodge : le noir ne change
-   rien). L'arc-en-ciel de chaque couche glisse sur une course un peu plus courte que celle d'en dessous (10 à 90 %,
-   15 à 85 %, 20 à 80 %) : de la profondeur. Seulement sur le fond libre et le liseré visible (--fm).
-   .glare : la lumière sous le curseur, la même, très légère, que sur les R1 (.cf.has-photo .glare ; demandé le
-   2026-12-08, après le reflet du galaxie, overlay contrasté, qui éclairait beaucoup trop).
-   Au repos (sans .active), l'effet n'est pas éteint comme sur le galaxie : un grain léger reste (--g-on : 0,3 ; 0,7
-   quand on touche la carte, un peu moins que le galaxie, très fort en color-dodge sur un fond sombre), on le voit sur
-   les scans même à plat. */
+/* R2 : holo « cosmos » (demandé le 2026-12-08), comme le holo cosmos de poke-holo.simey.me (sa technique, pas son code
+   ni ses images) : un ciel fixe sur la carte, seulement de petites planètes rondes (2 à 3 px au hasard, très nombreuses ; ni étoiles ni amas en
+   spirale, demandé le 2026-12-08) : css/cosmos-fond.webp, cosmos-milieu.webp, cosmos-dessus.webp, dessinés par tools/cosmos.py), en trois
+   couches, et un même arc-en-ciel qui les traverse quand on bouge la carte, le tout allumé en color-dodge. Le ciel a la
+   taille de la carte, se raccorde sur ses bords et commence à un endroit propre à chaque carte (--cos, posé par
+   app.js) ; il ne bouge jamais : seul l'arc-en-ciel glisse.
+   .foil          fond (noir ailleurs) en color-burn sur l'arc-en-ciel posé sur une lumière presque transparente et
+                  presque uniforme : chaque planète s'allume quand la bande de sa couleur passe ; autour de la souris,
+                  le ciel s'allume un peu plus (demandé le 2026-12-08 : la lumière du curseur doit l'affecter un peu,
+                  sans éteindre le reste). Rayon fixe (en cqi) et rien de plus sombre au loin : avec farthest-corner
+                  et du noir au bout, la souris dans un coin éteignait le ciel du coin opposé (vu le 2026-12-08) ;
+   .foil::before  milieu, en overlay : les planètes ressortent, plus vives ;
+   .foil::after   dessus, en multiply : l'arc-en-ciel, un peu décalé, colore les plus vives ;
+   l'arc-en-ciel glisse quand on bouge la carte (une fois et demie plus qu'au début : × 2 était trop mobile, demandé
+   le 2026-12-08 ; puis un tiers de moins à l'horizontale, puis encore un peu moins, le même jour), celui de chaque
+   couche un peu moins que celui d'en dessous : de la profondeur. Quand la carte en grand bouge seule, il dérive en plus
+   (--dr, --dry, arc-drift). Il part d'un endroit
+   propre à chaque carte (--aox, --aoy, posés par app.js) : pas le même arc-en-ciel au même endroit sur toutes les
+   cartes. L'arc-en-ciel est une image (800 % × 1800 %) répétée dont les bandes ne se raccordent pas d'une répétition à
+   l'autre : sa position reste toujours entre 0 et 100 %, sinon on voit une cassure quand on bouge la carte (vu le
+   2026-12-08). Seulement sur le fond libre et le liseré visible (--fm).
+   La lumière du curseur ne change pas : .glare et .sheen, les mêmes qu'aux autres raretés (demandé le 2026-12-08).
+   Au repos (sans .active), un ciel léger reste (--g-on : 0,3 ; 0,85 quand on touche la carte, demandé le 2026-12-08 : un peu plus brillant ;
+   0,7 sur la carte en grand qui bouge seule, 1 au gyroscope). Aucun effet des R1. */
 .cf.has-photo.g2 {
-  --pts: 0px 0px;
+  --cos: 0px 0px;
+  --aox: 10%; --aoy: 10%;
   --g-on: .3;
-  /* selon la clarté du fond (--lum, js/couleurs.js) : moins fort sur un fond foncé, où le color-dodge allume beaucoup,
-     plus sur un fond clair, où il ne fait presque que du blanc (demandé le 2026-12-08 : × 0,55 sur Chongyun, 0,49 ;
-     × 1,3 sur Ganyu, 0,78 ; au-delà de 1, l'opacité plafonne : × 1,43 = pleine force quand on touche la carte) */
+  /* selon la clarté du fond (--lum, js/couleurs.js) : plus fort sur un fond clair, où le color-dodge ne fait presque
+     que du blanc (× 1,3 sur Ganyu ; au-delà de 1, l'opacité plafonne) ; plus d'atténuation sur les fonds foncés
+     (× 0,55 sur Chongyun jusqu'au 2026-12-08, retirée à la demande : avec le ciel moins dense, trop discret) */
   --lum: .5;
-  --g-lum: clamp(.4, calc((var(--lum) - .28) * 2.6), 1.43);
-  /* (bleus, violets et roses plus clairs que sur le galaxie, demandé le 2026-12-08 : que tous les points s'allument
-     pareil, quelle que soit la bande qui passe ; plus sombres, ils laissaient une partie de la carte terne) */
+  --g-lum: clamp(1, calc((var(--lum) - .28) * 2.6), 1.43);
+  /* fond clair : .tint (plus bas) ; 0 sous une clarté de 0,5, ~0,85 sur Ganyu (0,78) */
+  --g-clair: clamp(0, calc((var(--lum) - .5) * 3), 1);
+  /* bleus, violets et roses un peu plus clairs que sur le cosmos : tout le ciel s'allume pareil, quelle que soit la
+     bande qui passe */
   --arc: repeating-linear-gradient(82deg,
-    hsl(52 70% 62%) 4%, hsl(92 60% 58%) 8%, hsl(175 60% 58%) 12%, hsl(226 72% 68%) 16%, hsl(282 68% 68%) 20%,
-    hsl(325 70% 66%) 24%, hsl(325 70% 66%) 28%, hsl(282 68% 68%) 32%, hsl(226 72% 68%) 36%, hsl(175 60% 58%) 40%,
-    hsl(92 60% 58%) 44%, hsl(52 70% 62%) 48%);
+    hsl(52 70% 62%) 2%, hsl(92 60% 58%) 4%, hsl(175 60% 58%) 6%, hsl(226 72% 68%) 8%, hsl(282 68% 68%) 10%,
+    hsl(325 70% 66%) 12%, hsl(325 70% 66%) 14%, hsl(282 68% 68%) 16%, hsl(226 72% 68%) 18%, hsl(175 60% 58%) 20%,
+    hsl(92 60% 58%) 22%, hsl(52 70% 62%) 24%);
 }
-.cf.has-photo.g2.active { --g-on: .7; }
-/* (aucun effet des R1 sur les R2, demandé le 2026-12-08 : ni leur arc-en-ciel, ni .rim, ni le vernis .sheen ; .holo
-   n'y prendrait que le vieil effet Lv2 sans photo, plus haut) */
-.cf.has-photo.g2 :is(.holo, .tint, .rim, .sheen) { display: none; }
+.cf.has-photo.g2.active { --g-on: .85; }
+/* carte en grand qui bouge seule (sway) ou au gyroscope : plus visible (demandé le 2026-12-08 ; on ne la touche pas,
+   et le téléphone bouge peu) */
+.cf.big.has-photo.g2:not(.active) {
+  --g-on: .7;
+  /* l'arc-en-ciel dérive un peu plus que la carte ne bouge (demandé le 2026-12-08) : une autre période que le
+     balancement, pour ne pas repasser toujours au même endroit */
+  animation: sway 7s ease-in-out infinite alternate, arc-drift 5s ease-in-out infinite alternate;
+}
+@keyframes arc-drift { from { --dr: 0%; --dry: 0%; } to { --dr: 15%; --dry: 10%; } }
+.cf.has-photo.g2.gyro { --g-on: 1; }
+.cf.has-photo.g2 :is(.holo, .rim) { display: none; }
+/* R2 sur un fond clair (Ganyu ; demandé le 2026-12-08 : on ne le voyait presque pas) : le color-dodge ne peut presque
+   plus rien éclaircir. .tint pose en plus l'arc-en-ciel (le même que le fond du cosmos, au même endroit) en multiply,
+   seulement sur les planètes (masque : la clarté de css/cosmos-fond.webp) : elles se colorent sur le
+   clair et changent de couleur quand on bouge la carte. Rien sur un fond foncé (--g-clair : 0). */
+.cf.has-photo.g2 .tint {
+  background-image: var(--arc);
+  background-size: 800% 1800%;
+  background-position: calc(var(--aox) * .5 + var(--mx) * .3 + var(--dr)) calc(var(--aoy) * .35 + var(--my) * .5 + var(--dry));
+  mix-blend-mode: multiply;
+  filter: saturate(1.7) brightness(.88);
+  opacity: calc(var(--g-on) * var(--g-clair) * 1.15);
+  transition: opacity .3s;
+  -webkit-mask: url("cosmos-fond.webp") var(--cos) / 100% 100% repeat luminance, var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+  -webkit-mask-composite: source-in;
+  mask: url("cosmos-fond.webp") var(--cos) / 100% 100% repeat luminance, var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+  mask-composite: intersect;
+}
 .cf.has-photo.g2 .foil {
   -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
   mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
   isolation: isolate;
   background-image:
-    url("points-fond.webp"),
+    url("cosmos-fond.webp"),
     var(--arc),
-    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgb(160 200 200 / .3) 0%, rgb(130 160 160 / .3) 55%, rgb(0 0 0 / .55) 140%);
-  background-size: 512px 512px, 400% 900%, 100% 100%;
-  background-position: var(--pts), calc(10% + var(--mx) * .8) calc(10% + var(--my) * .8), 0 0;
+    radial-gradient(circle at var(--mx) var(--my), rgb(200 235 235 / .5) 0, rgb(160 195 195 / .36) 12cqi, rgb(130 160 160 / .28) 43cqi);
+  background-size: 100% 100%, 800% 1800%, 100% 100%;
+  background-position: var(--cos), calc(var(--aox) * .5 + var(--mx) * .3 + var(--dr)) calc(var(--aoy) * .35 + var(--my) * .5 + var(--dry)), 0 0;
   background-repeat: repeat, repeat, no-repeat;
   background-blend-mode: color-burn, multiply, normal;
   mix-blend-mode: color-dodge;
@@ -435,19 +452,19 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.has-photo.g2 .foil::before,
 .cf.has-photo.g2 .foil::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit;
-  background-size: 512px 512px, 400% 900%;
+  background-size: 100% 100%, 800% 1800%;
   background-repeat: repeat;
   filter: brightness(1.25) contrast(1.75) saturate(.8);
 }
 .cf.has-photo.g2 .foil::before {
-  background-image: url("points-milieu.webp"), var(--arc);
-  background-position: var(--pts), calc(15% + var(--mx) * .7) calc(15% + var(--my) * .7);
+  background-image: url("cosmos-milieu.webp"), var(--arc);
+  background-position: var(--cos), calc(var(--aox) * .5 + 2% + var(--mx) * .265 + var(--dr) * .9) calc(var(--aoy) * .35 + 2% + var(--my) * .44 + var(--dry) * .9);
   background-blend-mode: lighten, multiply;
   mix-blend-mode: overlay;
 }
 .cf.has-photo.g2 .foil::after {
-  background-image: url("points-dessus.webp"), var(--arc);
-  background-position: var(--pts), calc(20% + var(--mx) * .6) calc(20% + var(--my) * .6);
+  background-image: url("cosmos-dessus.webp"), var(--arc);
+  background-position: var(--cos), calc(var(--aox) * .5 + 4% + var(--mx) * .23 + var(--dr) * .8) calc(var(--aoy) * .35 + 4% + var(--my) * .38 + var(--dry) * .8);
   background-blend-mode: multiply, multiply;
   mix-blend-mode: multiply;
 }
@@ -455,7 +472,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    couleur du liseré imprimé (--c1, et --c2 / --c3 une nuance plus claire et une plus profonde, js/couleurs.js ; demandé
    le 2026-12-08 : aux couleurs de l'illustration, il paraissait argenté) et brillent dans cette couleur : un reflet
    qui glisse quand on bouge la carte, un éclat qui suit la lumière, tous deux de sa couleur éclaircie (demandé le
-   2026-12-07). Dessous les points et le reflet irisé (.rim), qu'il prend aussi. */
+   2026-12-07). */
 .lisere { display: none; }
 .cf.has-photo.g2 .lisere {
   display: block; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
@@ -474,30 +491,24 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
 }
 
-/* Bouton « Masques » de la vue en grand : en couleur, où va l'effet (--fm) ; en R2, le liseré visible et les étoiles
-   des coins (--fc) dans l'autre couleur du projet. Le personnage (et le texte des R2) reste net. Les effets sont cachés. */
-.mview, .mview::before, .mview::after { display: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+/* Bouton « Masques » de la vue en grand : les cases cochées cachent les effets. Case « Holo » (toutes les cartes,
+   demandé le 2026-12-08 : voir l'effet sans l'illustration) : l'illustration disparaît, la carte devient un gris
+   neutre (le color-dodge ne fait rien sur du noir) et seuls les effets du holo restent, à leur place (--fm) : l'arc-en-
+   ciel des R1 / R3 / R4 (.holo, .tint, .foil, .rim), le cosmos des R2 (.foil) et leur liseré qui brille (.lisere) ; pas
+   la lumière du curseur (.glare, .sheen). Les calques cochés en même temps passent par-dessus. */
 dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere) { visibility: hidden; }
-dialog.zoom.show-m .cf.has-photo .mview {
-  display: block; z-index: 3; background: var(--pg-accent); opacity: .62;
-  -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
-  mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
+dialog.zoom.show-m .cf.has-photo {
+  background: #808080;
+  /* plus contrasté que sur la carte, pour bien le voir (demandé le 2026-12-08) : le cosmos des R2 à pleine force */
+  filter: contrast(1.9) saturate(1.6);
+  --g-on: 1; --g-lum: 1.43;
 }
-dialog.zoom.show-m .cf.has-photo.g2 .mview { -webkit-mask: none; mask: none; background: none; opacity: 1; }
-dialog.zoom.show-m .cf.has-photo.g2 .mview::before {
-  content: ""; display: block; background: var(--pg-accent); opacity: .62;
-  -webkit-mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
-  mask: var(--fm, linear-gradient(#000, #000)) center / 100% 100% no-repeat;
-}
-dialog.zoom.show-m .cf.has-photo.g2 .mview::after {
-  content: ""; display: block; background: var(--pg-accent-2); opacity: .9;
-  -webkit-mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
-  mask: var(--fc, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
-}
+dialog.zoom.show-m .cf.has-photo .cf-photo { visibility: hidden; }
+dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere) { visibility: visible; }
 
 /* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère
    de la vue « Masques » seulement (pas des couleurs du décor). */
-.k-m { --mc: var(--pg-accent); }
+.k-m { --mc: linear-gradient(115deg, #ff6b6b, #ffd93d, #6bff95, #5ec8ff, #b06bff); }
 .k-fond { --mc: #38c6ff; } .k-perso { --mc: #ff4fb8; } .k-texte { --mc: #ffd60a; } .k-contour { --mc: #ff9f1a; }
 .k-pv { --mc: #ff3b3b; } .k-nom { --mc: #4ade80; } .k-icones { --mc: #a78bfa; }
 .mv {

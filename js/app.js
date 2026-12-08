@@ -108,12 +108,12 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // Masque (tools/masques.py) : --fm, où se pose le holo (jamais sur le personnage), à toutes les raretés.
 // R2 : --fc, le liseré et les étoiles des coins, là où ils se voient (.c.webp : sans ce qui est posé dessus,
 // personnage, texte, goutte… ; sans calques : img/cadre-2.webp, commun), et (js/couleurs.js) --c1 à --c3, la couleur du
-// liseré imprimé et deux nuances, pour son reflet ; --p1 à --p3 et --lum (couleurs vives de la carte, clarté du
-// fond) ne servent plus au holo depuis l'effet « galaxie » du 2026-12-08 ; --pts, où commencent ses points.
+// liseré imprimé et deux nuances, pour son reflet ; --lum, la clarté du fond (force du holo « cosmos ») ; --cos, où
+// commence son ciel (css/cosmos-*.webp), propre à chaque carte et toujours le même ; --aox, --aoy, où part son arc-en-ciel.
 // R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x.
 const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
 const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
-// Vignettes de la grille (lazy) : hors R2, leurs effets sont nuls au repos et elles ne s'inclinent qu'à la souris ; leur
+// Vignettes de la grille (lazy) : hors R2 (leur ciel reste un peu visible au repos), leurs effets sont nuls au repos et elles ne s'inclinent qu'à la souris ; leur
 // masque n'est donc chargé qu'au premier survol (data-fm, posé par le survol de la grille) : rien au doigt.
 function shineAttrs(id, g, { lazy = false } = {}) {
   const vars = [];
@@ -124,14 +124,16 @@ function shineAttrs(id, g, { lazy = false } = {}) {
   }
   if (g === '2') {
     vars.push(`--fc:url('${CALQUES.has(`${id}#2`) ? maskUrl(id, g, 'c') : FRAME_R2}')`);
-    const [lis = '', pts = '', lum = ''] = (COULEURS_R2.get(id) || '').split(';');
+    const [lis = '', , lum = ''] = (COULEURS_R2.get(id) || '').split(';');
     lis.split(',').filter(Boolean).forEach((c, i) => vars.push(`--c${i + 1}:${c}`));
-    pts.split(',').filter(Boolean).forEach((c, i) => vars.push(`--p${i + 1}:${c}`));
     if (lum) vars.push(`--lum:${lum}`);
-    // --pts : où commencent les points du holo (css/points-*.webp, 512 px), propre à chaque carte et toujours le même
+    // --cos en cqi (largeur de la carte) : le même endroit du ciel quelle que soit la taille de la carte
     let h = 2166136261;
     for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-    vars.push(`--pts:${(h >>> 0) % 512}px ${((h >>> 0) >>> 9) % 512}px`);
+    vars.push(`--cos:${((h >>> 0) % 1000) / 10}cqi ${(((h >>> 0) >>> 10) % 1397) / 10}cqi`);
+    // --aox, --aoy : où part l'arc-en-ciel du holo, propre à chaque carte (sinon le même partout au même endroit)
+    const h2 = Math.imul(h ^ 0x9e3779b9, 16777619) >>> 0;
+    vars.push(`--aox:${h2 % 100}%`, `--aoy:${(h2 >>> 8) % 100}%`);
   }
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
 }
@@ -148,7 +150,7 @@ const VALIDES = new Set(['GCG01B']);
 const wipHtml = (card) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VALIDES.has(card.set)
   ? '<span class="wip" aria-hidden="true">Work in progress</span>' : '';
 
-// Vue « Masques » de la carte en grand : la zone de l'effet (.mview, --fm) et, pour les cartes dont les calques sont
+// Vue « Masques » de la carte en grand : le holo seul, sans l'illustration (toutes les cartes) et, pour les cartes dont les calques sont
 // publiés (js/calques.js, tools/calques_r1.py à calques_r4.py), chaque calque dans sa couleur ; les cases cochées
 // dans #z-mlist. Ordre d'empilement par rareté : en R2, le personnage et la goutte passent par-dessus le liseré.
 const calquesNoms = (g) => ({ 2: CALQUES_NOMS_R2, 3: CALQUES_NOMS_R34, 4: CALQUES_NOMS_R34 }[g] || CALQUES_NOMS);
@@ -157,7 +159,7 @@ const hasCalques = (id, g) => CALQUES.has(`${id}#${g}`);
 function masksHtml(id, g) {
   const layers = hasCalques(id, g)
     ? calquesNoms(g).map((k) => `<i class="mv k-${k}" data-k="${k}" data-url="${calqueUrl(id, g, k)}" style="--mk:url('${calqueUrl(id, g, k)}')"></i>`).join('') : '';
-  return `<i class="mview"></i>${layers}`;
+  return layers;
 }
 
 function faceHtml(card, g, { big = false } = {}) {
@@ -425,7 +427,7 @@ function tilt(el, x, y, gain = 1) {
 function untilt(el) {
   pointerAt.delete(el);
   for (const p of ['--mx', '--my', '--rx', '--ry', '--hyp', '--bgx', '--bgy']) el.style.removeProperty(p);
-  el.classList.remove('active');
+  el.classList.remove('active', 'gyro');
 }
 // La position du pointeur se lit sur le cadre qui porte la carte, jamais sur la carte inclinée : ses bords bougent avec
 // l'inclinaison, et au bord la carte échapperait au pointeur puis reviendrait dessous (effet saccadé). Une seule mise à
@@ -487,7 +489,7 @@ function onOrient(e) {
   rest.t = t;
   const c = (v) => Math.max(0, Math.min(1, v));
   tilt(gyroEl, c(REST_X + (gm - rest.g) / 60), c(REST_Y + (b - rest.b) / 60), 1.2);
-  gyroEl.classList.add('active');
+  gyroEl.classList.add('active', 'gyro');  // (.gyro : le holo des R2 plus fort, css/style.css)
 }
 // iOS (et les Chrome récents) demandent l'autorisation, à demander pendant un appui : à l'ouverture d'une carte, ou au
 // premier appui dans la carte en grand si elle a été ouverte par un lien. Ailleurs, on écoute directement.
@@ -737,13 +739,13 @@ function stackMasks() {
   }
 }
 // Carte avec calques : un empilement (le fond reçoit le holo, les autres calques posés dessus le cachent là où ils
-// sont) ; la « Zone de l'effet » (son résultat aplati, .m.webp) n'y est pas proposée. Sans calques : elle seule.
+// sont). « Holo » : l'effet seul (arc-en-ciel des R1 / R3 / R4, cosmos et liseré des R2) sur un gris neutre, sans
+// l'illustration, sur toutes les cartes (demandé le 2026-12-08).
 function syncMaskList() {
   const own = hasCalques(current.id, current.g);
   for (const box of $('#z-mlist').querySelectorAll('input')) {
-    const off = box.value === 'm' ? own : !own || !calquesNoms(current.g).includes(box.value);  // (R3 / R4 : pas de contour)
+    const off = box.value !== 'm' && (!own || !calquesNoms(current.g).includes(box.value));  // (R3 / R4 : pas de contour)
     box.disabled = off;
-    box.closest('label').hidden = box.value === 'm' && own;
     if (off && box.checked) { box.checked = false; $('#z-mlist').dispatchEvent(new Event('change')); }
   }
 }

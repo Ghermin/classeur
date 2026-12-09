@@ -1129,11 +1129,109 @@ def traits(f, reg, zone, ct, cr, ar, bloc_texte=BLOC_TEXTE, bloc_plus=None):
     ln = composantes(brut & ~pres_ct, lambda st: max(st[2], st[3]) >= 50 and st[4] >= 110)
     # le bout d'un trait gardé, jusqu'au contour (pas la crête du contour lui-même, loin de tout trait)
     ln = (ln | (cv2.dilate(ln, rond(15)) & brut & pres_ct)).astype(np.uint8)
-    # plus fins encore (demandé le 2026-12-08) : un px de moins de chaque côté, sauf là où le trait disparaîtrait (ses
-    # bouts trop fins pour l'érosion restent tels quels : pas de trou)
-    coeur = cv2.erode(ln, cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)))
-    ln = (coeur | (ln & (cv2.dilate(coeur, rond(5)) == 0))).astype(np.float32)
-    return np.clip((cv2.GaussianBlur(ln, (0, 0), .6) - .2) / .6, 0, 1) * (1 - np.clip(ct * 1.5, 0, 1))
+    # pas rognés (demandé le 2026-12-09 : des traits coupés, en pointillés, arrêtés avant leur bout) : par hystérésis,
+    # un trait gardé se prolonge le long de sa crête là où elle pâlit (seuil au tiers), jusqu’à 40 px, sur l'axe
+    # de la crête seulement (le pixel le plus marqué en travers) : pas plus épais
+    r_src = np.where(bloc > 0, rs, rf)
+    axe = r_src >= .75 * cv2.dilate(r_src, np.ones((3, 3), np.uint8))
+    faible = np.where(bloc > 0, rs > 4, rf > 11) & axe & (zone > 0) & ~sombre \
+        & (cv2.dilate(np.maximum(cr, (ar > .3).astype(np.uint8)), rond(17)) == 0)
+    faible = faible.astype(np.uint8)
+    avant = int(ln.sum())
+    for _ in range(40):
+        ln2 = ln | (cv2.dilate(ln, np.ones((3, 3), np.uint8)) & faible)
+        if int(ln2.sum()) == int(ln.sum()):
+            break
+        ln = ln2
+    print(f'traits : {int(ln.sum()) - avant} px prolongés le long des crêtes')
+    # fins et d'un seul tenant (demandé le 2026-12-08 : plus fins ; le 2026-12-09 : pas rognés) : l'axe de chaque trait
+    # (amincit), ses petits trous refermés dans son prolongement (relie_bouts), redessiné à épaisseur constante,
+    # ~2 px. L'érosion d'un px de chaque côté, utilisée avant, coupait le trait là où son épaisseur changeait.
+    axe = relie_bouts(amincit(ln))
+    ln = np.clip(cv2.GaussianBlur(axe.astype(np.float32), (0, 0), .8) / .35, 0, 1)
+    return ln * (1 - np.clip(ct * 1.5, 0, 1))
+
+
+def amincit(m):
+    """L'axe d'un masque binaire, d'un pixel de large (Zhang-Suen)."""
+    ys, xs = np.nonzero(m)
+    if not len(ys):
+        return m.astype(np.uint8)
+    y0, y1, x0, x1 = max(ys.min() - 2, 0), ys.max() + 3, max(xs.min() - 2, 0), xs.max() + 3
+    a = np.pad((m[y0:y1, x0:x1] > 0).astype(np.uint8), 1)
+    while True:
+        change = False
+        for etape in (0, 1):
+            p2, p3, p4 = a[:-2, 1:-1], a[:-2, 2:], a[1:-1, 2:]
+            p5, p6, p7 = a[2:, 2:], a[2:, 1:-1], a[2:, :-2]
+            p8, p9 = a[1:-1, :-2], a[:-2, :-2]
+            voisins = [p2, p3, p4, p5, p6, p7, p8, p9]
+            b = sum(v.astype(np.int32) for v in voisins)
+            seq = voisins + [p2]
+            t = sum(((seq[i] == 0) & (seq[i + 1] == 1)).astype(np.int32) for i in range(8))
+            if etape == 0:
+                c = (p2 * p4 * p6 == 0) & (p4 * p6 * p8 == 0)
+            else:
+                c = (p2 * p4 * p8 == 0) & (p2 * p6 * p8 == 0)
+            enleve = (a[1:-1, 1:-1] == 1) & (b >= 2) & (b <= 6) & (t == 1) & c
+            if enleve.any():
+                a[1:-1, 1:-1][enleve] = 0
+                change = True
+        if not change:
+            break
+    out = np.zeros(m.shape, np.uint8)
+    out[y0:y1, x0:x1] = a[1:-1, 1:-1]
+    return out
+
+
+def relie_bouts(sq, portee=9, cone=35):
+    """Referme les petits trous d'un trait (squelette d'un pixel) : chaque bout est prolongé tout droit, dans la
+    direction de ses 6 derniers pixels, jusqu'au trait le plus proche dans un cône de ± cone degrés, à moins de portee
+    px. Un bout sans rien devant reste tel quel."""
+    k = np.ones((3, 3), np.float32)
+    k[1, 1] = 0
+    nb = cv2.filter2D(sq.astype(np.float32), -1, k, borderType=cv2.BORDER_CONSTANT)
+    bouts = np.argwhere((sq > 0) & (nb == 1))
+    n, lab = cv2.connectedComponents(sq, connectivity=8)
+    out = sq.copy()
+    h, w = sq.shape
+    ys, xs = np.nonzero(sq)
+    for y, x in bouts:
+        # remonter le trait sur 6 px pour avoir sa direction
+        chemin, py, px, prev = [(y, x)], y, x, None
+        for _ in range(6):
+            suiv = None
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    q = (py + dy, px + dx)
+                    if (dy or dx) and 0 <= q[0] < h and 0 <= q[1] < w and sq[q] and q not in chemin:
+                        suiv = q
+                        break
+                if suiv:
+                    break
+            if suiv is None:
+                break
+            chemin.append(suiv)
+            py, px = suiv
+        if len(chemin) < 4:
+            continue
+        vy, vx = y - chemin[-1][0], x - chemin[-1][1]
+        nv = np.hypot(vy, vx)
+        vy, vx = vy / nv, vx / nv
+        y0, y1, x0, x1 = max(y - portee, 0), min(y + portee + 1, h), max(x - portee, 0), min(x + portee + 1, w)
+        cy, cx = np.nonzero(sq[y0:y1, x0:x1])
+        cy, cx = cy + y0, cx + x0
+        dy, dx = cy - y, cx - x
+        d = np.hypot(dy, dx)
+        ok = (d > 1.5) & (d <= portee) & ((dy * vy + dx * vx) > d * np.cos(np.radians(cone)))
+        # pas un pixel du trait juste derrière le bout (son propre chemin)
+        ok &= ~np.isin(lab[cy, cx], [lab[y, x]]) | (d > 6)
+        if not ok.any():
+            continue
+        i = int(np.argmin(np.where(ok, d, 1e9)))
+        cv2.line(out, (int(x), int(y)), (int(cx[i]), int(cy[i])), 1, 1)
+    print(f'traits : {len(bouts)} bouts, trous refermés jusqu\'à {portee} px')
+    return out
 
 
 def foil(t, zone=None):

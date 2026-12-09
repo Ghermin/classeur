@@ -22,6 +22,7 @@ Sorties : comme amazing.py (img/<série>/holo/<carte>(4).<nom>.webp) ; affiche l
 Les scans restent dans ~/Pictures/Numérisations (jamais dans un dépôt).
 """
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -40,27 +41,34 @@ DOS_R3A = 'Numérisation_20261205 (5).png'    # neuf dos des R1 à R3 (booster 1
 DOS_R3B = 'Numérisation_20261205 (6).png'    # neuf autres
 DOS_C = 'Numérisation_20261209 (2).png'      # neuf dos debout (2026-12-09)
 DOS2_C = 'Numérisation_20261209 (3).png'     # huit dos couchés d'un quart de tour (2026-12-09 : les traits verticaux)
+DOS2_D = 'Numérisation_20261209 (4).png'     # huit autres dos couchés (2026-12-09)
 MARGE = 60
 # la carte dans chaque scan (x0, y0, x1, y1) ; rareté
+# par carte : le visage (x0, y0, x1, y1 ; pas de gravure dessus, ses traits allégés) et ses sourcils (leurs traits
+# encore plus légers ; demandé le 2026-12-09 sur Xingqiu)
+VISAGES = {
+    'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462)),
+}
+
 CARTES = {
     'GCG01B-C008': dict(r=4, face=(FACES, (3488, 5096, 6560, 9336)), dos=(DOS, (4920, 7256, 7960, 11472)), dos2=(DOS2_C, (4983, 6870, 9275, 9956))),
     'GCG01B-C018': dict(r=4, face=(FACES, (3432, 568, 6488, 4800)), dos=(DOS, (4800, 1912, 7896, 6168)), dos2=(DOS2_C, (4894, 10135, 9165, 13206))),
     'GCG02B-C023': dict(r=4, face=(FACES, (3432, 9552, 6544, 13776)), dos=(DOS_C, (0, 827, 3094, 5089)), dos2=(DOS2_C, (393, 3500, 4662, 6586))),
-    'GCG02B-C035': dict(r=4, face=(FACES, (192, 9528, 3304, 13720))),
+    'GCG02B-C035': dict(r=4, face=(FACES, (192, 9528, 3304, 13720)), dos2=(DOS2_D, (4707, 591, 9058, 3737))),
     # R3 scannées de face (demandé le 2026-12-09 : « le même process que pour Noëlle ») ; avec leur dos (l'illustration
     # des R1 à R3 sans texte) quand il est scanné. Cartes repérées dans les scans et reconnues par SIFT
     'GCG01B-C002': dict(r=3, face=(FACES_R3A, (3575, 4982, 6662, 9236)), dos=(DOS_R3A, (280, 225, 3310, 4417)), dos2=(DOS2_C, (5051, 3540, 9342, 6630))),
     'GCG01B-C006': dict(r=3, face=(FACES_R3A, (288, 5023, 3369, 9269)), dos=(DOS_R3A, (6628, 4714, 9663, 8909)), dos2=(DOS2_C, (4946, 179, 9204, 3246))),
     'GCG01B-C013': dict(r=3, face=(FACES_R3A, (3483, 9431, 6641, 13711)), dos=(DOS_R3B, (3288, 5125, 6325, 9332)), dos2=(DOS2_C, (291, 6791, 4585, 9939))),
     'GCG01B-C015': dict(r=3, face=(FACES_R3A, (3570, 585, 6674, 4828)), dos=(DOS_R3B, (115, 821, 3122, 5002)), dos2=(DOS2_C, (365, 215, 4697, 3327))),
-    'GCG01B-C018#3': dict(r=3, face=(FACES_R3A, (210, 9473, 3291, 13705)), dos=(DOS_R3B, (6451, 9462, 9463, 13637))),
-    'GCG02B-C019': dict(r=3, face=(FACES_R3B, (3441, 9363, 6544, 13607))),
+    'GCG01B-C018#3': dict(r=3, face=(FACES_R3A, (210, 9473, 3291, 13705)), dos=(DOS_R3B, (6451, 9462, 9463, 13637)), dos2=(DOS2_D, (299, 10595, 4545, 13636))),
+    'GCG02B-C019': dict(r=3, face=(FACES_R3B, (3441, 9363, 6544, 13607)), dos2=(DOS2_D, (4823, 7222, 9110, 10342))),
     'GCG02B-C022': dict(r=3, face=(FACES_R3B, (143, 9448, 3220, 13672)), dos=(DOS_C, (53, 9612, 3141, 13861)), dos2=(DOS2_C, (421, 10219, 4693, 13283))),
-    'GCG02B-C023#3': dict(r=3, face=(FACES_R3B, (6447, 4983, 9554, 9245))),
-    'GCG02B-C024': dict(r=3, face=(FACES_R3B, (3357, 686, 6407, 4891))),
-    'GCG02B-C025': dict(r=3, face=(FACES_R3B, (3345, 5006, 6410, 9239))),
-    'GCG02B-C031': dict(r=3, face=(FACES_R3B, (106, 4961, 3216, 9269))),
-    'GCG02B-C033': dict(r=3, face=(FACES_R3B, (6605, 9311, 9693, 13548))),
+    'GCG02B-C023#3': dict(r=3, face=(FACES_R3B, (6447, 4983, 9554, 9245)), dos2=(DOS2_D, (4729, 3827, 9055, 7025))),
+    'GCG02B-C024': dict(r=3, face=(FACES_R3B, (3357, 686, 6407, 4891)), dos2=(DOS2_D, (4747, 10566, 9011, 13628))),
+    'GCG02B-C025': dict(r=3, face=(FACES_R3B, (3345, 5006, 6410, 9239)), dos2=(DOS2_D, (326, 711, 4586, 3774))),
+    'GCG02B-C031': dict(r=3, face=(FACES_R3B, (106, 4961, 3216, 9269)), dos2=(DOS2_D, (263, 7271, 4619, 10414))),
+    'GCG02B-C033': dict(r=3, face=(FACES_R3B, (6605, 9311, 9693, 13548)), dos2=(DOS2_D, (351, 4047, 4656, 7175))),
 }
 
 
@@ -256,29 +264,140 @@ def couleurs(f, libre):
     return hexa(j), hexa(c)
 
 
+def calques_dessin():
+    """Les calques dessinés à la main dans l'outil des masques (tools/.cache/masques/dessin/<carte>(<r>).json et un
+    PNG par calque ; demandé le 2026-12-09 sur Xingqiu R3 : « branche mes calques sur le holo »), comme pour Noëlle :
+    (personnage, décor rangé au-dessus de lui, décor rangé au-dessous, brillance) en uint8, ou None s'il n'y a pas de
+    calque « Personnage ». L'ordre du fichier va du dessous au dessus. Brillance : les calques dont le nom commence par
+    « Brillance » (demandé le 2026-12-09 : le nœud de Xingqiu ; plus rien n'est détecté quand la carte a ses calques,
+    ce qui doit briller se dessine) ; sans traits : ceux dont le nom commence par « Sans traits » (pas de traits
+    intérieurs dessous : le nuage doré du manteau de Xingqiu) ; tous deux hors des décors."""
+    d = am.ROOT / 'tools' / '.cache' / 'masques' / 'dessin'
+    j = d / f'{am.CARTE}({am.RARETE}).json'
+    if not j.exists():
+        return None
+    calques = json.loads(j.read_text(encoding='utf-8'))['calques']
+    nom = lambda c: c.get('nom', '').strip().lower()
+    brille = {c['id'] for c in calques if nom(c).startswith('brillance')}
+    sans = {c['id'] for c in calques if nom(c).startswith('sans trait')}
+    ids = [c['id'] for c in calques if c['id'] not in brille | sans]
+
+    def lit(i):
+        q = d / f'{am.CARTE}({am.RARETE}).{i}.png'
+        if not q.exists():
+            return np.zeros((H, W), np.uint8)
+        m = cv2.imdecode(np.fromfile(str(q), np.uint8), cv2.IMREAD_GRAYSCALE)
+        return (cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR) > 127).astype(np.uint8)
+    if 'perso' not in ids or not lit('perso').any():
+        return None
+    k = ids.index('perso')
+    perso = lit('perso')
+    dessus, dessous = np.zeros_like(perso), np.zeros_like(perso)
+    for i in ids[k + 1:]:
+        dessus |= lit(i)
+    for i in ids[:k]:
+        dessous |= lit(i)
+    brillance, sans_traits = np.zeros_like(perso), np.zeros_like(perso)
+    for i in brille:
+        brillance |= lit(i)
+    for i in sans:
+        sans_traits |= lit(i)
+    return perso, dessus, dessous & (perso == 0), brillance, sans_traits
+
+
+def couleur_contour(f, ct, tr, perso, libre):
+    """La couleur du lineart (contour-couleur) quand le personnage est dessiné : celle du trait imprimé, comme Noëlle ;
+    mais là où le tracé suit un bord sans trait d'encre (relevé le 2026-12-09 : l'épée et le livre de Xingqiu « pas
+    contourés de partout » : le contour y prenait la couleur de l'objet lui-même et s'y fondait), la même teinte
+    assombrie, au plus 62 % de la clarté de ce qu'il borde (5 à 10 px dedans)."""
+    c_ct = am.couleur_trait(f, ct * libre).astype(np.float32)
+    c_tr = am.couleur_trait(f, tr * libre).astype(np.float32)
+    g = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)[..., 2].astype(np.float32)
+    d = cv2.distanceTransform(perso.astype(np.uint8), cv2.DIST_L2, 5)
+    anneau = ((d >= 5) & (d < 10)).astype(np.float32)
+    v_in = cv2.GaussianBlur(g * anneau, (0, 0), 8) / (cv2.GaussianBlur(anneau, (0, 0), 8) + 1e-4)
+    v_col = cv2.cvtColor(np.clip(c_ct, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV)[..., 2].astype(np.float32)
+    k = np.clip(.62 * (64 + .6 * v_in) / (v_col + 1e-3), .45, 1)[..., None]
+    c_ct = c_ct * k
+    wc, wt = cv2.GaussianBlur(ct, (0, 0), 3), cv2.GaussianBlur(tr, (0, 0), 3)
+    a = (wc / (wc + wt + 1e-4))[..., None]
+    print(f'  contour assombri (sans trait d’encre) sur {(k[..., 0][ct > .5] < .9).mean():.0%} de sa longueur')
+    return np.clip(c_ct * a + c_tr * (1 - a), 0, 255).astype(np.uint8)
+
+
+def filigrane():
+    """Le filigrane imprimé en bas à gauche des R3 / R4 (le sceau rond de Shining Soul, au même endroit sur toutes ;
+    relevé sur la médiane de 30 R3) : pas de traits dessus (demandé le 2026-12-09 : « le logo watermark ne doit pas
+    être contouré »)."""
+    m = np.zeros((H, W), np.float32)
+    cv2.circle(m, (150, 1760), 220, 1, -1)
+    return m
+
+
+def contour_zone(perso):
+    """La bande du contour du personnage dessiné et ses abords (0 à 4,5 px du tracé, des deux côtés), adoucie : rien
+    d'autre que le contour n'y brille."""
+    a = cv2.distanceTransform(perso.astype(np.uint8), cv2.DIST_L2, 5)
+    b = cv2.distanceTransform((1 - perso).astype(np.uint8), cv2.DIST_L2, 5)
+    return cv2.GaussianBlur(((a < 4.5) & (b < 2)).astype(np.float32), (0, 0), .8)
+
+
+def sans_traits_au_bord(tr, perso, large=9.0):
+    """Les traits intérieurs, jamais sur le contour du personnage dessiné (relevé le 2026-12-09 sur Xingqiu : « des
+    lineart d'intérieur se retrouvent sur le contour de mon masque, ça ne doit pas être le cas ») : rien hors du
+    personnage ni dans la bande du contour (3,5 px), et, à moins de `large` px du bord, rien de ce qui le longe (sens
+    du trait proche de celui du bord) ; un trait qui arrive de l'intérieur sur le contour le rejoint toujours."""
+    d = cv2.distanceTransform(perso.astype(np.uint8), cv2.DIST_L2, 5)
+    nx, ny = cv2.Sobel(cv2.GaussianBlur(d, (0, 0), 2), cv2.CV_32F, 1, 0), cv2.Sobel(cv2.GaussianBlur(d, (0, 0), 2), cv2.CV_32F, 0, 1)
+    gx, gy = cv2.Sobel(tr, cv2.CV_32F, 1, 0), cv2.Sobel(tr, cv2.CV_32F, 0, 1)
+    jxx, jyy, jxy = (cv2.GaussianBlur(a, (0, 0), 2.5) for a in (gx * gx, gy * gy, gx * gy))
+    # normale du trait (le sens de son gradient) et normale du bord : parallèles quand le trait longe le bord
+    tn = .5 * np.arctan2(2 * jxy, jxx - jyy)
+    cos = np.abs(np.cos(tn - np.arctan2(ny, nx)))
+    longe = (d < large) & (cos > .75) & (np.hypot(nx, ny) > 1e-3)
+    out = tr * (d > 3.5) * (~longe)
+    keep = am.composantes((out > .3).astype(np.uint8), lambda st: st[4] >= 25)
+    out = out * cv2.dilate(keep, np.ones((3, 3), np.uint8))
+    print(f'  traits : {int(((tr > .5) & ~(out > .5)).sum())} px retirés le long du contour du personnage dessiné')
+    return out.astype(np.float32)
+
+
 def fais(carte, refaire):
     global CLE
     CLE = carte  # la clé de la table (« <carte>#3 » quand la R4 du même numéro y est aussi)
     am.CARTE, am.RARETE = carte.split('#')[0], CARTES[carte]['r']
     print(carte)
     f = am.face()
-    perso = (am.calque('perso') > .5).astype(np.uint8)
-    perso = cv2.morphologyEx(perso, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    dessin = calques_dessin()
+    if dessin is not None:
+        # les calques dessinés font foi : le personnage, le décor qui passe devant lui et celui de derrière (sans
+        # gravure, ses formes brillent comme les cristaux de Noëlle) ; le contour est le tracé « Personnage » lui-même
+        perso, dessus, dessous, brillance, sans_traits = dessin
+        decor = np.maximum(dessus, dessous)
+        print(f'  calques dessinés : personnage {int(perso.sum())} px, décor devant {int(dessus.sum())} px, derrière {int(dessous.sum())} px, brillance {int(brillance.sum())} px')
+    else:
+        perso = (am.calque('perso') > .5).astype(np.uint8)
+        perso = cv2.morphologyEx(perso, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        dessus = decor = np.zeros((H, W), np.uint8)
     autres = cv2.dilate(np.maximum.reduce([am.calque(k) for k in ('pv', 'nom', 'icones')]), np.ones((5, 5)))
     imprime = np.clip(np.maximum(cv2.dilate(am.calque('texte'), np.ones((5, 5))), autres) * 2, 0, 1)
     libre = 1 - imprime
     fond = (1 - cv2.dilate(perso, np.ones((25, 25), np.uint8))).astype(np.float32)
 
     bande = None
+    # un dos, debout ou couché (ou les deux) : la gravure du fond vient de lui
+    a_dos = 'dos' in CARTES[carte] or 'dos2' in CARTES[carte]
     if 'dos' in CARTES[carte]:  # le dos d'abord : sa gravure est nette, sa période sûre
         regd, larged, serred, pd, bande = textures('dos', f, np.zeros((H, W), np.float32), fond, refaire)
         if 'dos2' in CARTES[carte]:
             larged, serred, pd = deux_dos(f, fond, refaire, bande, larged, serred, pd)
+    elif a_dos:  # le dos couché seul
+        regd, larged, serred, pd, bande = textures('dos2', f, np.zeros((H, W), np.float32), fond, refaire)
     reg, large, serre, pf, _ = textures('face', f, imprime, fond, refaire, bande)
     dans = cv2.GaussianBlur(perso.astype(np.float32), (0, 0), 6)
     tf = large * dans + serre * (1 - dans)  # le personnage : bande large ; le fond : bande serrée
     t, source = tf, np.zeros((H, W), np.float32)
-    if 'dos' in CARTES[carte]:
+    if a_dos:
         # seulement le personnage : sur le dos, sa gravure suit le dessin, comme sur la face (mesuré le 2026-12-08 sur
         # Keqing : même place à 3 px près), mais le nid d'abeilles du fond y est posé autrement (aucun recalage rigide
         # ne le ramène sur celui de la face) : le fond vient donc de la face seule
@@ -310,14 +429,47 @@ def fais(carte, refaire):
 
     silhouette = perso
     vide = np.zeros((H, W), np.uint8)
-    ct = am.contour_fin(f, silhouette)
-    # pas dans le bloc de texte : le calque du personnage y est découpé par les lignes de texte, dont l'encre sombre
-    # passerait pour son contour
     bloc = cv2.morphologyEx((am.calque('texte') > .3).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((81, 81), np.uint8))
     hors_bloc = 1 - cv2.GaussianBlur(cv2.dilate(bloc, np.ones((13, 13), np.uint8)).astype(np.float32), (0, 0), 2)
-    ct = ct * hors_bloc
-    ar = traits_clairs(f, (1 - autres) * hors_bloc)
-    tr = am.traits(f, reg, cv2.dilate(perso, np.ones((9, 9), np.uint8)), ct, vide, vide.astype(np.float32), bloc_texte=None)
+    sans_decor = 1 - cv2.GaussianBlur(decor.astype(np.float32), (0, 0), 1.5)
+    if dessin is not None:
+        # le tracé « Personnage », sous le texte aussi (le texte est reposé par-dessus), pas sous le décor de devant
+        sous_decor = cv2.GaussianBlur(cv2.dilate(dessus, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 3)
+        ct = am.contour_dessine(perso) * (1 - sous_decor)
+        zone_tr = cv2.dilate(perso, np.ones((9, 9), np.uint8)) * (cv2.dilate(am.calque('texte'), np.ones((9, 9))) < .3) * (dessus == 0)
+        zone_tr = zone_tr * (1 - filigrane()) * (1 - sans_traits)
+        tr = sans_traits_au_bord(am.traits(f, reg, zone_tr.astype(np.uint8), ct, decor, vide.astype(np.float32), bloc_texte=None), perso)
+    vis = np.zeros((H, W), np.float32)
+    if am.CARTE in VISAGES:
+        v = VISAGES[am.CARTE]
+        am.VISAGE = v['visage']
+        vis = am.visage(f, perso)
+        x0, y0, x1, y1 = v['sourcils']
+        sourcils = np.zeros((H, W), np.float32)
+        sourcils[y0:y1, x0:x1] = 1
+        sourcils = cv2.GaussianBlur(sourcils, (0, 0), 4)
+        # le visage : ses traits à 55 %, les sourcils à 25 % (demandé le 2026-12-09 : « diminue les linearts des
+        # sourcils surtout »)
+        tr = tr * (1 - .45 * np.maximum(vis, sourcils)) * (1 - .55 * sourcils)
+        print(f'  visage : {int((vis > .5).sum())} px sans gravure, traits allégés')
+        # le décor brille dans ses formes, comme les cristaux de Noëlle (sa force suit la clarté imprimée), et de même
+        # les zones « Brillance » ; rien d'autre : plus aucune détection (demandé le 2026-12-09 : « si j'ai setup des
+        # layers il faut annuler la détection automatique » ; les traits clairs détectés faisaient briller les yeux,
+        # les doigts, le filigrane, le nuage, et doublaient les contours)
+        _, ar_decor, _ = am.cristaux(f, reg, decor=decor)
+        # le personnage passe devant le décor de derrière : la brillance de ce décor s'arrête au bord du personnage
+        # (elle débordait d'un px, sur la bande du contour), celle du décor de devant passe sur lui
+        hors_perso = (cv2.distanceTransform((1 - perso).astype(np.uint8), cv2.DIST_L2, 5) >= 1).astype(np.float32)
+        ar_decor = ar_decor * np.maximum(hors_perso, dessus)
+        ar_br = am.cristaux(f, reg, decor=brillance)[1] if brillance.any() else np.zeros((H, W), np.float32)
+        ar = np.maximum(ar_decor, ar_br) * (1 - autres)
+    else:
+        ct = am.contour_fin(f, silhouette)
+        # pas dans le bloc de texte : le calque du personnage y est découpé par les lignes de texte, dont l'encre sombre
+        # passerait pour son contour
+        ct = ct * hors_bloc
+        ar = traits_clairs(f, (1 - autres) * hors_bloc)
+        tr = am.traits(f, reg, cv2.dilate(perso, np.ones((9, 9), np.uint8)), ct, vide, vide.astype(np.float32), bloc_texte=None)
 
     # le fond, comme celui de Noëlle (demandé le 2026-12-08 : le même effet, avec la gravure de chaque carte) : des
     # traits nets à la période de sa gravure (phase du meilleur filtre de Gabor, trous des traits du dessin comblés).
@@ -325,7 +477,7 @@ def fais(carte, refaire):
     # celle du dos), avec la force que la face montre ; sinon la face seule, par secteurs (traits_reguliers) : plus
     # incertain, la face montre peu la gravure du fond
     _, f_face = am.gravure_scan(serre, pf, am.PERIODE if bande is None else float(np.mean(bande)) / 1.05, 1.5)
-    if 'dos' in CARTES[carte]:
+    if a_dos:
         lam = periode_de(serred, fond * pd)
         phase, f_fond = am.gravure_scan(serred, pd, lam)
         poids_fond = pd
@@ -344,9 +496,9 @@ def fais(carte, refaire):
     q = np.percentile(f_fond[(fond > 0) & (poids_fond > .5)], [10, 90])
     sur_f = np.clip((f_fond - q[0]) / (q[1] - q[0] + 1e-9), 0, 1) * .6 + .4
     pres = cv2.GaussianBlur(np.clip(cv2.erode(pf, np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
-    g_fond = np.clip((phase - .15) / .85, 0, 1) ** 1.4 * sur_f * pres * vue * libre * (1 - dans_perso)
-    print(f'  fond : traits de {lam:.1f} px, {"du dos" if "dos" in CARTES[carte] else "de la face seule"}')
-    g_perso = lignes * presence(perso) * dans_perso * (1 - tr)
+    g_fond = np.clip((phase - .15) / .85, 0, 1) ** 1.4 * sur_f * pres * vue * libre * (1 - dans_perso) * sans_decor
+    print(f'  fond : traits de {lam:.1f} px, {"du dos" if a_dos else "de la face seule"}')
+    g_perso = lignes * presence(perso) * dans_perso * (1 - tr) * (1 - cv2.GaussianBlur(dessus.astype(np.float32), (0, 0), 1.5)) * (1 - vis)
     am.sauve(g_fond, 'gravure')
     am.sauve(g_perso, 'gravure-perso')
     am.sauve(am.foil((g_fond + g_perso).astype(np.float32)), 'gravure-foil')
@@ -354,7 +506,8 @@ def fais(carte, refaire):
     am.sauve(tr * libre, 'traits')
     # le lineart dans la couleur de son trait imprimé, comme Noëlle (« c » dans AMAZING ; pas d'arc-en-ciel sur les
     # traits du personnage, demandé le 2026-12-08)
-    am.sauve_couleur(am.couleur_trait(f, np.maximum(ct, tr) * libre), 'contour-couleur')
+    am.sauve_couleur(couleur_contour(f, ct, tr, perso, libre) if dessin is not None
+                     else am.couleur_trait(f, np.maximum(ct, tr) * libre), 'contour-couleur')
     am.sauve(ar, 'aretes')
     j, c = couleurs(f, libre)
     # fond sombre : « s » (dans l'appli, la gravure du fond en lumière colorée plutôt qu'en éclaircissement)

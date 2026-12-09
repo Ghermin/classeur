@@ -409,10 +409,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
 .cf.big.has-photo.g2:not(.active) {
   --g-on: .7;
   /* l'arc-en-ciel dérive un peu plus que la carte ne bouge (demandé le 2026-12-08) : une autre période que le
-     balancement, pour ne pas repasser toujours au même endroit */
-  animation: sway 7s ease-in-out infinite alternate, arc-drift 5s ease-in-out infinite alternate;
+     balancement, pour ne pas repasser toujours au même endroit (--dr, --dry : menés par swayTick dans js/app.js) */
 }
-@keyframes arc-drift { from { --dr: 0%; --dry: 0%; } to { --dr: 15%; --dry: 10%; } }
 .cf.has-photo.g2.gyro { --g-on: 1; }
 .cf.has-photo.g2 :is(.holo, .rim) { display: none; }
 /* R2 sur un fond clair (Ganyu ; demandé le 2026-12-08 : on ne le voyait presque pas) : le color-dodge ne peut presque
@@ -759,15 +757,11 @@ dialog.zoom.show-icones .mv.k-icones { display: block; }
 .z-mlist label i { width: 10px; height: 10px; border-radius: 50%; background: var(--mc); }
 .z-mlist input { accent-color: var(--pg-accent); margin: 0; }
 
-/* Carte en grand ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main */
+/* Carte en grand ; tant qu'on ne la touche pas, elle « respire » comme si on la tenait à la main (swayTick dans
+   js/app.js, à 30 images par seconde au plus : en animation CSS, elle repeignait tous ses calques à chaque image de
+   l'écran, demandé le 2026-12-09 : « pas très fluide » sur un PC portable) */
 .cf.big { border-radius: 4.5% / 3.2%; }
 @media (hover: hover) and (pointer: fine) { .cf.big { cursor: grab; } }
-.cf.big.has-photo:not(.active) { animation: sway 7s ease-in-out infinite alternate; }
-@keyframes sway {
-  0% { --bgx: 38%; --bgy: 42%; --mx: 30%; --my: 25%; --hyp: .35; --rx: 3deg; --ry: -4deg; }
-  50% { --bgx: 52%; --bgy: 50%; --mx: 55%; --my: 40%; --hyp: .15; --rx: 0deg; --ry: 1deg; }
-  100% { --bgx: 64%; --bgy: 58%; --mx: 75%; --my: 55%; --hyp: .4; --rx: -3deg; --ry: 5deg; }
-}
 .cf.big:not(.has-photo):not(.active) .holo { animation: drift 6s ease-in-out infinite alternate; }
 @keyframes drift { from { background-position: 20% 30%; } to { background-position: 80% 70%; } }
 @media (prefers-reduced-motion: reduce) {
@@ -778,6 +772,9 @@ dialog.zoom.show-icones .mv.k-icones { display: block; }
 /* ---------------------------------------------------------------- fenêtres */
 /* Fenêtre ouverte : la page derrière ne défile plus (ni sa barre de défilement par-dessus le fond) */
 html:has(dialog[open]) { overflow: hidden; }
+/* Derrière la carte en grand, la page n'est plus dessinée (presque cachée par le voile, elle était recalculée à chaque
+   image du balancement) : une fois le voile posé, et de nouveau dès que la carte se ferme */
+body:has(> dialog.zoom[open]:not(.closing)) > :not(dialog, script) { visibility: hidden; transition: visibility 0s linear .26s; }
 dialog.sheet {
   width: min(880px, 100% - 24px); max-height: min(90vh, 960px); max-height: min(92dvh, 960px);
   padding: 0; border: 1px solid var(--pg-line); border-radius: var(--pg-radius-lg);
@@ -863,6 +860,13 @@ dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
 .zoom-card > .cf.vert:is(.enter, .leave) { translate: 0 calc(var(--dir, 0) * 20%); }
 .zoom-card > .cf:not(.enter, .leave) { transition-duration: .7s, .7s, .7s, .7s, .7s, .7s, .7s, .3s, .3s, .42s, .42s, .42s; transition-timing-function: cubic-bezier(.2, .8, .3, 1); }
 .zoom-card > .cf.active:not(.enter, .leave) { transition-duration: .12s, .12s, .12s, .12s, .12s, .12s, .12s, .3s, .3s, .42s, .42s, .42s; }
+/* en se balançant : chaque pose posée telle quelle (une transition rejouerait l'animation à chaque image de l'écran) */
+.zoom-card > .cf.swaying:not(.active, .enter, .leave) { transition-duration: 0s, 0s, 0s, 0s, 0s, 0s, 0s, .3s, .3s, .42s, .42s, .42s; }
+/* Effets allégés (.leger sur <html> : machine lente, ou le bouton « Allégé ») : la carte reste posée de biais, le
+   pointeur sans transition (30 mises à jour par seconde), pas de flou derrière la carte */
+.leger .zoom-card > .cf.active:not(.enter, .leave) { transition-duration: 0s, 0s, 0s, 0s, 0s, 0s, 0s, .3s, .3s, .42s, .42s, .42s; }
+.leger .cf.active { transition: box-shadow .3s; }
+.leger dialog.zoom::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(5, 10, 12, .92); }
 /* Image encore en route : une carte vide aux couleurs du projet, parcourue d'un reflet */
 .zoom-card::before {
   content: ""; grid-area: 1 / 1; align-self: start; aspect-ratio: 63 / 88; border-radius: 4.5% / 3.2%;

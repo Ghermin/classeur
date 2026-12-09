@@ -1514,9 +1514,10 @@ def main():
           % (*detail[0], *detail[1], accord_m))
     print('  sur le dos : rangées %.2f px à %.2f° (× %.0f), colonnes %.2f px à %.2f° (× %.0f)' % (*detail_d[0], *detail_d[1]))
     maille = np.clip((somme + 1.3) / .8, 0, 1)  # les losanges : un peu plus de la moitié du pas, comme sur le scan
-    # sous les lignes de texte, reposées par-dessus, l'encre des lettres ne coupe pas la grille (2026-12-09)
-    lignes = cv2.GaussianBlur(cv2.dilate((calque('texte') > .3).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_RECT, (25, 45))).astype(np.float32), (0, 0), 2)
-    robe = robe * (1 - rouge) + maille * .85 * np.maximum(loin_traits, lignes) * rouge
+    # l'encre des lettres ne coupe pas la grille (2026-12-09 : le texte est reposé par-dessus), ni le long des plis et des ombres (relevé le 2026-12-09 : « un petit espace sans texture » sur le rebord clair et
+    # dans les ombres en coin de la robe) : la grille, redessinée au propre, n'a pas les échos du scan le long des
+    # traits ; seul le lineart lui-même la coupe (plus bas, 1 - lineart)
+    robe = robe * (1 - rouge) + maille * .85 * rouge
     robe = robe * fondu(perso * (cr == 0)) * (1 - tr)
     fond_g = graves * vue
     if k2.max() > 0:

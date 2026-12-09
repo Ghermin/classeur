@@ -38,22 +38,24 @@ FACES_R3A = 'Numérisation_20261208 (4).png'  # cinq R3 de face (booster 1)
 FACES_R3B = 'Numérisation_20261209.png'      # sept R3 de face (booster 2)
 DOS_R3A = 'Numérisation_20261205 (5).png'    # neuf dos des R1 à R3 (booster 1)
 DOS_R3B = 'Numérisation_20261205 (6).png'    # neuf autres
+DOS_C = 'Numérisation_20261209 (2).png'      # neuf dos debout (2026-12-09)
+DOS2_C = 'Numérisation_20261209 (3).png'     # huit dos couchés d'un quart de tour (2026-12-09 : les traits verticaux)
 MARGE = 60
 # la carte dans chaque scan (x0, y0, x1, y1) ; rareté
 CARTES = {
-    'GCG01B-C008': dict(r=4, face=(FACES, (3488, 5096, 6560, 9336)), dos=(DOS, (4920, 7256, 7960, 11472))),
-    'GCG01B-C018': dict(r=4, face=(FACES, (3432, 568, 6488, 4800)), dos=(DOS, (4800, 1912, 7896, 6168))),
-    'GCG02B-C023': dict(r=4, face=(FACES, (3432, 9552, 6544, 13776))),
+    'GCG01B-C008': dict(r=4, face=(FACES, (3488, 5096, 6560, 9336)), dos=(DOS, (4920, 7256, 7960, 11472)), dos2=(DOS2_C, (4983, 6870, 9275, 9956))),
+    'GCG01B-C018': dict(r=4, face=(FACES, (3432, 568, 6488, 4800)), dos=(DOS, (4800, 1912, 7896, 6168)), dos2=(DOS2_C, (4894, 10135, 9165, 13206))),
+    'GCG02B-C023': dict(r=4, face=(FACES, (3432, 9552, 6544, 13776)), dos=(DOS_C, (0, 827, 3094, 5089)), dos2=(DOS2_C, (393, 3500, 4662, 6586))),
     'GCG02B-C035': dict(r=4, face=(FACES, (192, 9528, 3304, 13720))),
     # R3 scannées de face (demandé le 2026-12-09 : « le même process que pour Noëlle ») ; avec leur dos (l'illustration
     # des R1 à R3 sans texte) quand il est scanné. Cartes repérées dans les scans et reconnues par SIFT
-    'GCG01B-C002': dict(r=3, face=(FACES_R3A, (3575, 4982, 6662, 9236)), dos=(DOS_R3A, (280, 225, 3310, 4417))),
-    'GCG01B-C006': dict(r=3, face=(FACES_R3A, (288, 5023, 3369, 9269)), dos=(DOS_R3A, (6628, 4714, 9663, 8909))),
-    'GCG01B-C013': dict(r=3, face=(FACES_R3A, (3483, 9431, 6641, 13711)), dos=(DOS_R3B, (3288, 5125, 6325, 9332))),
-    'GCG01B-C015': dict(r=3, face=(FACES_R3A, (3570, 585, 6674, 4828)), dos=(DOS_R3B, (115, 821, 3122, 5002))),
+    'GCG01B-C002': dict(r=3, face=(FACES_R3A, (3575, 4982, 6662, 9236)), dos=(DOS_R3A, (280, 225, 3310, 4417)), dos2=(DOS2_C, (5051, 3540, 9342, 6630))),
+    'GCG01B-C006': dict(r=3, face=(FACES_R3A, (288, 5023, 3369, 9269)), dos=(DOS_R3A, (6628, 4714, 9663, 8909)), dos2=(DOS2_C, (4946, 179, 9204, 3246))),
+    'GCG01B-C013': dict(r=3, face=(FACES_R3A, (3483, 9431, 6641, 13711)), dos=(DOS_R3B, (3288, 5125, 6325, 9332)), dos2=(DOS2_C, (291, 6791, 4585, 9939))),
+    'GCG01B-C015': dict(r=3, face=(FACES_R3A, (3570, 585, 6674, 4828)), dos=(DOS_R3B, (115, 821, 3122, 5002)), dos2=(DOS2_C, (365, 215, 4697, 3327))),
     'GCG01B-C018#3': dict(r=3, face=(FACES_R3A, (210, 9473, 3291, 13705)), dos=(DOS_R3B, (6451, 9462, 9463, 13637))),
     'GCG02B-C019': dict(r=3, face=(FACES_R3B, (3441, 9363, 6544, 13607))),
-    'GCG02B-C022': dict(r=3, face=(FACES_R3B, (143, 9448, 3220, 13672))),
+    'GCG02B-C022': dict(r=3, face=(FACES_R3B, (143, 9448, 3220, 13672)), dos=(DOS_C, (53, 9612, 3141, 13861)), dos2=(DOS2_C, (421, 10219, 4693, 13283))),
     'GCG02B-C023#3': dict(r=3, face=(FACES_R3B, (6447, 4983, 9554, 9245))),
     'GCG02B-C024': dict(r=3, face=(FACES_R3B, (3357, 686, 6407, 4891))),
     'GCG02B-C025': dict(r=3, face=(FACES_R3B, (3345, 5006, 6410, 9239))),
@@ -73,7 +75,8 @@ def cache(nom):
 def scan_natif(cote):
     """Un scan recalé sur la face : en 1376 × 1920 (BGR) et son passe-bande en pleine résolution (× NATIF)."""
     nom, (x0, y0, x1, y1) = CARTES[CLE][cote]
-    scan, hf = am.homographie(am.SCAN.parent / nom, (x0 - MARGE, y0 - MARGE, x1 + MARGE, y1 + MARGE))
+    # le dos couché : redressé d'un quart de tour (sa tête vers la droite sur le scan) avant d'être recalé
+    scan, hf = am.homographie(am.SCAN.parent / nom, (x0 - MARGE, y0 - MARGE, x1 + MARGE, y1 + MARGE), 1 if cote == 'dos2' else 0)
     g = cv2.cvtColor(scan, cv2.COLOR_BGR2GRAY).astype(np.float32)
     bp = cv2.GaussianBlur(g, (0, 0), 1.0) - cv2.GaussianBlur(g, (0, 0), 10)
     bn = cv2.warpPerspective(bp, np.diag([N, N, 1.0]) @ hf, (int(W * N), int(H * N)), flags=cv2.INTER_LINEAR)
@@ -147,6 +150,26 @@ def textures(cote, f, imprime, fond, refaire, bande=None):
     np.save(fichiers[2], serre.astype(np.float16))
     np.save(cache(f'{cote}2.bande.npy'), np.float32(bande))
     return reg, large, serre, poids, bande
+
+
+def deux_dos(f, fond, refaire, bande, larged, serred, pd):
+    """Le dos scanné aussi couché (demandé le 2026-12-09, comme pour Noëlle) : la lumière du scanner ne montre bien que
+    les traits gravés en travers de sa course (debout : horizontaux et obliques ; couché : verticaux). En chaque endroit,
+    la gravure vient de celui des deux qui la montre le plus nettement (choix net : mêlés, deux relevés décalés d'une
+    fraction de trait s'annuleraient), à la force de l'autre."""
+    _, larg2, serr2, pd2, _ = textures('dos2', f, np.zeros((H, W), np.float32), fond, refaire, bande)
+    zone = (pd > .5) & (pd2 > .5)
+    force = lambda t: np.sqrt(cv2.GaussianBlur(t * t, (0, 0), 15))
+    def choix(a, b):
+        fa, fb = force(a), force(b)
+        ka, kb = fa / (np.median(fa[zone]) + 1e-6), fb / (np.median(fb[zone]) + 1e-6)
+        k = cv2.GaussianBlur(np.clip(.5 + 12 * (kb - ka) / (ka + kb + 1e-6), 0, 1), (0, 0), 1.0) * (pd2 > .5)
+        r = np.median(fa[zone]) / (np.median(fb[zone]) + 1e-6)
+        return a * (1 - k) + b * r * k, k
+    larged, kl = choix(larged, larg2)
+    serred, ks = choix(serred, serr2)
+    print(f'  dos couché le plus net sur {(ks > .5)[zone].mean():.0%} du fond et {(kl > .5)[zone].mean():.0%} pour le personnage')
+    return larged, serred, np.maximum(pd, pd2 * ks)
 
 
 def recale_dos(tf, td, pf, pd):
@@ -249,6 +272,8 @@ def fais(carte, refaire):
     bande = None
     if 'dos' in CARTES[carte]:  # le dos d'abord : sa gravure est nette, sa période sûre
         regd, larged, serred, pd, bande = textures('dos', f, np.zeros((H, W), np.float32), fond, refaire)
+        if 'dos2' in CARTES[carte]:
+            larged, serred, pd = deux_dos(f, fond, refaire, bande, larged, serred, pd)
     reg, large, serre, pf, _ = textures('face', f, imprime, fond, refaire, bande)
     dans = cv2.GaussianBlur(perso.astype(np.float32), (0, 0), 6)
     tf = large * dans + serre * (1 - dans)  # le personnage : bande large ; le fond : bande serrée

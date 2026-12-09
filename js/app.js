@@ -454,8 +454,9 @@ function drawMore() {
   drawn += next.length;
   $('#more').hidden = drawn >= shown.length;
 }
-new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) drawMore(); }, { rootMargin: '1200px 0px' })
-  .observe($('#more'));
+// (arrêté pendant que la carte en grand est ouverte : sinon il est recalculé à chaque image de son balancement)
+const moreIO = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) drawMore(); }, { rootMargin: '1200px 0px' });
+moreIO.observe($('#more'));
 
 function refreshTile(li) {
   const { id, g } = li.dataset;
@@ -489,7 +490,8 @@ function tilt(el, x, y, gain = 1) {
 function untilt(el) {
   pointerAt.delete(el);
   for (const p of ['--mx', '--my', '--rx', '--ry', '--hyp', '--bgx', '--bgy']) el.style.removeProperty(p);
-  el.classList.remove('active', 'gyro');
+  el.classList.remove('active', 'gyro', 'swaying');
+  delete el.dataset.swayT; delete el.dataset.pose;  // (le balancement, ou la pose, reprend en douceur)
 }
 // La position du pointeur se lit sur le cadre qui porte la carte, jamais sur la carte inclinée : ses bords bougent avec
 // l'inclinaison, et au bord la carte échapperait au pointeur puis reviendrait dessous (effet saccadé). Une seule mise à
@@ -499,7 +501,8 @@ function tiltAt(el, e) {
   const first = !pointerAt.has(el);
   pointerAt.set(el, [e.clientX, e.clientY]);
   if (!first) return;
-  requestAnimationFrame(() => {
+  // (effets allégés : 30 mises à jour par seconde au plus)
+  (leger ? (f) => setTimeout(f, 33) : requestAnimationFrame)(() => {
     const p = pointerAt.get(el);
     if (!p) return;  // (relâchée entre-temps : untilt)
     pointerAt.delete(el);
@@ -672,7 +675,81 @@ function openCard(id, g, dir = 0, { vert = false } = {}) {
     $('#z-stage')._n = 0;
   }
   drawZoom({ dir, vert });
-  if (!dlg.open) dlg.showModal();
+  if (!dlg.open) {
+    dlg.showModal();
+    moreIO.disconnect();
+    startSway();
+  }
+}
+$('#dlg-zoom').addEventListener('close', () => moreIO.observe($('#more')));
+
+// ------------------------------------------------------------------ fluidité (2026-12-09)
+// Demandé : « pas très fluide » sur un PC portable. Mesuré (processeur ralenti 6 fois) : la carte en grand passait de
+// 236 à 22 images par seconde quand elle se balançait seule : tous ses calques d'effet recalculés et repeints à chaque
+// image de l'écran (240 fois par seconde sur un écran à 240 Hz), plus la page cachée derrière. Le balancement est donc
+// mené ici, à 30 images par seconde au plus (avant : une animation CSS, à la fréquence de l'écran), la page derrière
+// n'est plus dessinée (css/style.css), et sur une machine qui peine, les effets sont allégés (.leger : la carte ne se
+// balance plus, elle reste posée de biais ; le pointeur à 30 images par seconde, sans transition ; pas de flou
+// derrière) : choisi tout seul d'après la durée des images du balancement, ou au bouton « Allégé ».
+const LEGER = 'classeur-tcg-leger';
+let leger = localStorage.getItem(LEGER) === '1';
+function setLeger(on, save) {
+  leger = on;
+  document.documentElement.classList.toggle('leger', on);
+  $('#z-leger').setAttribute('aria-pressed', on);
+  if (save) localStorage.setItem(LEGER, on ? '1' : '0');
+  const cf = $('#z-stage .cf.has-photo');
+  if (cf) { cf.classList.remove('swaying'); delete cf.dataset.swayT; delete cf.dataset.pose; }
+}
+setLeger(leger, false);
+$('#z-leger').addEventListener('click', () => setLeger(!leger, true));
+// Les trois poses du balancement (0, 50 et 100 %), parcourues en 7 s, aller puis retour, adoucies entre deux poses
+// (comme l'ancienne animation sway) ; R2 : l'arc-en-ciel dérive en plus, en 5 s (ancienne arc-drift).
+const POSES = [[38, 42, 30, 25, .35, 3, -4], [52, 50, 55, 40, .15, 0, 1], [64, 58, 75, 55, .4, -3, 5]];
+const doux = (s) => s * s * (3 - 2 * s);
+const aller = (t, d) => { const p = (t / d) % 2; return p > 1 ? 2 - p : p; };
+function pose(t) {
+  const p = aller(t, 7000), i = p < .5 ? 0 : 1, k = doux((p - i * .5) * 2);
+  return POSES[i].map((a, j) => a + (POSES[i + 1][j] - a) * k);
+}
+let swayRaf = 0, swayLast = 0, mesure = null;
+function startSway() {
+  if (!swayRaf) swayRaf = requestAnimationFrame(swayTick);
+  if (localStorage.getItem(LEGER) === null && !leger) mesure = { t0: performance.now(), at: 0, d: [] };
+}
+function swayTick(t) {
+  const dlg = $('#dlg-zoom');
+  if (!dlg.open) { swayRaf = 0; mesure = null; return; }
+  swayRaf = requestAnimationFrame(swayTick);
+  // durée d'une image qui a porté une mise à jour (après la première seconde : le chargement des images)
+  if (mesure?.at) {
+    if (t - mesure.t0 > 1000 && !document.hidden) mesure.d.push(t - mesure.at);
+    mesure.at = 0;
+    if (mesure.d.length >= 40) {
+      const d = mesure.d.sort((a, b) => a - b)[20];
+      if (d > 30) { setLeger(true, true); console.info(`effets allégés : ${d.toFixed(0)} ms par image`); }
+      mesure = null;
+    }
+  }
+  if (t - swayLast < 33) return;
+  const cf = dlg.querySelector('.zoom-card > .cf.has-photo:not(.leave)');
+  if (!cf || cf.matches('.active, .gyro') || reduceMotion.matches || document.hidden) return;
+  if (leger && cf.dataset.pose) return;
+  swayLast = t;
+  const [bgx, bgy, mx, my, hyp, rx, ry] = leger ? POSES[0] : pose(t);
+  const set = (k, v) => cf.style.setProperty(k, v);
+  set('--bgx', `${bgx.toFixed(1)}%`); set('--bgy', `${bgy.toFixed(1)}%`);
+  set('--mx', `${mx.toFixed(1)}%`); set('--my', `${my.toFixed(1)}%`);
+  set('--hyp', hyp.toFixed(3)); set('--rx', `${rx.toFixed(2)}deg`); set('--ry', `${ry.toFixed(2)}deg`);
+  if (cf.classList.contains('g2')) {
+    const k = doux(aller(t, 5000));
+    set('--dr', `${(15 * k).toFixed(1)}%`); set('--dry', `${(10 * k).toFixed(1)}%`);
+  }
+  if (leger) { cf.dataset.pose = '1'; return; }
+  if (mesure) mesure.at = t;
+  // les 0,7 s de transition d'abord (retour en douceur depuis le pointeur), puis sans transition
+  if (!cf.dataset.swayT) cf.dataset.swayT = t;
+  else if (t - cf.dataset.swayT > 700) cf.classList.add('swaying');
 }
 function drawZoom({ dir = 0, vert = false, flip = false } = {}) {
   const c = byId.get(current.id);

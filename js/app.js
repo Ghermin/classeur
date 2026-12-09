@@ -123,7 +123,9 @@ const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // puis couleur de ses cristaux ou la même en clair, puis des lettres : « s » si son fond est sombre (classe .am-s : la
 // gravure du fond en lumière colorée, l'éclaircissement ne ressortant que sur un fond clair), « c » si son contour brille dans la couleur du
 // trait imprimé (image contour-couleur, --am-cc ; classe .am-cc) plutôt qu'en arc-en-ciel ; « m » si la grille de sa robe
-// rouge est à part (gravure-maille, --am-gm : calque .am-gm, dorée partout). Si ses calques sont publiés, son
+// rouge est à part (gravure-maille, --am-gm : calque .am-gm, dorée partout) ; « p » si la gravure du fond part en
+// rayons d'un point de fuite (le ciel de Xingqiu R3), donné en 4e champ (« x% y% » de la carte) : calque .am-pl, une
+// lumière qui descend chaque rayon de la gravure quand la carte bouge. Si ses calques sont publiés, son
 // texte est reposé par-dessus le holo (.am-tx : l'image de la carte, découpée par le calque du texte, --am-tx) : la
 // gravure et les traits passent dessous sans s'interrompre ; affichées par les deux outils. Carte en grand seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
 const AMAZING = new Map([
@@ -142,7 +144,7 @@ const AMAZING = new Map([
   ['GCG01B-C015#3', '#d1d279,#f4e89e,c'],
   ['GCG01B-C018#3', '#adc46d,#cdea8d,cs'],
   ['GCG02B-C019#3', '#e3b98c,#facf90,c'],
-  ['GCG02B-C022#3', '#90d4af,#abd7b1,c'],
+  ['GCG02B-C022#3', '#90d4af,#abd7b1,cp,100.3% -53.1%'],
   ['GCG02B-C023#3', '#6d80d0,#c0b5f3,cs'],
   ['GCG02B-C024#3', '#685eae,#a684d0,cs'],
   ['GCG02B-C025#3', '#b4cc7e,#c7d69d,c'],
@@ -178,15 +180,19 @@ function shineAttrs(id, g, { lazy = false } = {}) {
     vars.push(`--aox:${h2 % 100}%`, `--aoy:${(h2 >>> 8) % 100}%`);
   }
   if (!lazy && AMAZING.has(`${id}#${g}`)) {
-    const [j, c, plus = ''] = AMAZING.get(`${id}#${g}`).split(',');
+    const [j, c, plus = '', vp = ''] = AMAZING.get(`${id}#${g}`).split(',');
     const masques = [['gr', 'gravure'], ['gp', 'gravure-perso'], ['gf', 'gravure-foil'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']];
     if (plus.includes('c')) masques.push(['cc', 'contour-couleur']);
     if (plus.includes('m')) masques.push(['gm', 'gravure-maille']);
+    // la gravure du ciel seule et la phase de chaque rayon : la lumière qui descend les rayons
+    if (plus.includes('p')) masques.push(['gc', 'gravure-ciel'], ['rp', 'rayons']);
     // le texte reposé au tracé de ses lettres (tools/texte_encre.py ; le calque « texte » n'est qu'une barre au milieu
     // de chaque ligne : elle découpait une bande sans holo, relevé le 2026-12-09)
     if (CALQUES.has(`${id}#${g}`)) vars.push(`--am-tx:url('${holoUrl(id, g, 'texte')}')`);
     for (const [v, k] of masques) vars.push(`--am-${v}:url('${holoUrl(id, g, k)}')`);
     vars.push(`--am-j:${j}`, `--am-c:${c}`);
+    // le point de fuite des rayons du ciel (« p »), en % de la carte : fixe
+    if (vp) vars.push(`--am-vp:${vp}`);
   }
   if (!lazy && hasDorure(id, g)) vars.push(`--am-do:url('${holoUrl(id, g, 'dorure')}')`);
   return { style: (vars.length ? ` style="${vars.join(';')}"` : '') + data };
@@ -200,8 +206,11 @@ function imageUrl(id, g) {
 }
 
 // Boosters dont les images sont validées ; les cartes des autres boosters portent un petit filigrane « Work in progress ».
+// Les cartes terminées (« carte#rareté », validées par l'utilisateur) n'en ont pas non plus, quel que soit leur booster
+// (demandé le 2026-12-09) : Noëlle R4 et R3, Xingqiu R3.
 const VALIDES = new Set(['GCG01B']);
-const wipHtml = (card) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VALIDES.has(card.set)
+const TERMINEES = new Set(['GCG01B-C014#4', 'GCG01B-C014#3', 'GCG02B-C022#3']);
+const wipHtml = (card, g) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VALIDES.has(card.set) && !TERMINEES.has(`${card.id}#${g}`)
   ? '<span class="wip" aria-hidden="true">Work in progress</span>' : '';
 
 // Vue « Masques » de la carte en grand : le holo seul, sans l'illustration (toutes les cartes) et, pour les cartes dont les calques sont
@@ -234,12 +243,13 @@ function faceHtml(card, g, { big = false } = {}) {
     // le texte de la carte par-dessus le holo (les dorures, elles, par-dessus le texte : l'hexagone de la rareté)
     const amTx = am && big && hasCalques(card.id, g) ? `<i class="am-tx" style="background-image:url('${photo.replace(/\.webp$/, '@2x.webp')}'),url('${photo}')"></i>` : '';
     const amGm = amPlus.includes('m') ? '<i class="am-gm"></i>' : '';
-    const amHtml = am && big ? `<i class="am-gr"></i><i class="am-gp"></i>${amGm}<i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>${amTx}` : '';
+    const amPl = amPlus.includes('p') ? '<i class="am-pl"><i></i></i>' : '';
+    const amHtml = am && big ? `<i class="am-gr"></i>${amPl}<i class="am-gp"></i>${amGm}<i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>${amTx}` : '';
     const dor = big && hasDorure(card.id, g);
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}${dor ? ' dor' : ''}"${shine.style}>
       ${imgs}
-      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}${dor ? '<i class="am-do"></i>' : ''}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card)}
+      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}${dor ? '<i class="am-do"></i>' : ''}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card, g)}
     </div>`;
   }
   return `
@@ -255,7 +265,7 @@ function faceHtml(card, g, { big = false } = {}) {
         </div>
         <div class="cf-foot"><span>${esc(card.id)}</span><b>${GRADES[g].label}</b></div>
       </div>
-      <i class="holo"></i><i class="glare"></i>${wipHtml(card)}
+      <i class="holo"></i><i class="glare"></i>${wipHtml(card, g)}
     </div>`;
 }
 

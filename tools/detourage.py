@@ -74,6 +74,17 @@ lock_holo = threading.Lock()
 # cartes dont le holo se recalcule quand la zone du personnage change : le script qui le fait
 HOLO_GEN = {'GCG01B-C014(4)': 'amazing.py', 'GCG01B-C014(3)': 'amazing_r3.py'}
 _holo = {}
+
+
+def holo_gen(stem):
+    """Le script (et ses arguments) qui refait le holo de la carte, ou None. Hors de Noëlle (HOLO_GEN), toute carte dont
+    tools/amazing_faces.py fait le holo (son masque « gravure » est publié) : il est refait pour elle seule, d'après ses
+    calques dessinés (demandé le 2026-12-09 sur Xingqiu R3 : enregistrer ses calques refait son holo)."""
+    if stem in HOLO_GEN:
+        return [HOLO_GEN[stem]]
+    if (ROOT / 'img' / stem.split('-')[0] / 'holo' / f'{stem}.gravure.webp').exists():
+        return ['amazing_faces.py', stem]
+    return None
 _jpeg = {}
 
 
@@ -116,7 +127,7 @@ def holo(stem):
 def holo_refaire(stem):
     """Relance le holo de la carte en tâche de fond (sa zone du personnage a changé) ; un seul calcul à la fois :
     demandé pendant un calcul, il sera refait à la fin."""
-    gen = HOLO_GEN.get(stem)
+    gen = holo_gen(stem)
     if not gen:
         return False
     with lock_holo:
@@ -133,7 +144,7 @@ def _holo_calcul(stem, gen):
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
     while True:
         try:
-            r = subprocess.run([sys.executable, str(HERE / gen)], cwd=ROOT, capture_output=True, text=True,
+            r = subprocess.run([sys.executable, str(HERE / gen[0]), *gen[1:]], cwd=ROOT, capture_output=True, text=True,
                                encoding='utf-8', errors='replace', env=env)
             ok, msg = r.returncode == 0, (r.stderr or r.stdout or '')[-600:]
         except Exception as err:  # noqa: BLE001
@@ -155,7 +166,7 @@ def holo_etat(stem):
     if e.get('etat') == 'en cours':
         e['depuis'] = int(time.time() - e['debut'])
     return {'etat': e.get('etat', ''), 'depuis': e.get('depuis', 0), 'fin': e.get('fin', 0), 'msg': e.get('msg', ''),
-            'recalcule': stem in HOLO_GEN}
+            'recalcule': holo_gen(stem) is not None}
 
 
 def check(stem):

@@ -23,6 +23,7 @@ Les scans restent dans ~/Pictures/Numérisations (jamais dans un dépôt).
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -46,8 +47,16 @@ MARGE = 60
 # la carte dans chaque scan (x0, y0, x1, y1) ; rareté
 # par carte : le visage (x0, y0, x1, y1 ; pas de gravure dessus, ses traits allégés) et ses sourcils (leurs traits
 # encore plus légers ; demandé le 2026-12-09 sur Xingqiu)
+PLIS = .35  # l'éclat des plis des vêtements, discret (« pas trop shiny »)
+SCINTILLE = .85  # l'éclat des lignes brillantes sous un calque « Scintille… »
+CHEVRONS = {'GCG02B-C022'}  # fond en chevrons, relevé sur la face (le ciel de Xingqiu R3)
+TISSAGE = {'GCG02B-C022'}  # tissu dessiné (sergé), pas relevé : vêtements sans gravure nette sur le scan
+FORCE_TISSU = .5  # la texture tissu du personnage, quand la carte a ses calques (« pas trop de brillance dessus »)
 VISAGES = {
-    'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462)),
+    'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462), peau=[(670, 430, 765, 640)], plis=570, sol=1420,
+                        # pas de tissu (TISSAGE) : les cheveux (le bleu sombre dans ce rectangle), le livre, la main
+                        cheveux=(590, 220, 1010, 580), livre=[(860, 520), (1080, 455), (1140, 600), (1120, 700), (960, 770), (870, 640)],
+                        main=(880, 680, 1010, 940)),  # peau : le cou ; plis : sous les cheveux
 }
 
 CARTES = {
@@ -264,6 +273,20 @@ def couleurs(f, libre):
     return hexa(j), hexa(c)
 
 
+def peau_dans(f, zone, r):
+    """La peau dans un rectangle donné à la main (VISAGES, « peau » : le cou de Xingqiu, demandé le 2026-12-09 : « shine
+    à retirer du visage ici »), avec un critère de peau plus large que celui de am.visage (claire ou dans l'ombre, chaude) : pas de texture
+    dessus, comme le visage."""
+    l = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1.2), cv2.COLOR_BGR2LAB).astype(np.float32)
+    x0, y0, x1, y1 = r
+    m = np.zeros((H, W), np.uint8)
+    # l'ombre de la peau aussi (sous l'oreille) : plus sombre, toujours chaude (ni le bleu des cheveux ni le blanc du col)
+    m[y0:y1, x0:x1] = ((l[..., 0] > 150) & (l[..., 2] - 128 > 4) & (l[..., 1] - 128 < 22))[y0:y1, x0:x1]
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    return cv2.GaussianBlur((m & (zone > 0)).astype(np.float32), (0, 0), 2)
+
+
 def calques_dessin():
     """Les calques dessinés à la main dans l'outil des masques (tools/.cache/masques/dessin/<carte>(<r>).json et un
     PNG par calque ; demandé le 2026-12-09 sur Xingqiu R3 : « branche mes calques sur le holo »), comme pour Noëlle :
@@ -271,7 +294,9 @@ def calques_dessin():
     calque « Personnage ». L'ordre du fichier va du dessous au dessus. Brillance : les calques dont le nom commence par
     « Brillance » (demandé le 2026-12-09 : le nœud de Xingqiu ; plus rien n'est détecté quand la carte a ses calques,
     ce qui doit briller se dessine) ; sans traits : ceux dont le nom commence par « Sans traits » (pas de traits
-    intérieurs dessous : le nuage doré du manteau de Xingqiu) ; tous deux hors des décors."""
+    intérieurs dessous : le nuage doré du manteau de Xingqiu) ; sans texture : ceux dont le nom commence par « Sans
+    texture » (pas de texture tissu dessous : mains, épée, livre… ; rien n'est détecté, demandé le 2026-12-09) ;
+    scintille : « Scintille… » (une texture de lignes brillantes dedans : l'épée de Xingqiu) ; tous hors des décors."""
     d = am.ROOT / 'tools' / '.cache' / 'masques' / 'dessin'
     j = d / f'{am.CARTE}({am.RARETE}).json'
     if not j.exists():
@@ -280,7 +305,9 @@ def calques_dessin():
     nom = lambda c: c.get('nom', '').strip().lower()
     brille = {c['id'] for c in calques if nom(c).startswith('brillance')}
     sans = {c['id'] for c in calques if nom(c).startswith('sans trait')}
-    ids = [c['id'] for c in calques if c['id'] not in brille | sans]
+    sans_tex = {c['id'] for c in calques if nom(c).startswith('sans texture')}
+    scint = {c['id'] for c in calques if nom(c).startswith('scintill')}
+    ids = [c['id'] for c in calques if c['id'] not in brille | sans | sans_tex | scint]
 
     def lit(i):
         q = d / f'{am.CARTE}({am.RARETE}).{i}.png'
@@ -302,7 +329,13 @@ def calques_dessin():
         brillance |= lit(i)
     for i in sans:
         sans_traits |= lit(i)
-    return perso, dessus, dessous & (perso == 0), brillance, sans_traits
+    sans_texture = np.zeros_like(perso)
+    for i in sans_tex:
+        sans_texture |= lit(i)
+    scintille = np.zeros_like(perso)
+    for i in scint:
+        scintille |= lit(i)
+    return perso, dessus, dessous & (perso == 0), brillance, sans_traits, sans_texture, scintille
 
 
 def couleur_contour(f, ct, tr, perso, libre):
@@ -323,6 +356,271 @@ def couleur_contour(f, ct, tr, perso, libre):
     a = (wc / (wc + wt + 1e-4))[..., None]
     print(f'  contour assombri (sans trait d’encre) sur {(k[..., 0][ct > .5] < .9).mean():.0%} de sa longueur')
     return np.clip(c_ct * a + c_tr * (1 - a), 0, 255).astype(np.uint8)
+
+
+def ciel_de(f, dans_perso, sans_decor, bas=1420):
+    """Le ciel d'une carte au fond en rayons (Xingqiu R3) : le fond vert pâle (b* > −6 ; la mer, la brume et les
+    poissons du bas sont bleus), d'un seul tenant avec le haut de la carte (ou très grand), trous refermés, pas sous la
+    base des montagnes (`bas`, adouci)."""
+    lab = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 3), cv2.COLOR_BGR2LAB).astype(np.float32)
+    cand = ((lab[..., 2] - 128 > -6) & (dans_perso < .5) & (sans_decor > .5)).astype(np.uint8)
+    cand = cv2.morphologyEx(cand, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    n, lbl, st, _ = cv2.connectedComponentsWithStats(cand, 8)
+    garde = np.array([i > 0 and (st[i, 1] < 5 or st[i, 4] > 200000) for i in range(n)])
+    ciel = cv2.morphologyEx(garde[lbl].astype(np.uint8), cv2.MORPH_CLOSE, np.ones((41, 41), np.uint8)).astype(np.float32)
+    yy = np.arange(H, dtype=np.float32)[:, None]
+    return cv2.GaussianBlur(ciel, (0, 0), 3) * np.clip((bas - yy) / 60, 0, 1)
+
+
+RAYONS_DROITS = 150.0
+
+
+def phase_des_rayons(lab, vp, periode=700.0, graine=3):
+    """Où en est la lumière dans chaque rayon (demandé le 2026-12-09 : « l'effet de lumière descendant juste sur les
+    rayons de la texture, comme si la lumière descendait de ces rayons ») : la distance au point de fuite, rapportée à
+    `periode` (px, repère 1376 × 1920), plus un décalage tiré au hasard pour chaque colonne de chevrons (morceau d'un
+    seul sens) ; modulo 1. Dans l'appli, la lumière est là où cette phase vaut le niveau mené par le mouvement : elle
+    descend chaque rayon, pas au même endroit d'une colonne à l'autre."""
+    rng = np.random.default_rng(graine)
+    dec = np.zeros(lab.shape, np.float32)
+    for k in np.unique(lab):
+        if k < 0:
+            continue
+        n, cc = cv2.connectedComponents((lab == k).astype(np.uint8), connectivity=4)
+        off = rng.random(n).astype(np.float32)
+        m = cc > 0
+        dec[m] = off[cc[m]]
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    return np.mod(np.hypot(xx - vp[0], yy - vp[1]) / periode + dec, 1)
+
+
+def sauve_rayons(ph):
+    """La phase des rayons en gris opaque, sans perte et sans lissage (au plus proche : un lissage mêlerait 0,99 et
+    0,01 en un faux 0,5 aux recommencements) : img/<série>/holo/<carte>(<rareté>).rayons.webp."""
+    d = am.ROOT / 'img' / am.CARTE.split('-')[0] / 'holo'
+    from PIL import Image
+    p = d / f'{am.CARTE}({am.RARETE}).rayons.webp'
+    a = cv2.resize((ph * 255 + .5).clip(0, 255).astype(np.uint8), (W // 2, H // 2), interpolation=cv2.INTER_NEAREST)
+    Image.fromarray(a).convert('RGB').save(p, lossless=True, quality=100, method=5)
+    print(p.relative_to(am.ROOT), f'{p.stat().st_size // 1024} Ko')
+
+
+def point_de_fuite(tex, poids):
+    """Le point d'où partent les colonnes du ciel (relevé le 2026-12-09 sur Xingqiu R3 : « ils doivent pas tomber
+    droit, la ligne de fuite est probablement quelque part en haut à droite ») : le sens des rayures (tenseur), l'axe
+    local des colonnes (moyenne des deux côtés du chevron), le côté de chaque pixel ; les bords des colonnes, là où le
+    côté change, ont chacun leur direction : le point qui s'accorde le mieux avec elles (recherche sur une grille, puis
+    plus fine ; écart plafonné à 25° : les bords mal relevés ne l'emportent pas). Xingqiu : ~(1400, −1100), en haut à
+    droite hors de la carte, 14° d'écart moyen contre 29° pour des colonnes verticales."""
+    gx, gy = cv2.Sobel(tex, cv2.CV_32F, 1, 0), cv2.Sobel(tex, cv2.CV_32F, 0, 1)
+    J = [cv2.GaussianBlur(a * poids, (0, 0), 4) for a in (gx * gx, gy * gy, gx * gy)]
+    th = .5 * np.arctan2(2 * J[2], J[0] - J[1])
+    coh = np.sqrt((J[0] - J[1]) ** 2 + 4 * J[2] ** 2) / (J[0] + J[1] + 1e-9)
+    w = ((coh > .5) & (poids > .5)).astype(np.float32)
+    c2, s2 = cv2.GaussianBlur(np.cos(2 * th) * w, (0, 0), 30), cv2.GaussianBlur(np.sin(2 * th) * w, (0, 0), 30)
+    axe = .5 * np.arctan2(s2, c2)
+    sd = cv2.GaussianBlur(np.sign(np.angle(np.exp(2j * (th - axe)))) * w, (0, 0), 3)
+    bx, by = cv2.Sobel(sd, cv2.CV_32F, 1, 0), cv2.Sobel(sd, cv2.CV_32F, 0, 1)
+    Jb = [cv2.GaussianBlur(a, (0, 0), 12) for a in (bx * bx, by * by, bx * by)]
+    T = (.5 * np.arctan2(2 * Jb[2], Jb[0] - Jb[1]) + np.pi / 2)[::10, ::10]
+    cb = np.sqrt((Jb[0] - Jb[1]) ** 2 + 4 * Jb[2] ** 2) / (Jb[0] + Jb[1] + 1e-9)
+    Wt = (cb * (cb > .5) * np.sqrt(Jb[0] + Jb[1]) * (poids > .5))[::10, ::10]
+    ys, xs = np.mgrid[0:H:10, 0:W:10]
+    def ecart(vx, vy):
+        d = np.angle(np.exp(2j * (np.arctan2(ys - vy, xs - vx) - T))) / 2
+        return float((Wt * np.minimum(d * d, np.radians(25) ** 2)).sum() / Wt.sum())
+    _, vx, vy = min((ecart(x, y), x, y) for y in range(-6000, 201, 100) for x in range(-3000, 4401, 100))
+    _, vx, vy = min((ecart(x, y), x, y) for y in range(vy - 100, vy + 101, 10) for x in range(vx - 100, vx + 101, 10))
+    d = np.angle(np.exp(2j * (np.arctan2(ys - vy, xs - vx) - T))) / 2
+    print(f'  ciel : point de fuite des colonnes ({vx}, {vy}), écart moyen {np.degrees(np.sqrt((Wt * d * d).sum() / Wt.sum())):.0f}°')
+    return float(vx), float(vy)
+
+
+def le_long_des_rayons(im, vp, sig_r=40.0, sig_a=2.5):
+    """Lisse une image le long des rayons partis de vp (en coordonnées polaires autour de lui : les rayons y sont
+    verticaux), un peu en travers."""
+    vx, vy = vp
+    coins = np.array([[0, 0], [W, 0], [0, H], [W, H]], np.float32)
+    r = np.hypot(coins[:, 0] - vx, coins[:, 1] - vy)
+    a = np.arctan2(coins[:, 1] - vy, coins[:, 0] - vx)
+    r0, r1 = max(r.min() - 50, 1), r.max() + 50
+    a0, a1 = a.min() - .02, a.max() + .02
+    R = (r0 + r1) / 2
+    na, nr = int((a1 - a0) * R) + 1, int(r1 - r0) + 1
+    aa, rr = np.meshgrid(np.linspace(a0, a1, na, dtype=np.float32), np.linspace(r0, r1, nr, dtype=np.float32))
+    pol = cv2.remap(im, (vx + rr * np.cos(aa)).astype(np.float32), (vy + rr * np.sin(aa)).astype(np.float32), cv2.INTER_LINEAR)
+    pol = cv2.GaussianBlur(pol, (0, 0), sigmaX=sig_a, sigmaY=sig_r)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    ra = np.arctan2(yy - vy, xx - vx)
+    rd = np.hypot(xx - vx, yy - vy)
+    return cv2.remap(pol, ((ra - a0) / (a1 - a0) * (na - 1)).astype(np.float32), (rd - r0).astype(np.float32), cv2.INTER_LINEAR)
+
+
+def chevrons(tex, poids, lam):
+    """Le fond gravé en chevrons du ciel de Xingqiu R3, relevé sur la face et redessiné au propre (comme la maille de
+    Noëlle R3, `maille_nette` : des lignes droites, nettes, plutôt que la phase du scan, ondulée et cassée aux joints).
+    Mesuré le 2026-12-09 (tenseur de structure, σ 4 px, sur le ciel) : des colonnes de 30 à 40 px, le long de rayons partis
+    d'un point de fuite en haut à droite (`point_de_fuite`),
+    rayées chacune dans un sens ; les sens sont pris dans quelques familles (les pics de leur histogramme : surtout
+    ±15° autour de l'horizontale, 72° et 102° pour la normale, et des morceaux plus raides, 43°, 132°, 162°). Chaque
+    pixel à la famille la plus proche de son sens (là où les rayures sont nettes), lissé le long des rayons, les miettes de moins de 800 px
+    rendues à leurs voisines, les trous (sous le personnage, le texte) comblés par la plus proche ; dans chaque morceau,
+    des rayures droites au sens moyen et à la phase relevés sur la face (projection), d'un tiers de pas. (Gabor à cette
+    période se trompait de sens : la normalisation par sens faisait gagner un sens rare, à ~90° du vrai.) Rend l'image
+    des lignes (0 à 1), le sens (rad, normale des rayures) de chaque pixel et l'étiquette de famille."""
+    gx = cv2.Sobel(tex, cv2.CV_32F, 1, 0)
+    gy = cv2.Sobel(tex, cv2.CV_32F, 0, 1)
+    jxx = cv2.GaussianBlur(gx * gx * poids, (0, 0), 4)
+    jyy = cv2.GaussianBlur(gy * gy * poids, (0, 0), 4)
+    jxy = cv2.GaussianBlur(gx * gy * poids, (0, 0), 4)
+    th = .5 * np.arctan2(2 * jxy, jxx - jyy)  # la normale des rayures
+    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-9)
+    net = (poids > .5) & (coh > .5)
+    a = np.degrees(th) % 180
+    h, _ = np.histogram(a[net], bins=36, range=(0, 180))
+    hs = np.convolve(np.r_[h[-1], h, h[0]], [1, 2, 1], 'valid').astype(np.float32)
+    pics = [i for i in range(36) if hs[i] >= hs[i - 1] and hs[i] >= hs[(i + 1) % 36] and hs[i] > .02 * hs.sum()]
+    centres = np.radians(np.array([5 * i + 2.5 for i in pics]))
+    # chaque pixel net à la famille la plus proche (en double angle), puis lissé : la famille majoritaire alentour
+    dist = np.abs(np.angle(np.exp(2j * (th[None] - centres[:, None, None])))) / 2
+    lab = np.argmin(dist, 0)
+    # lissé le long des colonnes, qui suivent les rayons partis du point de fuite, sur RAYONS_DROITS px : leurs bords
+    # restent droits (à 22 px ils ondulaient : « les rays font des vagues bizarres », relevé le 2026-12-09)
+    vp = point_de_fuite(tex, poids)
+    vote = np.stack([le_long_des_rayons(((lab == k) & net).astype(np.float32), vp, RAYONS_DROITS) for k in range(len(centres))])
+    tot = vote.sum(0)
+    lab = np.argmax(vote, 0).astype(np.int32)
+    lab[tot < .08] = -1
+    # miettes : rendues ; trous : comblés par la plus proche
+    for k in range(len(centres)):
+        nb, lbl, st, _ = cv2.connectedComponentsWithStats((lab == k).astype(np.uint8), 4)
+        for q in range(1, nb):
+            if st[q, 4] < 800:
+                lab[lbl == q] = -1
+    vide = (lab < 0).astype(np.uint8)
+    if vide.any():
+        _, idx = cv2.distanceTransformWithLabels(vide, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        plein = vide == 0
+        ys, xs = np.nonzero(plein)
+        table = np.zeros(idx.max() + 1, np.int32)
+        table[idx[plein]] = lab[plein]
+        lab = table[idx]
+    out = np.zeros((H, W), np.float32)
+    ang = np.zeros((H, W), np.float32)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    lam_k = lam
+    n_m = 0
+    for k in range(len(centres)):
+        nb, lbl = cv2.connectedComponents((lab == k).astype(np.uint8), 4)
+        for q in range(1, nb):
+            m = lbl == q
+            mn = m & net
+            if mn.sum() > 100:
+                t = float(np.angle(np.sum(coh[mn] * np.exp(2j * th[mn]))) / 2)
+            else:
+                t = float(centres[k])
+            kx, ky = np.cos(t) / lam_k, np.sin(t) / lam_k
+            pm = m & (poids > .5)
+            ph = float(np.angle(np.sum(tex[pm] * np.exp(-2j * np.pi * (kx * xx[pm] + ky * yy[pm]))))) if pm.sum() > 200 else 0.0
+            u = np.cos(2 * np.pi * (kx * xx[m] + ky * yy[m]) - ph)
+            out[m] = np.clip((u - .5) / .5 * 1.6, 0, 1)  # un tiers de pas, bord adouci
+            ang[m] = t
+            n_m += 1
+    print(f'  chevrons : familles {np.round(np.degrees(centres)).astype(int).tolist()}°, {n_m} morceaux redessinés en rayures droites de {lam:.1f} px')
+    return out, ang, lab, vp
+
+
+def tissage(f, perso, sans_texture, pas=6.0):
+    """Une texture de tissu dessinée au propre (demandé le 2026-12-09 sur Xingqiu R3 : « ajuste les textures de ses
+    vêtements, là on dirait un brouillon, fais plus un style tissu ») : sur le scan, ses vêtements sombres ne montrent
+    aucune gravure nette (la texture relevée n'était que du bruit agrandi) ; c'est donc un motif stylisé, pas relevé :
+    un sergé 2/1 (fils de chaîne qui passent sur deux fils de trame et sous un, décalés d'un fil à chaque rang : des
+    côtes en diagonale), fils de `pas` px, chaque fil arrondi (clair au milieu, sombre au bord), la trame un peu plus
+    sombre que la chaîne. Pas sur les cheveux, le livre ni la main (`cheveux`, `livre`, `main` de VISAGES). Orienté, pour chaque grosse zone de l'outil des masques, dans le sens de son dessin (tenseur
+    de structure, `amazing_r3.sens_des_zones`) : comme un vêtement cousu de pièces. Rend 0 à 1."""
+    import amazing_r3
+    zp = am.ROOT / 'tools' / '.cache' / 'zones' / f'{am.CARTE}({am.RARETE}).gros.png'
+    dans = ((perso > 0) & (sans_texture == 0)).astype(np.uint8)
+    # ce qui n'est pas du tissu : cheveux, livre, main (VISAGES)
+    v = VISAGES.get(am.CARTE, {})
+    lab_f = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1.5), cv2.COLOR_BGR2LAB).astype(np.float32)
+    pas_tissu = np.zeros((H, W), np.uint8)
+    if 'cheveux' in v:
+        x0, y0, x1, y1 = v['cheveux']
+        z = np.zeros((H, W), np.uint8)
+        z[y0:y1, x0:x1] = 1
+        pas_tissu |= cv2.morphologyEx((z & ((lab_f[..., 2] - 128 < -6) | (lab_f[..., 0] < 90))).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    if 'livre' in v:
+        cv2.fillPoly(pas_tissu, [np.array(v['livre'], np.int32)], 1)
+    if 'main' in v:
+        x0, y0, x1, y1 = v['main']
+        z = np.zeros((H, W), np.uint8)
+        z[y0:y1, x0:x1] = 1
+        pas_tissu |= cv2.morphologyEx((z & (lab_f[..., 0] > 170)).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    dans = dans & (1 - pas_tissu)
+    if zp.exists():
+        zi = cv2.imread(str(zp))
+        zones = zi[..., 2].astype(np.int32) + 256 * zi[..., 1].astype(np.int32)
+        ang = amazing_r3.sens_des_zones(f, zones, dans)
+    else:
+        ang = np.zeros((H, W), np.float32)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    c, s_ = np.cos(ang), np.sin(ang)
+    u = (xx * c + yy * s_) / pas      # le long de la chaîne
+    v = (-xx * s_ + yy * c) / pas     # en travers
+    i, j = np.floor(u), np.floor(v)
+    fu, fv = u - i, v - j
+    chaine_dessus = ((i + j) % 3) != 0   # sergé 2/1 : deux sur trois
+    fil = lambda t: np.sin(np.pi * t) ** .8
+    # le fil de chaîne, vu sur toute sa longueur visible, s'arrondit aussi à ses bouts (là où il plonge)
+    t = np.where(chaine_dessus, fil(fv) * (.75 + .25 * fil(fu)), .7 * fil(fu) * (.75 + .25 * fil(fv)))
+    return (np.clip(t, 0, 1) * cv2.GaussianBlur(dans.astype(np.float32), (0, 0), 1.5)).astype(np.float32)
+
+
+def lignes_paralleles(zone, lam):
+    """Des lignes fines parallèles au grand axe de la forme (une lame : le long de la lame), une par morceau (la lame,
+    la poignée), au pas de la gravure de la carte (lam), nettes, d'un tiers de pas : le motif brillant d'un calque
+    « Scintille… »."""
+    out = np.zeros((H, W), np.float32)
+    n, lbl = cv2.connectedComponents(zone.astype(np.uint8), 8)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    for i in range(1, n):
+        ys, xs = np.nonzero(lbl == i)
+        if len(xs) < 50:
+            continue
+        pts = np.stack([xs, ys], 1).astype(np.float32)
+        _, vecs = cv2.PCACompute(pts, mean=None)
+        ax = vecs[0]  # le grand axe ; les lignes le suivent, on compte le long de sa normale
+        d = (xx * -ax[1] + yy * ax[0]) / lam
+        l = np.clip((np.cos(2 * np.pi * d) - .5) / .5, 0, 1)
+        out = np.where(lbl == i, l, out)
+    return out
+
+
+def sans_doubles(f, tr, perso):
+    """Pas de double trait le long d'une ligne claire imprimée (relevé le 2026-12-09 sur les plis du short de Xingqiu :
+    « ça fait double bordure / double contour ») : un pli dessiné en trait clair sur un aplat sombre a un bord sombre de
+    chaque côté, que la détection des traits prenait pour deux traits. Les traits à moins de 5 px d'une ligne claire
+    fine sur un aplat sombre (chapeau haut-de-forme blanc de 7 px, d'au moins 30 px : plis, reflets des cheveux, galons
+    dorés du manteau ; pas le bord d'un aplat clair) sont retirés : la ligne claire reste
+    telle qu'imprimée ; les miettes de moins de 25 px aussi."""
+    lf, _, _ = am.lab(f, .6)
+    ouv = cv2.morphologyEx(lf, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    ligne = ((lf - ouv > 22) & (ouv < 135) & (perso > 0)).astype(np.uint8)  # fine, plus claire des deux côtés, sur du sombre (135 : le bas du short, plus clair)
+    ligne = am.composantes(ligne, lambda st: max(st[2], st[3]) >= 30)
+    # prolongée là où elle pâlit (hystérésis : une ligne plus faible gardée si elle continue une ligne déjà trouvée ;
+    # relevé le 2026-12-09 : le bas des plis du short, plus pâle, gardait ses traits)
+    faible = ((lf - ouv > 9) & (ouv < 140) & (perso > 0)).astype(np.uint8)
+    nb, lbl = cv2.connectedComponents(faible | ligne, 8)
+    garde = np.zeros(nb, bool)
+    garde[np.unique(lbl[ligne > 0])] = True
+    garde[0] = False
+    ligne = garde[lbl].astype(np.uint8)
+    pres = cv2.distanceTransform((1 - ligne).astype(np.uint8), cv2.DIST_L2, 5) <= 5
+    t = tr * (1 - pres)
+    t = t * am.composantes((t > .3).astype(np.uint8), lambda st: st[4] >= 25)
+    print(f'  traits : {int(((tr > .3) & pres).sum())} px retirés le long des lignes claires (doubles traits)')
+    return t.astype(np.float32), ligne
 
 
 def filigrane():
@@ -372,7 +670,7 @@ def fais(carte, refaire):
     if dessin is not None:
         # les calques dessinés font foi : le personnage, le décor qui passe devant lui et celui de derrière (sans
         # gravure, ses formes brillent comme les cristaux de Noëlle) ; le contour est le tracé « Personnage » lui-même
-        perso, dessus, dessous, brillance, sans_traits = dessin
+        perso, dessus, dessous, brillance, sans_traits, sans_texture, scintille = dessin
         decor = np.maximum(dessus, dessous)
         print(f'  calques dessinés : personnage {int(perso.sum())} px, décor devant {int(dessus.sum())} px, derrière {int(dessous.sum())} px, brillance {int(brillance.sum())} px')
     else:
@@ -439,11 +737,30 @@ def fais(carte, refaire):
         zone_tr = cv2.dilate(perso, np.ones((9, 9), np.uint8)) * (cv2.dilate(am.calque('texte'), np.ones((9, 9))) < .3) * (dessus == 0)
         zone_tr = zone_tr * (1 - filigrane()) * (1 - sans_traits)
         tr = sans_traits_au_bord(am.traits(f, reg, zone_tr.astype(np.uint8), ct, decor, vide.astype(np.float32), bloc_texte=None), perso)
+        tr, claires = sans_doubles(f, tr, perso)
+        # pas de lineart intérieur sur la peau (demandé le 2026-12-09 : « pas de lineart interne sur la peau, juste
+        # l'externe ») : les morceaux des calques « Sans texture… » couleur peau (b* médian > 4 : les jambes de Xingqiu,
+        # pas ses manchettes blanches), rognés de 4 px (le trait de l'ourlet du short reste)
+        lab_f = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1.2), cv2.COLOR_BGR2LAB).astype(np.float32)
+        n_st, lbl_st = cv2.connectedComponents(sans_texture.astype(np.uint8), 8)
+        peau_st = np.zeros((H, W), np.uint8)
+        for i in range(1, n_st):
+            m = lbl_st == i
+            if np.median(lab_f[..., 2][m]) - 128 > 4:
+                peau_st[m] = 1
+        if peau_st.any():
+            peau_st = cv2.erode(peau_st, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+            print(f'  peau : {int(((tr > .3) & (peau_st > 0)).sum())} px de traits retirés')
+            tr = tr * (1 - cv2.GaussianBlur(peau_st.astype(np.float32), (0, 0), 1))
     vis = np.zeros((H, W), np.float32)
     if am.CARTE in VISAGES:
         v = VISAGES[am.CARTE]
         am.VISAGE = v['visage']
         vis = am.visage(f, perso)
+        cou = np.zeros((H, W), np.float32)
+        for r in v.get('peau', ()):
+            cou = np.maximum(cou, peau_dans(f, perso, r))
+        vis = np.maximum(vis, cou)
         x0, y0, x1, y1 = v['sourcils']
         sourcils = np.zeros((H, W), np.float32)
         sourcils[y0:y1, x0:x1] = 1
@@ -451,6 +768,9 @@ def fais(carte, refaire):
         # le visage : ses traits à 55 %, les sourcils à 25 % (demandé le 2026-12-09 : « diminue les linearts des
         # sourcils surtout »)
         tr = tr * (1 - .45 * np.maximum(vis, sourcils)) * (1 - .55 * sourcils)
+        # pas de traits sur la peau du cou : le bord de son ombre passait pour un trait (relevé le 2026-12-09 : « line
+        # interne du menton à retirer », sous la boucle d'oreille)
+        tr = tr * (1 - np.clip(cv2.GaussianBlur(cv2.dilate((cou > .3).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 1.5), 0, 1))
         print(f'  visage : {int((vis > .5).sum())} px sans gravure, traits allégés')
         # le décor brille dans ses formes, comme les cristaux de Noëlle (sa force suit la clarté imprimée), et de même
         # les zones « Brillance » ; rien d'autre : plus aucune détection (demandé le 2026-12-09 : « si j'ai setup des
@@ -497,17 +817,106 @@ def fais(carte, refaire):
     sur_f = np.clip((f_fond - q[0]) / (q[1] - q[0] + 1e-9), 0, 1) * .6 + .4
     pres = cv2.GaussianBlur(np.clip(cv2.erode(pf, np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
     g_fond = np.clip((phase - .15) / .85, 0, 1) ** 1.4 * sur_f * pres * vue * libre * (1 - dans_perso) * sans_decor
+    if am.CARTE in CHEVRONS:
+        # un fond en chevrons (Xingqiu R3 : son ciel, relevé le 2026-12-09 : « ça fait comme des taches au lieu des
+        # lignes droites qui sont censées faire comme si ça tombait du ciel ») : la face le montre net, des colonnes
+        # droites un peu inclinées, rayées chacune dans un sens, au pas de 5,5 px ; les dos, à peine. Le fond vient
+        # donc de la face, colonne par colonne (chevrons)
+        lam_c = periode_de(serre, fond * pf)
+        lignes_c, ang_c, cote_c, vp_c = chevrons(serre, pf * fond, lam_c)
+        print(f"  ciel : point de fuite à {100 * vp_c[0] / W:.1f}% {100 * vp_c[1] / H:.1f}% de la carte (--am-vp, 4e champ d'AMAZING)")
+        g_fond = lignes_c * libre * (1 - dans_perso) * sans_decor
+        if 'sol' in VISAGES.get(am.CARTE, {}):
+            # pas de gravure sur le sol (demandé le 2026-12-09 : « retirer la texture dans le sol », la bande pâle sous
+            # les montagnes, derrière le texte : brume, mer, poissons) : rien sous la hauteur `sol`, fondu sur 60 px
+            yy = np.arange(H, dtype=np.float32)[:, None]
+            g_fond = g_fond * np.clip((VISAGES[am.CARTE]['sol'] - yy) / 60, 0, 1)
+        print(f'  fond : colonnes de la face, traits de {lam_c:.1f} px')
     print(f'  fond : traits de {lam:.1f} px, {"du dos" if a_dos else "de la face seule"}')
-    g_perso = lignes * presence(perso) * dans_perso * (1 - tr) * (1 - cv2.GaussianBlur(dessus.astype(np.float32), (0, 0), 1.5)) * (1 - vis)
+    sous_dessus = 1 - cv2.GaussianBlur(dessus.astype(np.float32), (0, 0), 1.5)
+    if dessin is None:
+        g_perso = lignes * presence(perso) * dans_perso * (1 - tr) * sous_dessus * (1 - vis)
+        foil = am.foil((g_fond + g_perso).astype(np.float32))
+    else:
+        # avec les calques : la texture tissu remplit tout le personnage, d'une force égale (demandé le 2026-12-09 sur
+        # Xingqiu : « retirer les taches […] remplir complètement l'effet de texture tissu, mais pas trop de brillance ») :
+        # la texture rapportée à sa force locale (zt), sans la présence relevée sur la face ni les trous autour des
+        # traits imprimés et sous le texte (reposé par-dessus dans l'appli), qui la tachaient ; à FORCE_TISSU ; et un
+        # seul niveau de foil sur le personnage : la lumière y glisse d'un seul tenant (la mosaïque de niveaux d'après
+        # la direction des lignes s'allumait par plaques). Rien sous le visage ni sous les calques « Sans texture… »
+        sans_tex = cv2.GaussianBlur(cv2.dilate(sans_texture, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.5)  # (débordé de 2 px : pas de liseré de texture au bord)
+        tissu = tissage(f, perso, sans_texture) if am.CARTE in TISSAGE else np.clip(.45 + .4 * zt, 0, 1) ** 1.5
+        # le long du lineart, la texture répétait les traits imprimés en bordures parallèles (relevé le 2026-12-09 :
+        # « pourquoi ici j'ai lineart + bordures internes ») : à moins de ~9 px d'un trait ou du contour, elle s'aplatit
+        # à son niveau moyen (pas de trou : le tissu reste éclairé d'un seul tenant)
+        pres_trait = cv2.dilate((np.maximum(ct, tr) > .2).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+        pres_trait = np.clip(cv2.GaussianBlur(pres_trait.astype(np.float32), (0, 0), 3) * 1.4, 0, 1)
+        if am.CARTE not in TISSAGE:  # (le tissage dessiné ne répète pas les traits : pas besoin de l'aplatir)
+            tissu = tissu * (1 - pres_trait) + .45 ** 1.5 * pres_trait
+        g_perso = FORCE_TISSU * tissu * (1 - autres) * dans_perso * (1 - tr) * sous_dessus * (1 - vis) * (1 - sans_tex)
+        foil = am.foil(g_fond.astype(np.float32))
+        # au noir, comme la robe rouge de Noëlle : la diagonale du reverse holo y glisse sur toute son amplitude (à un
+        # gris moyen, 0,5, la différence restait presque constante : la texture ne réagissait plus à la souris ni à
+        # l'inclinaison, relevé le 2026-12-09)
+        foil = foil * (1 - dans_perso)
+        print(f'  personnage : texture tissu pleine, à {FORCE_TISSU:.0%}, un seul niveau de foil')
+        # pas d'éclat métallique sur le tissu (essayé le 2026-12-09, « très légère » puis « un peu de brillance », puis
+        # retiré à la demande : « finalement retire le shiny sur ses vêtements »)
+        # sous un calque « Scintille… » (l'épée de Xingqiu, demandé le 2026-12-09 : « j'aime pas l'effet lineart dans
+        # l'épée, tu peux pas plutôt mettre une texture shiny avec les traits shiny ») : une texture de lignes fines,
+        # parallèles à la forme, qui brillent du métal des arêtes (.am-ar).
+        # Pas relevée sur le scan : la lame y est lisse ; la texture tissu n'y est pas.
+        if scintille.any():
+            sc = cv2.GaussianBlur(scintille.astype(np.float32), (0, 0), 1.5)
+            lignes_sc = lignes_paralleles(scintille, lam)
+            # pas de traits intérieurs dessous (demandé le 2026-12-09 : « retire le lineart interne de l'épée et à la place
+            # mets une texture gravure shiny pour faire briller son lineart via la texture ») : la texture passe sur
+            # les traits imprimés et y brille plus fort (encre) ; le contour reste celui du personnage
+            encre = cv2.GaussianBlur(cv2.dilate((tr > .2).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.5) * sc
+            tr = tr * (1 - sc)
+            hors_ct = 1 - cv2.GaussianBlur(cv2.dilate((ct > .2).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1)
+            # sur les traits imprimés, le motif brille à plein, en bande pleine, bien plus que le reste de la lame
+            # (demandé le 2026-12-09 : « le motif gravure qui fait comme si c'était le lineart, à rendre beaucoup plus
+            # shiny »)
+            sur_encre = np.maximum(lignes_sc, .75) * encre
+            ar = np.maximum(ar, np.maximum(SCINTILLE * .6 * lignes_sc * sc, sur_encre) * hors_ct * dans_perso * libre)
+            g_perso = g_perso * (1 - sc)
+            print(f'  scintille : texture de lignes brillantes sur {int(scintille.sum())} px')
+        # les plis des vêtements (lignes claires bleutées sur l'aplat sombre, sous la hauteur « plis » de VISAGES : pas
+        # les reflets des cheveux ni les dessins du livre), en texture brillante discrète plutôt qu'en trait
+        # (demandé le 2026-12-09 : « le pli du short au lieu d'être en lineart peut être en texture shiny, mais pas trop
+        # shiny ») : une bande de ~4 px de part et d'autre de la ligne claire, de lignes fines parallèles au pli, au pas
+        # de la gravure, à PLIS (bien moins que l'épée) ; la ligne claire elle-même un peu plus ; pas de tissu dessous
+        y_plis = VISAGES.get(am.CARTE, {}).get('plis')
+        if y_plis is not None and claires.any():
+            n_c, lbl_c = cv2.connectedComponents(claires, 8)
+            plis = np.zeros((H, W), np.uint8)
+            for i in range(1, n_c):
+                m = lbl_c == i
+                ys = np.nonzero(m)[0]
+                if ys.mean() > y_plis and np.mean(lab_f[..., 2][m]) - 128 < -8:
+                    plis[m] = 1
+            bande = cv2.dilate(plis, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) & (sans_texture == 0).astype(np.uint8)
+            bande_d = cv2.GaussianBlur(bande.astype(np.float32), (0, 0), 1.5)
+            ligne_d = cv2.GaussianBlur(plis.astype(np.float32), (0, 0), 1)
+            lignes_p = lignes_paralleles(bande, lam)
+            ar = np.maximum(ar, np.maximum(PLIS * lignes_p * bande_d, PLIS * 1.3 * ligne_d) * dans_perso * libre * sous_dessus)
+            g_perso = g_perso * (1 - bande_d)
+            print(f'  plis : {int(plis.sum())} px de lignes claires en texture brillante')
     am.sauve(g_fond, 'gravure')
+    if am.CARTE in CHEVRONS:
+        # la gravure du ciel seule (demandé le 2026-12-09 : la lumière des rayons « uniquement sur la texture du
+        # background dans le ciel ») : le masque du calque .am-pl
+        am.sauve(g_fond * ciel_de(f, dans_perso, sans_decor), 'gravure-ciel')
+        sauve_rayons(phase_des_rayons(cote_c, vp_c))
     am.sauve(g_perso, 'gravure-perso')
-    am.sauve(am.foil((g_fond + g_perso).astype(np.float32)), 'gravure-foil')
+    am.sauve(foil, 'gravure-foil')
     am.sauve(ct * libre, 'contour')
     am.sauve(tr * libre, 'traits')
     # le lineart dans la couleur de son trait imprimé, comme Noëlle (« c » dans AMAZING ; pas d'arc-en-ciel sur les
     # traits du personnage, demandé le 2026-12-08)
-    am.sauve_couleur(couleur_contour(f, ct, tr, perso, libre) if dessin is not None
-                     else am.couleur_trait(f, np.maximum(ct, tr) * libre), 'contour-couleur')
+    cc = couleur_contour(f, ct, tr, perso, libre) if dessin is not None else am.couleur_trait(f, np.maximum(ct, tr) * libre)
+    am.sauve_couleur(cc, 'contour-couleur')
     am.sauve(ar, 'aretes')
     j, c = couleurs(f, libre)
     # fond sombre : « s » (dans l'appli, la gravure du fond en lumière colorée plutôt qu'en éclaircissement)
@@ -517,12 +926,24 @@ def fais(carte, refaire):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cartes', nargs='*', help='cartes à faire (toutes par défaut)')
+    ap.add_argument('cartes', nargs='*', help='cartes à faire (toutes par défaut) : clé de CARTES ou « <carte>(<r>) »')
     ap.add_argument('--refaire', action='store_true', help='relit les scans (recalage, gravure)')
     args = ap.parse_args()
     am.doux()
     for c in args.cartes or CARTES:
-        fais(c, args.refaire)
+        fais(cle(c), args.refaire)
+
+
+def cle(c):
+    """La clé de CARTES d'une carte donnée par son nom de fichier, « <carte>(<r>) » (l'outil des masques relance ainsi
+    le holo de la carte quand on enregistre ses calques) ; une clé est rendue telle quelle."""
+    m = re.fullmatch(r'(.+)\((\d)\)', c)
+    if not m:
+        return c
+    for k, e in CARTES.items():
+        if k.split('#')[0] == m[1] and e['r'] == int(m[2]):
+            return k
+    raise SystemExit(f'{c} : pas dans CARTES')
 
 
 if __name__ == '__main__':

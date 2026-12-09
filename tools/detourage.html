@@ -266,7 +266,7 @@ async function openCard(id, memes = false) {
   if (!memes) { lay.ver = lay.saved = 0; loadLayers(id); }
   penReset();
   draw();
-  status(c.g === '4' ? 'Chargement des calques…' : c.edited ? 'Masque édité.' : 'Masque automatique.');
+  status(sansMasque() ? 'Chargement des calques…' : c.edited ? 'Masque édité.' : 'Masque automatique.');
   loadZones(id);
   loadHolo(id);
   history.replaceState(null, '', `#${id}`);
@@ -541,7 +541,7 @@ const lctx = ly.getContext('2d');
 // tracé à la main rend le détourage automatique obsolète ; le serveur le relève d'office en tracés de plume, le
 // personnage dans « Personnage », le décor que le holo détecte dans « Décor (par-dessus) »). La R4 est une autre
 // image que les autres raretés : ce qu'on y trace ne touche qu'elle.
-const sansMasque = () => st.cur?.g === '4';
+const sansMasque = () => st.cur?.g === '4' || st.cur?.g === '3';  // (les R3 aussi depuis le 2026-12-09 : « juste utiliser mes calques à la place » du masque)
 const lay = { list: [], act: null, sel: new Set(), hist: [], redo: [], ver: 0, saved: 0, top: 0, maskVu: true };
 const COULEURS = ['#4fd8ff', '#ffb03a', '#9dff6b', '#d58bff', '#ff8f8f', '#fff06b'];
 const layAct = () => lay.list.find((l) => l.id === lay.act) || null;  // (null : le masque en pixels)

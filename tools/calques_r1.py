@@ -18,7 +18,7 @@ bandeau, la gemme sous le coût), jeton (T : pas de bandeau, le nom dans le text
 - contour : le cadre beige tout autour ;
 - pv : la goutte des PV (personnage), le coût (action, légende : avec la gemme) ;
 - nom : le bandeau du nom (pas sur les jetons) ;
-- icones : les icônes du coin (personnage), les pastilles du type de carte (action, légende), le compteur en bas à
+- icones : les icônes du coin (personnage ; les épées croisées entières, l'épée translucide comprise : epee), les pastilles du type de carte (action, légende), le compteur en bas à
   droite (rouleau, bouclier : jetons et certaines actions).
 Le cadre, la goutte, le coût, le bandeau, les pastilles, les compteurs et la rareté sont imprimés pareil sur toutes
 les cartes d'une disposition : des gabarits relevés une fois pour toutes sur la médiane des cartes (recalées sur le
@@ -480,6 +480,45 @@ def icons(r1, zone, frame, fx):
     return cv2.dilate(g.astype(np.uint8), ell(5)).astype(bool) & ~frame
 
 
+EPEE_REF, EPEE_BOITE, EPEE_SEUIL = 'GCG02B-C022', (588, 170, 655, 236), .65
+
+
+def epee_gabarit(force=False):
+    """L'icône des épées croisées (单手剑) : l'épée de derrière est imprimée en blanc translucide (45 % dans l'icône
+    du jeu, UI_Gcg_Tag_Weapon_Sword), où icons() ne voit pas d'encre blanche : le holo passait à travers (relevé le
+    2026-12-09, « une sword pas remplie »). Relevée une fois sur Xingqiu R1 (EPEE_REF) : sa forme pleine (blanc et
+    contour foncé, trous bouchés) et sa clarté, pour la chercher sur les autres cartes (epee).
+    masques/gabarit-r1.epee.png (forme) et gabarit-r1.epee.lum.png."""
+    pf, pl = gabarit_path('epee'), gabarit_path('epee.lum')
+    if not force and pf.exists() and pl.exists():
+        return P.load_l(pf) > .5, P.load_l(pl) * 255
+    x0, y0, x1, y1 = EPEE_BOITE
+    r1 = P.rgb(P.card(EPEE_REF, 1))[y0:y1, x0:x1]
+    lum, sat = lum_sat(r1)
+    m = ((lum > 170) & (sat < 28)) | (lum < 110)
+    f = biggest(fill(cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, ell(3)).astype(bool)))
+    P.save_l(f.astype(np.float32), pf)
+    P.save_l(lum / 255, pl)
+    return f, lum
+
+
+def epee(r1, frame):
+    """Les épées croisées entières, l'épée translucide comprise, là où la carte les a (corrélation de sa clarté avec
+    le gabarit, sur la seule forme, dans la colonne des icônes : 0,72 à 1 sur les 17 personnages à l'épée, au plus
+    0,56 pour les autres armes, posées au même endroit) ; rien sinon."""
+    f, lum = epee_gabarit()
+    m = cv2.dilate(f.astype(np.uint8), ell(3))
+    zx, zy = 550, 30
+    reg = r1.astype(np.float32).mean(-1)[zy:430, zx:W]
+    s = cv2.matchTemplate(reg, lum.astype(np.float32), cv2.TM_CCOEFF_NORMED, mask=m.astype(np.float32))
+    s[~np.isfinite(s)] = -1
+    _, sc, _, (x, y) = cv2.minMaxLoc(s)
+    out = np.zeros((H, W), bool)
+    if sc >= EPEE_SEUIL:
+        out[zy + y:zy + y + m.shape[0], zx + x:zx + x + m.shape[1]] = m > 0
+    return out & ~frame
+
+
 def text_rect(r1, fx, fy):
     """Le rectangle du texte (le voile blanc) : chaque bord est là où la carte s'éclaircit d'un coup sur toute sa
     longueur (pas l'écart à l'illustration : sur une illustration pâle, le voile en diffère à peine), puis calé sur
@@ -870,7 +909,7 @@ def layers(cid, dispo):
     if dispo == 'personnage':
         pv = follow(g['pv'], offs)
         nom = follow(g['nom'], offs)
-        ic = soft(icons(r1, box(fx(560), fy(35), fx(657), fy(420)), cadre, fx), .6)
+        ic = soft(icons(r1, box(fx(560), fy(35), fx(657), fy(420)), cadre, fx) | epee(r1, cadre), .6)
     else:
         # les jetons n'ont (presque) pas de coût ; les invocations ont le bandeau et les pastilles des actions, les autres
         # (états, réactions) leur nom dans le texte
@@ -973,6 +1012,7 @@ def main():
     gabarits('--gabarits' in sys.argv)
     gabarits_cartes('--gabarits' in sys.argv)
     marques('--gabarits' in sys.argv)
+    epee_gabarit('--gabarits' in sys.argv)
     for d in ('action', 'legende'):
         unfollow_med(d)
     doux = '--doux' in sys.argv

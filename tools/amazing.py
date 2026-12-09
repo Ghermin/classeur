@@ -1147,9 +1147,49 @@ def traits(f, reg, zone, ct, cr, ar, bloc_texte=BLOC_TEXTE, bloc_plus=None):
     # fins et d'un seul tenant (demandé le 2026-12-08 : plus fins ; le 2026-12-09 : pas rognés) : l'axe de chaque trait
     # (amincit), ses petits trous refermés dans son prolongement (relie_bouts), redessiné à épaisseur constante,
     # ~2 px. L'érosion d'un px de chaque côté, utilisée avant, coupait le trait là où son épaisseur changeait.
-    axe = relie_bouts(amincit(ln))
+    # Pas de boucles (demandé le 2026-12-09 : dans les endroits serrés, deux traits parallèles fermaient une fine
+    # bande) : sans_boucles, avant et après avoir relié les bouts.
+    ctb = (ct > .3).astype(np.uint8)
+    axe = sans_boucles(relie_bouts(sans_boucles(amincit(ln), ctb)), ctb)
     ln = np.clip(cv2.GaussianBlur(axe.astype(np.float32), (0, 0), .8) / .35, 0, 1)
     return ln * (1 - np.clip(ct * 1.5, 0, 1))
+
+
+def sans_boucles(sq, ctb=None, aire=600, large=4.5):
+    """Referme les boucles du lineart (relevé le 2026-12-09) : sur un trait imprimé épais ou une ombre étroite, ses
+    deux bords passaient chacun pour un trait, et les deux traits parallèles fermaient une fine bande. Une telle bande
+    (moins de aire px, jamais plus large que 2 × large px) est remplie et ramenée à sa ligne du milieu ; coincée contre
+    le contour (ctb), elle est rendue au contour (son trait est retiré : le contour suffit)."""
+    sq = (sq > 0).astype(np.uint8)
+    u = sq | (ctb if ctb is not None else 0)
+    n, lab, st, _ = cv2.connectedComponentsWithStats((1 - u).astype(np.uint8), connectivity=4)
+    if n <= 1:
+        return sq
+    dist = cv2.distanceTransform((1 - u).astype(np.uint8), cv2.DIST_L2, 3)
+    dmax = np.zeros(n, np.float32)
+    np.maximum.at(dmax, lab.ravel(), dist.ravel())
+    fines = (st[:, 4] < aire) & ((dmax <= large) | ((st[:, 4] < 200) & (dmax <= large + 1.5)))  # et les coins étroits entre deux traits qui se rejoignent
+    fines[0] = False
+    fines[lab[0, 0]] = False  # le dehors
+    if not fines.any():
+        return sq
+    bande = fines[lab]
+    contre_ct = np.zeros(n, bool)
+    if ctb is not None:
+        pres = cv2.dilate(ctb, np.ones((3, 3), np.uint8)) > 0
+        contre_ct[np.unique(lab[pres & bande])] = True
+    # contre le contour : le trait qui la borde est retiré
+    a_ct = bande & contre_ct[lab]
+    sq = sq & ~(cv2.dilate(a_ct.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) if a_ct.any() else sq
+    # entre deux traits : remplie, puis sa ligne du milieu
+    entre = bande & ~contre_ct[lab]
+    if entre.any():
+        zone = cv2.dilate(entre.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        plein = sq | entre.astype(np.uint8)
+        mince = amincit(plein)
+        sq = np.where(zone, mince, sq).astype(np.uint8)
+    print(f'traits : {int(fines.sum())} boucles refermées ({int(contre_ct[fines].sum())} contre le contour)')
+    return sq.astype(np.uint8)
 
 
 def amincit(m):

@@ -34,6 +34,10 @@ import amazing as am
 W, H, N = am.W, am.H, am.NATIF
 FACES = 'Numérisation_20261208 (3).png'  # cinq R4 de face
 DOS = 'Numérisation_20261205 (7).png'    # trois dos de R4
+FACES_R3A = 'Numérisation_20261208 (4).png'  # cinq R3 de face (booster 1)
+FACES_R3B = 'Numérisation_20261209.png'      # sept R3 de face (booster 2)
+DOS_R3A = 'Numérisation_20261205 (5).png'    # neuf dos des R1 à R3 (booster 1)
+DOS_R3B = 'Numérisation_20261205 (6).png'    # neuf autres
 MARGE = 60
 # la carte dans chaque scan (x0, y0, x1, y1) ; rareté
 CARTES = {
@@ -41,16 +45,34 @@ CARTES = {
     'GCG01B-C018': dict(r=4, face=(FACES, (3432, 568, 6488, 4800)), dos=(DOS, (4800, 1912, 7896, 6168))),
     'GCG02B-C023': dict(r=4, face=(FACES, (3432, 9552, 6544, 13776))),
     'GCG02B-C035': dict(r=4, face=(FACES, (192, 9528, 3304, 13720))),
+    # R3 scannées de face (demandé le 2026-12-09 : « le même process que pour Noëlle ») ; avec leur dos (l'illustration
+    # des R1 à R3 sans texte) quand il est scanné. Cartes repérées dans les scans et reconnues par SIFT
+    'GCG01B-C002': dict(r=3, face=(FACES_R3A, (3575, 4982, 6662, 9236)), dos=(DOS_R3A, (280, 225, 3310, 4417))),
+    'GCG01B-C006': dict(r=3, face=(FACES_R3A, (288, 5023, 3369, 9269)), dos=(DOS_R3A, (6628, 4714, 9663, 8909))),
+    'GCG01B-C013': dict(r=3, face=(FACES_R3A, (3483, 9431, 6641, 13711)), dos=(DOS_R3B, (3288, 5125, 6325, 9332))),
+    'GCG01B-C015': dict(r=3, face=(FACES_R3A, (3570, 585, 6674, 4828)), dos=(DOS_R3B, (115, 821, 3122, 5002))),
+    'GCG01B-C018#3': dict(r=3, face=(FACES_R3A, (210, 9473, 3291, 13705)), dos=(DOS_R3B, (6451, 9462, 9463, 13637))),
+    'GCG02B-C019': dict(r=3, face=(FACES_R3B, (3441, 9363, 6544, 13607))),
+    'GCG02B-C022': dict(r=3, face=(FACES_R3B, (143, 9448, 3220, 13672))),
+    'GCG02B-C023#3': dict(r=3, face=(FACES_R3B, (6447, 4983, 9554, 9245))),
+    'GCG02B-C024': dict(r=3, face=(FACES_R3B, (3357, 686, 6407, 4891))),
+    'GCG02B-C025': dict(r=3, face=(FACES_R3B, (3345, 5006, 6410, 9239))),
+    'GCG02B-C031': dict(r=3, face=(FACES_R3B, (106, 4961, 3216, 9269))),
+    'GCG02B-C033': dict(r=3, face=(FACES_R3B, (6605, 9311, 9693, 13548))),
 }
 
 
+CLE = None
+
+
 def cache(nom):
-    return am.CACHE / f'{am.CARTE}.{nom}'
+    # les R3 à part (C018 et C023 ont aussi leur R4 dans la table : même numéro, autre image)
+    return am.CACHE / (f'{am.CARTE}.{nom}' if am.RARETE == 4 else f'{am.CARTE}({am.RARETE}).{nom}')
 
 
 def scan_natif(cote):
     """Un scan recalé sur la face : en 1376 × 1920 (BGR) et son passe-bande en pleine résolution (× NATIF)."""
-    nom, (x0, y0, x1, y1) = CARTES[am.CARTE][cote]
+    nom, (x0, y0, x1, y1) = CARTES[CLE][cote]
     scan, hf = am.homographie(am.SCAN.parent / nom, (x0 - MARGE, y0 - MARGE, x1 + MARGE, y1 + MARGE))
     g = cv2.cvtColor(scan, cv2.COLOR_BGR2GRAY).astype(np.float32)
     bp = cv2.GaussianBlur(g, (0, 0), 1.0) - cv2.GaussianBlur(g, (0, 0), 10)
@@ -212,7 +234,9 @@ def couleurs(f, libre):
 
 
 def fais(carte, refaire):
-    am.CARTE, am.RARETE = carte, CARTES[carte]['r']
+    global CLE
+    CLE = carte  # la clé de la table (« <carte>#3 » quand la R4 du même numéro y est aussi)
+    am.CARTE, am.RARETE = carte.split('#')[0], CARTES[carte]['r']
     print(carte)
     f = am.face()
     perso = (am.calque('perso') > .5).astype(np.uint8)
@@ -303,11 +327,14 @@ def fais(carte, refaire):
     am.sauve(am.foil((g_fond + g_perso).astype(np.float32)), 'gravure-foil')
     am.sauve(ct * libre, 'contour')
     am.sauve(tr * libre, 'traits')
+    # le lineart dans la couleur de son trait imprimé, comme Noëlle (« c » dans AMAZING ; pas d'arc-en-ciel sur les
+    # traits du personnage, demandé le 2026-12-08)
+    am.sauve_couleur(am.couleur_trait(f, np.maximum(ct, tr) * libre), 'contour-couleur')
     am.sauve(ar, 'aretes')
     j, c = couleurs(f, libre)
     # fond sombre : « s » (dans l'appli, la gravure du fond en lumière colorée plutôt qu'en éclaircissement)
     clair = cv2.cvtColor(f, cv2.COLOR_BGR2LAB)[..., 0][fond > 0].astype(np.float32) * 100 / 255
-    print(f"AMAZING : ['{carte}#{am.RARETE}', '{j},{c}{',s' if np.median(clair) < 58 else ''}']")
+    print(f"AMAZING : ['{am.CARTE}#{am.RARETE}', '{j},{c},c{'s' if np.median(clair) < 58 else ''}']")
 
 
 def main():

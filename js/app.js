@@ -131,10 +131,23 @@ const AMAZING = new Map([
   // R3 sans scan, d'après la R4 du même personnage (tools/amazing_r3.py ; demandé le 2026-12-09) : à la place du holo de
   // base des R3
   ['GCG01B-C014#3', '#d6b86d,#e6cc7e,cm'],
-  ['GCG01B-C008#4', '#857cbc,#b9a9e4,s'],
-  ['GCG01B-C018#4', '#bac971,#cfe986,s'],
-  ['GCG02B-C023#4', '#808dd8,#bfb5f1,s'],
-  ['GCG02B-C035#4', '#945ea9,#e8befd,s'],
+  ['GCG01B-C008#4', '#857cbc,#b9a9e4,cs'],
+  ['GCG01B-C018#4', '#bac971,#cfe986,cs'],
+  ['GCG02B-C023#4', '#808dd8,#bfb5f1,cs'],
+  ['GCG02B-C035#4', '#945ea9,#e8befd,cs'],
+  // R3 scannées de face (2026-12-09 : comme Noëlle ; masques et calques à compléter à la main)
+  ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cs'],
+  ['GCG01B-C006#3', '#c46756,#ef9b80,cs'],
+  ['GCG01B-C013#3', '#ab8947,#e8c993,cs'],
+  ['GCG01B-C015#3', '#d1d279,#f4e89e,c'],
+  ['GCG01B-C018#3', '#adc46d,#cdea8d,cs'],
+  ['GCG02B-C019#3', '#e3b98c,#facf90,c'],
+  ['GCG02B-C022#3', '#90d4af,#abd7b1,c'],
+  ['GCG02B-C023#3', '#6d80d0,#c0b5f3,cs'],
+  ['GCG02B-C024#3', '#685eae,#a684d0,cs'],
+  ['GCG02B-C025#3', '#b4cc7e,#c7d69d,c'],
+  ['GCG02B-C031#3', '#e0b982,#fad6a0,cs'],
+  ['GCG02B-C033#3', '#97c897,#b6eec1,c'],
 ]);
 // Dorures (demandé le 2026-12-08 : l'or validé sur Noëlle R4, décliné sur toutes les R3 et R4) : un masque par carte
 // (img/<série>/holo/<carte>(<rareté>).dorure.webp ; tools/dorures.py, tools/amazing.py pour Noëlle R4), --am-do, pour

@@ -50,6 +50,7 @@ MARGE = 60
 # encore plus légers ; demandé le 2026-12-09 sur Xingqiu)
 PLIS = .35  # l'éclat des plis des vêtements, discret (« pas trop shiny »)
 SCINTILLE = .85  # l'éclat des lignes brillantes sous un calque « Scintille… »
+DECOR_TRACE = {}  # le décor tel que tracé (évidé), par carte : calques_dessin le remplit
 # (ces réglages sont rangés par clé de CARTES : « <carte> » pour la rareté qu'elle y a, « <carte>#4 » pour l'autre)
 CHEVRONS = {'GCG02B-C022', 'GCG02B-C022#4'}  # fond en chevrons, relevé sur la face (le ciel de Xingqiu R3 ; R4 : le même)
 TISSAGE = {'GCG02B-C022', 'GCG02B-C022#4'}  # tissu dessiné (sergé), pas relevé : vêtements sans gravure nette sur le scan
@@ -352,11 +353,25 @@ def calques_dessin():
         return None
     k = ids.index('perso')
     perso = lit('perso')
+    # un décor évidé (demandé le 2026-12-10 sur Xingqiu R4 : les bulles en anneaux, le bord seul brille) : il brille
+    # comme tracé (DECOR_TRACE), mais il cache ce qu'il couvre comme s'il était plein (sur la carte, la bulle est
+    # opaque : ni contour ni texture du personnage ou du fond dans son trou)
+    def plein(m):
+        z = np.pad(m, 1)
+        cv2.floodFill(z, None, (0, 0), 2)
+        return (z[1:-1, 1:-1] != 2).astype(np.uint8)
     dessus, dessous = np.zeros_like(perso), np.zeros_like(perso)
+    trace_dessus, trace_dessous = np.zeros_like(perso), np.zeros_like(perso)
     for i in ids[k + 1:]:
-        dessus |= lit(i)
+        m = lit(i)
+        trace_dessus |= m
+        dessus |= plein(m)
     for i in ids[:k]:
-        dessous |= lit(i)
+        m = lit(i)
+        trace_dessous |= m
+        dessous |= plein(m)
+    # (dans le trou d'un décor de devant, rien ne brille, pas même le décor de derrière : la bulle le cache)
+    DECOR_TRACE[(am.CARTE, am.RARETE)] = trace_dessus | (trace_dessous & (1 - dessus))
     brillance, sans_traits = np.zeros_like(perso), np.zeros_like(perso)
     for i in brille:
         brillance |= lit(i)
@@ -1465,10 +1480,16 @@ def fais(carte, refaire):
         # les zones « Brillance » ; rien d'autre : plus aucune détection (demandé le 2026-12-09 : « si j'ai setup des
         # layers il faut annuler la détection automatique » ; les traits clairs détectés faisaient briller les yeux,
         # les doigts, le filigrane, le nuage, et doublaient les contours)
-        _, ar_decor, orbes_d = am.cristaux(f, reg, decor=decor & (1 - texture_decor))
+        _, ar_decor, orbes_d = am.cristaux(f, reg, decor=decor & DECOR_TRACE[(am.CARTE, am.RARETE)] & (1 - texture_decor))
         # le personnage passe devant le décor de derrière : la brillance de ce décor s'arrête au bord du personnage
         # (elle débordait d'un px, sur la bande du contour), celle du décor de devant passe sur lui
         hors_perso = (cv2.distanceTransform((1 - perso).astype(np.uint8), cv2.DIST_L2, 5) >= 1).astype(np.float32)
+        # les bulles évidées (des anneaux) brillent à plein comme les bulles pleines (des orbes : ronds une fois remplies)
+        anneaux = am.ronds(dessus) & DECOR_TRACE[(am.CARTE, am.RARETE)] & (1 - orbes_d) & (1 - texture_decor)
+        if anneaux.any():
+            ar_decor = np.maximum(ar_decor, cv2.GaussianBlur(anneaux.astype(np.float32), (0, 0), .7))
+            orbes_d = orbes_d | anneaux
+            print(f'  bulles évidées : {cv2.connectedComponents(anneaux, connectivity=8)[0] - 1} anneau(x), à plein')
         ar_decor = ar_decor * np.maximum(hors_perso, dessus)
         ar_br = am.cristaux(f, reg, decor=brillance)[1] if brillance.any() else np.zeros((H, W), np.float32)
         if CLE in BRILLANCE_DOREE and brillance.any():

@@ -125,31 +125,33 @@ const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // trait imprimé (image contour-couleur, --am-cc ; classe .am-cc) plutôt qu'en arc-en-ciel ; « m » si la grille de sa robe
 // rouge est à part (gravure-maille, --am-gm : calque .am-gm, dorée partout) ; « p » si la gravure du fond part en
 // rayons d'un point de fuite (le ciel de Xingqiu R3), donné en 4e champ (« x% y% » de la carte) : calque .am-pl, une
-// lumière qui descend chaque rayon de la gravure quand la carte bouge. Si ses calques sont publiés, son
+// lumière qui descend chaque rayon de la gravure quand la carte bouge ; « t » si son lineart est fait de texture, à la
+// couleur de ce qu'il borde (classe .am-lt : son reflet blanc adouci, pris dans la couleur du trait ; toutes les cartes
+// depuis le 2026-12-10). Si ses calques sont publiés, son
 // texte est reposé par-dessus le holo (.am-tx : l'image de la carte, découpée par le calque du texte, --am-tx) : la
 // gravure et les traits passent dessous sans s'interrompre ; affichées par les deux outils. Carte en grand seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
 const AMAZING = new Map([
-  ['GCG01B-C014#4', '#b7894f,#e7c885,cm'],
+  ['GCG01B-C014#4', '#b7894f,#e7c885,cmt'],
   // R3 sans scan, d'après la R4 du même personnage (tools/amazing_r3.py ; demandé le 2026-12-09) : à la place du holo de
   // base des R3
-  ['GCG01B-C014#3', '#d6b86d,#e6cc7e,cm'],
-  ['GCG01B-C008#4', '#857cbc,#b9a9e4,cs'],
-  ['GCG01B-C018#4', '#bac971,#cfe986,cs'],
-  ['GCG02B-C023#4', '#808dd8,#bfb5f1,cs'],
-  ['GCG02B-C035#4', '#945ea9,#e8befd,cs'],
+  ['GCG01B-C014#3', '#d6b86d,#e6cc7e,cmt'],
+  ['GCG01B-C008#4', '#857cbc,#b9a9e4,cst'],
+  ['GCG01B-C018#4', '#bac971,#cfe986,cst'],
+  ['GCG02B-C023#4', '#808dd8,#bfb5f1,cst'],
+  ['GCG02B-C035#4', '#945ea9,#e8befd,cst'],
   // R3 scannées de face (2026-12-09 : comme Noëlle ; masques et calques à compléter à la main)
-  ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cs'],
-  ['GCG01B-C006#3', '#c46756,#ef9b80,cs'],
-  ['GCG01B-C013#3', '#ab8947,#e8c993,cs'],
-  ['GCG01B-C015#3', '#d1d279,#f4e89e,c'],
-  ['GCG01B-C018#3', '#adc46d,#cdea8d,cs'],
-  ['GCG02B-C019#3', '#e3b98c,#facf90,c'],
-  ['GCG02B-C022#3', '#90d4af,#abd7b1,cp,100.3% -53.1%'],
-  ['GCG02B-C023#3', '#6d80d0,#c0b5f3,cs'],
-  ['GCG02B-C024#3', '#685eae,#a684d0,cs'],
-  ['GCG02B-C025#3', '#b4cc7e,#c7d69d,c'],
-  ['GCG02B-C031#3', '#e0b982,#fad6a0,cs'],
-  ['GCG02B-C033#3', '#97c897,#b6eec1,c'],
+  ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cst'],
+  ['GCG01B-C006#3', '#c46756,#ef9b80,cst'],
+  ['GCG01B-C013#3', '#ab8947,#e8c993,cst'],
+  ['GCG01B-C015#3', '#d1d279,#f4e89e,ct'],
+  ['GCG01B-C018#3', '#adc46d,#cdea8d,cst'],
+  ['GCG02B-C019#3', '#e3b98c,#facf90,ct'],
+  ['GCG02B-C022#3', '#90d4af,#abd7b1,cpt,100.3% -53.1%'],
+  ['GCG02B-C023#3', '#6d80d0,#c0b5f3,cst'],
+  ['GCG02B-C024#3', '#685eae,#a684d0,cst'],
+  ['GCG02B-C025#3', '#b4cc7e,#c7d69d,ct'],
+  ['GCG02B-C031#3', '#e0b982,#fad6a0,cst'],
+  ['GCG02B-C033#3', '#97c897,#b6eec1,ct'],
 ]);
 // Dorures (demandé le 2026-12-08 : l'or validé sur Noëlle R4, décliné sur toutes les R3 et R4) : un masque par carte
 // (img/<série>/holo/<carte>(<rareté>).dorure.webp ; tools/dorures.py, tools/amazing.py pour Noëlle R4), --am-do, pour
@@ -247,7 +249,7 @@ function faceHtml(card, g, { big = false } = {}) {
     const amHtml = am && big ? `<i class="am-gr"></i>${amPl}<i class="am-gp"></i>${amGm}<i class="am-ar"></i><i class="am-tr"></i><i class="am-ct"></i>${amTx}` : '';
     const dor = big && hasDorure(card.id, g);
     return `
-    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}${dor ? ' dor' : ''}"${shine.style}>
+    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}${amPlus.includes('t') ? ' am-lt' : ''}${dor ? ' dor' : ''}"${shine.style}>
       ${imgs}
       <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}${dor ? '<i class="am-do"></i>' : ''}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card, g)}
     </div>`;

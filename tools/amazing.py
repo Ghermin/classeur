@@ -1533,6 +1533,15 @@ def main():
     gravure = np.maximum(fond_g * hors_perso * pres * sans_orbes, robe) * dessus * sans_cristaux * (1 - lineart)
     # sur le personnage (robe, tablier…), à part : un reflet discret (demandé le 2026-12-08)
     dans_perso = cv2.GaussianBlur((perso * (cr == 0)).astype(np.float32), (0, 0), 1.5)
+    # le lineart par la texture (demandé le 2026-12-10 : la méthode de Xingqiu R3, amazing_faces.lineart_texture, sur
+    # toutes les R3 et R4) : sur la bande du contour et des traits, des hachures au pas de la gravure, à la couleur de
+    # ce qu'ils bordent ; ni gravure ni foil dessous
+    sys.modules.setdefault('amazing', sys.modules[__name__])  # (amazing_faces lit ce module-ci)
+    import amazing_faces as af
+    cc = couleur_trait(f, np.maximum(ct, tr) * dessus)
+    ct, tr, cc, bande_l = af.lineart_pose(f, ct * dessus, tr * dessus, perso, vis, PERIODE, libre * dessus, cc, v={})
+    gravure = gravure * (1 - bande_l)
+    lineart = np.maximum(lineart, bande_l)
     sauve(gravure * (1 - dans_perso), 'gravure')
     # la grille de la robe rouge à part (demandé le 2026-12-09 : dorée partout ; dans le reverse holo de la gravure du
     # personnage, son niveau unique s'éteignait d'un bloc sous l'anneau sombre autour du pointeur) : calque .am-gm
@@ -1543,7 +1552,7 @@ def main():
     sauve(foil(gravure.astype(np.float32), (noire > .5).astype(np.uint8)) * (1 - rouge) * (1 - lineart), 'gravure-foil')
     sauve(ct * dessus, 'contour')
     # la couleur du trait imprimé, le long du contour et des traits intérieurs (les deux calques la prennent)
-    sauve_couleur(couleur_trait(f, np.maximum(ct, tr) * dessus), 'contour-couleur')
+    sauve_couleur(cc, 'contour-couleur')
     sauve(tr * dessus, 'traits')
     sauve(ar * dessus, 'aretes')
     sauve(do, 'dorure')
@@ -1558,7 +1567,7 @@ def main():
     jd = np.median(f[jaunes].reshape(-1, 3), axis=0)[::-1]
     cc = np.median(f[(cr > 0) & (orbes == 0) & (libre > .5)].reshape(-1, 3), axis=0)[::-1]
     hexa = lambda c: '#' + ''.join(f'{int(v):02x}' for v in c)
-    print(f"AMAZING : ['{CARTE}#4', '{hexa(jd)},{hexa(cc)},cm']")
+    print(f"AMAZING : ['{CARTE}#4', '{hexa(jd)},{hexa(cc)},cmt']")
 
 
 if __name__ == '__main__':

@@ -344,6 +344,14 @@ def une(cid):
     dans_perso = cv2.GaussianBlur(dans.astype(np.float32), (0, 0), 1.5)
     g_perso = robe * loin_traits * dans_perso * FORCE_PERSO
 
+    # le lineart par la texture (demandé le 2026-12-10 : la méthode de Xingqiu R3, amazing_faces.lineart_texture, sur
+    # toutes les R3 et R4) : sur la bande du contour et des traits, la texture de dessous (les hachures de chaque
+    # zone), à la couleur de ce qu'ils bordent ; ni gravure ni foil dessous
+    import amazing_faces as af
+    libre_t = (1 - cv2.dilate(texte, np.ones((5, 5)))) * dessus
+    cc = am.couleur_trait(f, np.maximum(ct, tr) * dessus)
+    ct, tr, cc, bande_l = af.lineart_pose(f, ct * dessus, tr * dessus, perso, vis, am.PERIODE, libre_t, cc, tissu=hach * dans, v={})
+    lineart = np.maximum(lineart, bande_l)
     sans_decor = 1 - cv2.GaussianBlur(decor_tout.astype(np.float32), (0, 0), 1.5)
     gravure = np.maximum(g_fond, g_perso) * dessus * (1 - lineart) * np.maximum(sans_decor, dans_perso)
     am.sauve(gravure * (1 - dans_perso), 'gravure')
@@ -354,7 +362,7 @@ def une(cid):
     foil = am.foil(gravure.astype(np.float32), (noire > .5).astype(np.uint8)) * dans_perso + foil_fond * (1 - dans_perso)
     am.sauve(foil * (1 - rouge) * (1 - lineart), 'gravure-foil')
     am.sauve(ct * dessus, 'contour')
-    am.sauve_couleur(am.couleur_trait(f, np.maximum(ct, tr) * dessus), 'contour-couleur')
+    am.sauve_couleur(cc, 'contour-couleur')
     am.sauve(tr * dessus, 'traits')
     am.sauve(np.zeros((H, W), np.float32), 'aretes')
     am.garde(perso.astype(np.float32), 'silhouette')
@@ -364,9 +372,9 @@ def une(cid):
     libre = (texte < .3) & (autres < .5)
     jaunes = (teinte > 70) & (teinte < 100) & (chroma > 35) & libre & (perso == 0)
     jd = np.median(f[jaunes].reshape(-1, 3), axis=0)[::-1]
-    cc = np.median(f[(decor_tout > 0) & libre].reshape(-1, 3), axis=0)[::-1]
+    c_dec = np.median(f[(decor_tout > 0) & libre].reshape(-1, 3), axis=0)[::-1]
     hexa = lambda c: '#' + ''.join(f'{int(v):02x}' for v in c)
-    print(f"AMAZING : ['{cid}#3', '{hexa(jd)},{hexa(cc)},cm']")
+    print(f"AMAZING : ['{cid}#3', '{hexa(jd)},{hexa(c_dec)},cmt']")
 
 
 if __name__ == '__main__':

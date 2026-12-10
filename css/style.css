@@ -718,6 +718,18 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   mix-blend-mode: normal;
 }
 .cf.big.am.am-cc .am-ct { opacity: calc(.85 + var(--am) * .15); }
+.cf.big.am.am-cc.am-lt :is(.am-tr, .am-ct) {
+  /* lineart fait de texture (« t » dans AMAZING, Xingqiu R3, demandé le 2026-12-10 : « réduire le flash ou le rendre
+     plus de la couleur de la bordure à laquelle il se touche ») : l'éclat sous la lumière et la bande qui glisse ne
+     sont plus du blanc ajouté (screen) mais une lumière en soft-light, qui éclaircit le trait dans sa propre teinte */
+  background-image:
+    radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / calc(.35 + var(--hyp) * .3)) 0%, rgb(255 255 255 / calc(.08 + var(--hyp) * .12)) 6cqi, transparent 15cqi),
+    linear-gradient(115deg, transparent 46.5%, rgb(255 255 255 / .3) 49%, rgb(255 255 255 / .6) 50%, rgb(255 255 255 / .3) 51%, transparent 53.5%),
+    linear-gradient(115deg, #4f4f4f 0%, #878787 7%, #aaaaaa 11%, #757575 16%, #4f4f4f 24%, #7c7c7c 31%, #9f9f9f 36%, #b2b2b2 39%, #767676 45%,
+      #4f4f4f 52%, #8d8d8d 60%, #acacac 64%, #6a6a6a 71%, #4f4f4f 78%, #868686 86%, #a6a6a6 91%, #4f4f4f 100%),
+    var(--am-cc);
+  background-blend-mode: soft-light, soft-light, hard-light, normal;
+}
 .cf.big.am.am-cc .am-tr { opacity: calc(.6 + var(--am) * .3); }
 .cf.big.am .am-tx {
   /* le texte de la carte, reposé par-dessus le holo (demandé le 2026-12-08 : la gravure et les traits passent sous le

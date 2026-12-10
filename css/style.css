@@ -545,7 +545,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
     hsl(250 100% 93%) 67%, hsl(310 100% 92%) 84%, hsl(350 100% 92%) 100%);
 }
 .cf.big.dor { --am: clamp(.35, calc(.3 + var(--hyp) * 1.1), 1); }
-.cf.big.am :is(.am-gr, .am-gp, .am-gm, .am-ar, .am-tr, .am-ct, .am-tx), .cf.big.dor .am-do {
+.cf.big.am :is(.am-gr, .am-gp, .am-gm, .am-ar, .am-db, .am-tr, .am-ct, .am-tx), .cf.big.dor .am-do {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
 }
 .cf.big.am .am-gr {
@@ -651,7 +651,20 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask: var(--am-gm) center / 100% 100% no-repeat;
   mask: var(--am-gm) center / 100% 100% no-repeat;
 }
-.cf.big.am .am-ar {
+.cf.big.am .am-db {
+  /* le décor texturé (« b » dans AMAZING : les épées d'eau de Xingqiu R4, demandé le 2026-12-10 : « du décor qui prendra
+     une texture bleue ») : le même métal irisé que les arêtes, dans la couleur de son décor (--am-b) */
+  --am-c: var(--am-b);
+  -webkit-mask: var(--am-db) center / 100% 100% no-repeat;
+  mask: var(--am-db) center / 100% 100% no-repeat;
+}
+.cf.big.am i.am-db {
+  /* plus shiny que les arêtes (demandé le 2026-12-10) : opaque, plus lumineux et bien plus vif (en screen, le bleu clair
+     de l'eau virait au blanc) ; « i » : passe avant la règle commune aux arêtes, plus bas */
+  opacity: 1;
+  filter: brightness(1.12) saturate(1.8) contrast(1.1);
+}
+.cf.big.am :is(.am-ar, .am-db) {
   /* métal irisé, comme le contour (.am-ct) : la couleur des cristaux du foncé au clair, avec des reflets nacrés (rose,
      menthe, ciel pâles) en bandes qui glissent nettement quand on bouge la carte ; une bande blanche étroite et un éclat
      sous la lumière, comme le liseré des R2 */
@@ -670,6 +683,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   background-size: 400% 400%, 100% 100%, 300% 300%, 350% 350%;
   background-position: calc(50% + (50% - var(--bgx)) * 2.5) calc(50% + (50% - var(--bgy)) * 2.5), 0 0, var(--bgx) var(--bgy), calc(50% + (50% - var(--bgx)) * 1.8) calc(50% + (50% - var(--bgy)) * 1.8);
   opacity: calc(.75 + var(--am) * .25);
+}
+.cf.big.am .am-ar {
   -webkit-mask: var(--am-ar) center / 100% 100% no-repeat;
   mask: var(--am-ar) center / 100% 100% no-repeat;
 }
@@ -765,7 +780,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    neutre (le color-dodge ne fait rien sur du noir) et seuls les effets du holo restent, à leur place (--fm) : l'arc-en-
    ciel des R1 / R3 / R4 (.holo, .tint, .foil, .rim), le cosmos des R2 (.foil) et leur liseré qui brille (.lisere) ; pas
    la lumière du curseur (.glare, .sheen). Les calques cochés en même temps passent par-dessus. */
-dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-pl, .am-gp, .am-gm, .am-ar, .am-tr, .am-ct, .am-tx, .am-do) { visibility: hidden; }
+dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-pl, .am-gp, .am-gm, .am-ar, .am-db, .am-tr, .am-ct, .am-tx, .am-do) { visibility: hidden; }
 dialog.zoom.show-m .cf.has-photo {
   background: #808080;
   /* plus contrasté que sur la carte, pour bien le voir (demandé le 2026-12-08) : le cosmos des R2 à pleine force */
@@ -773,7 +788,7 @@ dialog.zoom.show-m .cf.has-photo {
   --g-on: 1; --g-lum: 1.43;
 }
 dialog.zoom.show-m .cf.has-photo .cf-photo { visibility: hidden; }
-dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-pl, .am-gp, .am-gm, .am-ar, .am-tr, .am-ct, .am-do) { visibility: visible; }
+dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-pl, .am-gp, .am-gm, .am-ar, .am-db, .am-tr, .am-ct, .am-do) { visibility: visible; }
 
 /* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère
    de la vue « Masques » seulement (pas des couleurs du décor). */

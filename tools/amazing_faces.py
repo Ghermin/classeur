@@ -50,20 +50,34 @@ MARGE = 60
 # encore plus légers ; demandé le 2026-12-09 sur Xingqiu)
 PLIS = .35  # l'éclat des plis des vêtements, discret (« pas trop shiny »)
 SCINTILLE = .85  # l'éclat des lignes brillantes sous un calque « Scintille… »
-CHEVRONS = {'GCG02B-C022'}  # fond en chevrons, relevé sur la face (le ciel de Xingqiu R3)
-TISSAGE = {'GCG02B-C022'}  # tissu dessiné (sergé), pas relevé : vêtements sans gravure nette sur le scan
+# (ces réglages sont rangés par clé de CARTES : « <carte> » pour la rareté qu'elle y a, « <carte>#4 » pour l'autre)
+CHEVRONS = {'GCG02B-C022', 'GCG02B-C022#4'}  # fond en chevrons, relevé sur la face (le ciel de Xingqiu R3 ; R4 : le même)
+TISSAGE = {'GCG02B-C022', 'GCG02B-C022#4'}  # tissu dessiné (sergé), pas relevé : vêtements sans gravure nette sur le scan
 FORCE_TISSU = .5  # la texture tissu du personnage, quand la carte a ses calques (« pas trop de brillance dessus »)
 # lineart par la texture (essai demandé le 2026-12-10 sur Xingqiu R3, comme son épée, puis le même jour sur toutes
 # les R3 et R4 « amazing ») : contour et traits intérieurs ne sont plus tracés dans leur couleur ; sur leur bande, la
 # texture de dessous brille à plein ; LINEART_CREUX : le niveau entre ses lignes (l'épée : ,75)
 LINEART_CREUX = .55
-BRILLANCE_DOREE = {'GCG02B-C022'}  # un calque « Brillance… » ne brille que sur son or (le nœud de Xingqiu R3)
+BRILLANCE_DOREE = {'GCG02B-C022', 'GCG02B-C022#4'}  # un calque « Brillance… » ne brille que sur son or (le nœud de Xingqiu R3)
 VISAGES = {
     'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462), peau=[(670, 430, 765, 640)], plis=570, sol=1420,
                         # pas de tissu (TISSAGE) : les cheveux (le bleu sombre dans ce rectangle), le livre, la main
                         cheveux=(590, 220, 1010, 580), livre=[(860, 520), (1080, 455), (1140, 600), (1120, 700), (960, 770), (870, 640)],
                         main=(880, 680, 1010, 940),
                         sans_dorure=[(215, 860, 330, 1140), (440, 1240, 535, 1300)], plastron=(650, 690, 800, 1010)),  # peau : le cou ; plis : sous les cheveux ; sans_dorure : la breloque de la manche, deux pièces du galon de l'ourlet ; plastron : le jabot blanc et ses brandebourgs, sans traits
+    # Xingqiu R4 (2026-12-10) : une autre illustration ; les sourcils sont sous la frange (son bord), pas de livre ; sol :
+    # là où la brume et la mer commencent
+    'GCG02B-C022#4': dict(visage=(650, 380, 860, 600), sourcils=(680, 425, 840, 452), peau=[(690, 560, 790, 635)], plis=600, sol=1300,
+                          cheveux=(500, 230, 940, 570), plastron=(690, 730, 870, 1010),
+                          # dorures : les nuages de la cape (épais) remplis, les galons fins sur le bleu marine relevés ;
+                          # ondes : l'ovale dessiné dans l'eau à ses pieds (ajusté sur ses arcs : centre, demi-axes, angle)
+                          dorure_max=40, dorure_fine=True, dorure_relative=True, galons=6, bijou_or=True,
+                          # la lame (pour son contour, sans calque Scintille) : son axe et sa demi-largeur, mesurés sur
+                          # l'ancien calque ; son contour plus large (9 px) et plus brillant
+                          lame=dict(centre=(87.6, 857.4), axe=(.7225, .6914), demi=62, fin=190),
+                          contour_lame=3, eclat_lame=1.0, clarte_lame=235,
+                          sans_effet=(318, 995, 420, 1095),  # le pommeau
+                          ondes=dict(centre=(666, 1756), axes=(709, 220), angle=5.0, periode=350.0)),
 }
 
 CARTES = {
@@ -85,6 +99,9 @@ CARTES = {
     'GCG02B-C025': dict(r=3, face=(FACES_R3B, (3345, 5006, 6410, 9239)), dos2=(DOS2_D, (326, 711, 4586, 3774))),
     'GCG02B-C031': dict(r=3, face=(FACES_R3B, (106, 4961, 3216, 9269)), dos2=(DOS2_D, (263, 7271, 4619, 10414))),
     'GCG02B-C033': dict(r=3, face=(FACES_R3B, (6605, 9311, 9693, 13548)), dos2=(DOS2_D, (351, 4047, 4656, 7175))),
+    # sans scan (demandé le 2026-12-10, Xingqiu R4 : l'utilisateur n'a pas la carte) : les textures de la carte
+    # `depuis` (sa R3) : le ciel en rayons, relevé sur sa face, et la période de sa gravure ; le tissu est dessiné
+    'GCG02B-C022#4': dict(r=4, depuis='GCG02B-C022'),
 }
 
 
@@ -314,7 +331,16 @@ def calques_dessin():
     sans = {c['id'] for c in calques if nom(c).startswith('sans trait')}
     sans_tex = {c['id'] for c in calques if nom(c).startswith('sans texture')}
     scint = {c['id'] for c in calques if nom(c).startswith('scintill')}
-    ids = [c['id'] for c in calques if c['id'] not in brille | sans | sans_tex | scint]
+    # un décor nommé « Décor texturé… » (demandé le 2026-12-10 sur Xingqiu R4 : ses épées d'eau, du décor qui prend
+    # une texture bleue) : un décor comme les autres, mais texturé dans sa couleur (decor-texture) plutôt que brillant
+    # comme les cristaux
+    # (ou un calque d'épées d'eau, nommé ainsi par l'utilisateur : « Epee eau front », « Epees eau fond »)
+    import unicodedata
+    plat = lambda c: ''.join(ch for ch in unicodedata.normalize('NFD', nom(c)) if not unicodedata.combining(ch)).replace("d'", '')
+    textur = {c['id'] for c in calques if plat(c).startswith('decor textur') or re.match(r'epees? +eau', plat(c))}
+    # (les calques de traits « Contour… » et « Gravure… » ne sont pas du décor : lus à part, par traces_dessines)
+    traits_d = {c['id'] for c in calques if plat(c).startswith(('contour', 'gravure'))}
+    ids = [c['id'] for c in calques if c['id'] not in brille | sans | sans_tex | scint | traits_d]
 
     def lit(i):
         q = d / f'{am.CARTE}({am.RARETE}).{i}.png'
@@ -342,7 +368,71 @@ def calques_dessin():
     scintille = np.zeros_like(perso)
     for i in scint:
         scintille |= lit(i)
-    return perso, dessus, dessous & (perso == 0), brillance, sans_traits, sans_texture, scintille
+    texture_decor = np.zeros_like(perso)
+    for i in textur:
+        texture_decor |= lit(i)
+    return perso, dessus, dessous & (perso == 0), brillance, sans_traits, sans_texture, scintille, texture_decor
+
+
+def trace_objet(o, img, epaisseur):
+    """Un tracé de plume de l'outil des masques (points [x, y, poignée d'entrée dx dy, poignée de sortie dx dy],
+    segments droits ou courbes de Bézier) dessiné en trait d'`epaisseur` px, lissé, dans img (W × H, float)."""
+    pts = o.get('pts') or []
+    if len(pts) < 2:
+        return
+    seq = list(zip(pts, pts[1:])) + ([(pts[-1], pts[0])] if o.get('closed') else [])
+    ligne = []
+    for a, b in seq:
+        a = list(a) + [0] * (6 - len(a))
+        b = list(b) + [0] * (6 - len(b))
+        p0, p3 = np.array(a[:2], float), np.array(b[:2], float)
+        if a[4] or a[5] or b[2] or b[3]:
+            p1, p2 = p0 + np.array(a[4:6], float), p3 + np.array(b[2:4], float)
+            t = np.linspace(0, 1, max(8, int(np.hypot(*(p3 - p0)) / 2)))[:, None]
+            q = (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3
+        else:
+            q = np.stack([p0, p3])
+        ligne.extend(q if not ligne else q[1:])
+    sx, sy = W / 1376, H / 1920
+    q = np.round(np.array(ligne) * [sx * 4, sy * 4]).astype(np.int32)
+    m = np.zeros((H, W), np.uint8)
+    cv2.polylines(m, [q], False, 255, max(1, int(round(epaisseur))), lineType=cv2.LINE_AA, shift=2)
+    np.maximum(img, m.astype(np.float32) / 255, out=img)
+
+
+def traces_dessines():
+    """Les traits tracés à la main (demandé le 2026-12-10 sur Xingqiu R4 : « est-ce que tu veux que je trace les traits
+    de contour, puis de gravure pour l'épée, dans l'éditeur ? ») : les calques nommés « Contour… » et « Gravure… », lus
+    dans le JSON de l'outil (un tracé ouvert n'est pas dans le PNG du calque, qui ne garde que les formes fermées).
+    Rend (contour, gravure, zones de gravure) : les tracés de « Contour » en traits de 3 px (le contour lumineux, à la
+    place du contour trouvé tout près) ; ceux de « Gravure » en traits de 1,6 px (des lignes de gravure brillantes, à
+    la place des rayures automatiques de la lame), et ses formes fermées assez larges en zones à rayer comme
+    « Scintille »."""
+    d = am.ROOT / 'tools' / '.cache' / 'masques' / 'dessin'
+    j = d / f'{am.CARTE}({am.RARETE}).json'
+    cont, grav, zones = (np.zeros((H, W), np.float32) for _ in range(3))
+    if not j.exists():
+        return cont, grav, zones
+    import unicodedata
+    for c in json.loads(j.read_text(encoding='utf-8'))['calques']:
+        n = ''.join(ch for ch in unicodedata.normalize('NFD', c.get('nom', '').strip().lower()) if not unicodedata.combining(ch))
+        if not n.startswith(('contour', 'gravure')):
+            continue
+        for o in c.get('objs', []):
+            if o.get('t') != 'path' or o.get('add') is False:
+                continue
+            if n.startswith('contour'):
+                trace_objet(o, cont, 3)
+                continue
+            if o.get('closed') and len(o.get('pts', [])) >= 3:
+                continue  # une forme fermée : une zone à rayer, lue dans le PNG du calque (l'outil la remplit)
+            trace_objet(o, grav, 1.6)
+        if n.startswith('gravure'):
+            q = d / f'{am.CARTE}({am.RARETE}).{c["id"]}.png'
+            if q.exists():
+                m = cv2.imdecode(np.fromfile(str(q), np.uint8), cv2.IMREAD_GRAYSCALE)
+                np.maximum(zones, (cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR) > 127).astype(np.float32), out=zones)
+    return cont, grav, zones
 
 
 def couleur_contour(f, ct, tr, perso, libre):
@@ -463,7 +553,36 @@ def le_long_des_rayons(im, vp, sig_r=40.0, sig_a=2.5):
     return cv2.remap(pol, ((ra - a0) / (a1 - a0) * (na - 1)).astype(np.float32), (rd - r0).astype(np.float32), cv2.INTER_LINEAR)
 
 
-def chevrons(tex, poids, lam):
+def comble_rayons(lab, vp):
+    """Les trous d'une carte d'étiquettes (−1) comblés le long des rayons partis de vp (Xingqiu R4, 2026-12-10 : son ciel
+    vient de la R3, où le personnage, ailleurs, laissait des trous ; comblés par la plus proche, ils faisaient des
+    plaques au lieu de colonnes droites) : en coordonnées polaires autour de vp, chaque trou prend l'étiquette la plus
+    proche sur son rayon ; ce qui reste (un rayon sans rien) garde −1."""
+    vx, vy = vp
+    coins = np.array([[0, 0], [W, 0], [0, H], [W, H]], np.float32)
+    r = np.hypot(coins[:, 0] - vx, coins[:, 1] - vy)
+    a = np.arctan2(coins[:, 1] - vy, coins[:, 0] - vx)
+    r0, r1 = max(r.min() - 50, 1), r.max() + 50
+    a0, a1 = a.min() - .02, a.max() + .02
+    na, nr = int((a1 - a0) * (r0 + r1) / 2) + 1, int(r1 - r0) + 1
+    aa, rr = np.meshgrid(np.linspace(a0, a1, na, dtype=np.float32), np.linspace(r0, r1, nr, dtype=np.float32))
+    pol = cv2.remap((lab + 1).astype(np.float32), (vx + rr * np.cos(aa)).astype(np.float32), (vy + rr * np.sin(aa)).astype(np.float32),
+                    cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    ok = pol > 0
+    i = np.arange(nr)[:, None]
+    av = np.maximum.accumulate(np.where(ok, i, -10 ** 6), 0)
+    ap = np.minimum.accumulate(np.where(ok, i, 10 ** 6)[::-1], 0)[::-1]
+    src = np.where(i - av <= ap - i, av, ap)
+    tient = (src >= 0) & (src < nr)
+    plein = np.where(tient, np.take_along_axis(pol, np.clip(src, 0, nr - 1), 0), 0)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    ra = np.arctan2(yy - vy, xx - vx)
+    rd = np.hypot(xx - vx, yy - vy)
+    dos = cv2.remap(plein.astype(np.float32), ((ra - a0) / (a1 - a0) * (na - 1)).astype(np.float32), (rd - r0).astype(np.float32), cv2.INTER_NEAREST)
+    return np.where(lab < 0, np.rint(dos).astype(np.int32) - 1, lab)
+
+
+def chevrons(tex, poids, lam, rayons=False):
     """Le fond gravé en chevrons du ciel de Xingqiu R3, relevé sur la face et redessiné au propre (comme la maille de
     Noëlle R3, `maille_nette` : des lignes droites, nettes, plutôt que la phase du scan, ondulée et cassée aux joints).
     Mesuré le 2026-12-09 (tenseur de structure, σ 4 px, sur le ciel) : des colonnes de 30 à 40 px, le long de rayons partis
@@ -504,6 +623,8 @@ def chevrons(tex, poids, lam):
         for q in range(1, nb):
             if st[q, 4] < 800:
                 lab[lbl == q] = -1
+    if rayons:  # (une autre carte reprend ce ciel : ses trous le long des rayons)
+        lab = comble_rayons(lab, vp)
     vide = (lab < 0).astype(np.uint8)
     if vide.any():
         _, idx = cv2.distanceTransformWithLabels(vide, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
@@ -537,6 +658,92 @@ def chevrons(tex, poids, lam):
     return out, ang, lab, vp
 
 
+def ondes(o, lam, largeur=34.0, morceau=70.0, alpha=60.0, graine=7):
+    """Des ondes qui se propagent dans l'eau (Xingqiu R4, demandé le 2026-12-10), gravées comme le ciel en chevrons :
+    des anneaux elliptiques autour du centre de l'ovale dessiné dans l'eau (`o` : centre, demi-axes, angle en degrés),
+    de `largeur` px sur le petit axe (la perspective de l'eau les étire sur le grand), coupés en morceaux d'environ
+    `morceau` px ; dans chacun, des rayures droites au pas de la gravure, à ±`alpha`° de la tangente de l'anneau, le
+    sens alterné d'un morceau à l'autre et d'un anneau à l'autre (des chevrons qui tournent avec l'onde). Rend les
+    lignes (0 à 1) et le rayon de chaque pixel (px sur le petit axe), pour la lumière qui part du centre."""
+    cx, cy = o['centre']
+    a, b = o['axes']
+    t = np.radians(o.get('angle', 0.0))
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    dx, dy = xx - cx, yy - cy
+    u = dx * np.cos(t) + dy * np.sin(t)
+    v = -dx * np.sin(t) + dy * np.cos(t)
+    rho = np.sqrt((u / a) ** 2 + (v / b) ** 2)
+    th = np.arctan2(v / b, u / a)
+    r_px = rho * b
+    k = np.floor(r_px / largeur).astype(np.int32)
+    rng = np.random.default_rng(graine)
+    nk = int(k.max()) + 1
+    # morceaux : le tour de l'anneau (ellipse de demi-axes rho a, rho b) en morceaux de ~`morceau` px
+    rm = (np.arange(nk) + .5) * largeur / b
+    tour = np.pi * (3 * (a + b) - np.sqrt((3 * a + b) * (a + 3 * b))) * rm
+    n_m = np.maximum(3, np.round(tour / morceau)).astype(np.int32)
+    dec = rng.random(nk).astype(np.float32)
+    j = np.floor(((th + np.pi) / (2 * np.pi) * n_m[k] + dec[k])).astype(np.int32) % n_m[k]
+    lbl = k * 10000 + j
+    uniq, inv = np.unique(lbl.ravel(), return_inverse=True)
+    inv = inv.reshape(H, W)
+    cnt = np.bincount(inv.ravel())
+    mx_ = np.bincount(inv.ravel(), xx.ravel()) / cnt
+    my_ = np.bincount(inv.ravel(), yy.ravel()) / cnt
+    # au centre du morceau : la normale de l'anneau (gradient de rho), tournée de ±(90 − alpha)° : les rayures font
+    # alpha° avec la tangente
+    du, dv = (mx_ - cx) * np.cos(t) + (my_ - cy) * np.sin(t), -(mx_ - cx) * np.sin(t) + (my_ - cy) * np.cos(t)
+    gu, gv = du / a ** 2, dv / b ** 2
+    gx_, gy_ = gu * np.cos(t) - gv * np.sin(t), gu * np.sin(t) + gv * np.cos(t)
+    nrm = np.arctan2(gy_, gx_)
+    kk, jj = uniq // 10000, uniq % 10000
+    signe = np.where((kk + jj) % 2 == 0, 1.0, -1.0)
+    ang = nrm + signe * np.radians(90.0 - alpha)
+    ph0 = rng.random(len(uniq))
+    nx_, ny_ = np.cos(ang)[inv], np.sin(ang)[inv]
+    c = np.cos(2 * np.pi * ((xx * nx_ + yy * ny_) / lam + ph0[inv]))
+    return np.clip((c - .5) / .5 * 1.6, 0, 1).astype(np.float32), r_px.astype(np.float32)
+
+
+def eau(zone, lam, graine=11):
+    """La texture aquatique d'un décor d'eau (les épées d'eau de Xingqiu R4, demandé le 2026-12-10 : « essayer de faire
+    un effet aquatique sur les épées d'eau ») : des lignes fines le long de chaque forme (son grand axe), au pas de la
+    gravure, ondulées comme un reflet dans l'eau (deux houles le long de la forme), et par-dessus le réseau des
+    caustiques (les bords de cellules d'environ 26 px, déformés) ; rend 0 à 1."""
+    out = np.zeros((H, W), np.float32)
+    rng = np.random.default_rng(graine)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    n, lbl = cv2.connectedComponents(zone.astype(np.uint8), 8)
+    for i in range(1, n):
+        ys, xs = np.nonzero(lbl == i)
+        if len(xs) < 50:
+            continue
+        _, vecs = cv2.PCACompute(np.stack([xs, ys], 1).astype(np.float32), mean=None)
+        ax = vecs[0]
+        le_long = xx * ax[0] + yy * ax[1]
+        p1, p2 = rng.random(2) * 2 * np.pi
+        d = (xx * -ax[1] + yy * ax[0] + 3.0 * np.sin(2 * np.pi * le_long / 55 + p1) + 1.5 * np.sin(2 * np.pi * le_long / 23 + p2)) / lam
+        out = np.where(lbl == i, np.clip((np.cos(2 * np.pi * d) - .5) / .5, 0, 1), out)
+    # caustiques : les bords des cellules de Voronoï de graines posées en grille déformée, dans des coordonnées ondulées
+    ys, xs = np.nonzero(zone)
+    if len(xs):
+        pas = 26
+        gx, gy = np.meshgrid(np.arange(xs.min() - pas, xs.max() + pas, pas), np.arange(ys.min() - pas, ys.max() + pas, pas))
+        gx = (gx + rng.uniform(-.4, .4, gx.shape) * pas).astype(np.int32)
+        gy = (gy + rng.uniform(-.4, .4, gy.shape) * pas).astype(np.int32)
+        ok = (gx >= 0) & (gx < W) & (gy >= 0) & (gy < H)
+        graines = np.ones((H, W), np.uint8)
+        graines[gy[ok], gx[ok]] = 0
+        _, lab_v = cv2.distanceTransformWithLabels(graines, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_CCOMP)
+        mx = (xx + 4 * np.sin(yy / 17)).astype(np.float32)
+        my = (yy + 4 * np.sin(xx / 13)).astype(np.float32)
+        lab_v = cv2.remap(lab_v.astype(np.float32), mx, my, cv2.INTER_NEAREST)
+        bord = (cv2.morphologyEx(lab_v, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0).astype(np.float32)
+        web = cv2.GaussianBlur(bord, (0, 0), .8) * (zone > 0)
+        out = np.maximum(out * .8, np.clip(web * 1.3, 0, 1))
+    return out
+
+
 def tissage(f, perso, sans_texture, pas=6.0):
     """Une texture de tissu dessinée au propre (demandé le 2026-12-09 sur Xingqiu R3 : « ajuste les textures de ses
     vêtements, là on dirait un brouillon, fais plus un style tissu ») : sur le scan, ses vêtements sombres ne montrent
@@ -549,7 +756,7 @@ def tissage(f, perso, sans_texture, pas=6.0):
     zp = am.ROOT / 'tools' / '.cache' / 'zones' / f'{am.CARTE}({am.RARETE}).gros.png'
     dans = ((perso > 0) & (sans_texture == 0)).astype(np.uint8)
     # ce qui n'est pas du tissu : cheveux, livre, main (VISAGES)
-    v = VISAGES.get(am.CARTE, {})
+    v = VISAGES.get(CLE, {})
     lab_f = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1.5), cv2.COLOR_BGR2LAB).astype(np.float32)
     pas_tissu = np.zeros((H, W), np.uint8)
     if 'cheveux' in v:
@@ -694,7 +901,7 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     brillance = vide if brillance is None else brillance
     sans_texture = vide if sans_texture is None else sans_texture
     tissu = vide.astype(np.float32) if tissu is None else tissu
-    v = VISAGES.get(am.CARTE, {}) if v is None else v
+    v = VISAGES.get(CLE, {}) if v is None else v
     lab = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1.2), cv2.COLOR_BGR2LAB).astype(np.float32)
     rect = lambda r: (lambda m: (m.__setitem__((slice(r[1], r[3]), slice(r[0], r[2])), 1), m)[1])(np.zeros((H, W), np.uint8))
     # le visage : ses traits restent tracés, sauf le bord des cheveux (bleu sombre), hors des sourcils
@@ -754,6 +961,34 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     dore &= (cv2.dilate((vis > .3).astype(np.uint8), np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
     dore &= (cv2.dilate(brillance, np.ones((5, 5), np.uint8)) == 0).astype(np.uint8) & (cv2.dilate(scintille, np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
     dore = cv2.morphologyEx(dore, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    if v.get('dorure_fine'):
+        # les galons dorés fins sur le bleu marine (relevé le 2026-12-10 sur Xingqiu R4 : « rendre les dorures des
+        # vêtements dorées aussi sur les parties bleues ») : deux à trois px d'or, mêlés au bleu par le lissage, sous le
+        # seuil (b* > 22) : relevés sans lissage, plus bas (b* > 10, toujours jaune : a* sous 0,6 b*), seulement ce qui
+        # est fin (ce qui reste après une ouverture à 5 px n'en est pas), hors peau et calques « Sans texture »
+        lab0 = cv2.cvtColor(f, cv2.COLOR_BGR2LAB).astype(np.float32)
+        fin_or = ((lab0[..., 2] - 128 > 10) & (lab0[..., 1] - 128 < .6 * (lab0[..., 2] - 128)) & (lab0[..., 0] > 70) & (lab0[..., 0] < 225) & (perso > 0)).astype(np.uint8)
+        fin_or &= 1 - cv2.morphologyEx(fin_or, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+        fin_or &= (cv2.dilate(sans_texture, np.ones((7, 7), np.uint8)) == 0).astype(np.uint8)
+        fin_or &= (cv2.dilate((vis > .3).astype(np.uint8), np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
+        fin_or &= (cv2.dilate(brillance, np.ones((5, 5), np.uint8)) == 0).astype(np.uint8) & (cv2.dilate(scintille, np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
+        fin_or = am.composantes(fin_or, lambda st: st[4] >= 25 and max(st[2], st[3]) >= 20)
+        print(f'  galons dorés fins : {int(fin_or.sum())} px')
+        dore = dore | fin_or
+    if v.get('dorure_relative'):
+        # l'or clair des nuages sur la doublure crème (relevé le 2026-12-10 sur Xingqiu R4 : « il manque un peu de doré
+        # au-dessus du texte ») : clarté 200 à 215, au-dessus du seuil, mais plus sombre de 9 que la crème autour (le
+        # haut local de la clarté du crème, sur 31 px) et plus jaune (b* > 24)
+        L_, a_, b_ = lab[..., 0], lab[..., 1] - 128, lab[..., 2] - 128
+        creme = ((b_ > 20) & (a_ < .7 * b_) & (L_ > 150) & (perso > 0)).astype(np.uint8)
+        haut = cv2.GaussianBlur(cv2.dilate(np.where(creme > 0, L_, 0).astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31))), (0, 0), 6)
+        rel = ((creme > 0) & (L_ < haut - 9) & (L_ <= 225) & (b_ > 24)).astype(np.uint8)
+        rel &= (cv2.dilate((vis > .3).astype(np.uint8), np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
+        rel &= (cv2.dilate(brillance, np.ones((5, 5), np.uint8)) == 0).astype(np.uint8) & (cv2.dilate(scintille, np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
+        rel &= (cv2.dilate(sans_texture, np.ones((7, 7), np.uint8)) == 0).astype(np.uint8)
+        rel = cv2.morphologyEx(rel, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        print(f"  dorures claires (plus sombres que la crème) : {int((rel & (1 - dore)).sum())} px ajoutés")
+        dore = dore | rel
     # sous le texte aussi (demandé le 2026-12-10 : « prends bien les textures doré foncé à côté du texte, tu peux même
     # remplir derrière le texte, comme il passe par-dessus ça ne se verra pas ») : dans les lignes de texte, l'encre des
     # lettres faisait des trous ; refermés (le texte est reposé par-dessus dans l'appli)
@@ -773,6 +1008,40 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     dore = dore * (~sur_blanc)[lbl_d].astype(np.uint8)
     for r in v.get('sans_dorure', ()):
         dore &= 1 - rect(r)
+    if v.get('galons'):
+        # les galons beige doré de la veste (relevé le 2026-12-10 sur Xingqiu R4 : « les dorures de la veste pareil que
+        # la cape à mettre en valeur ») : revers, col, ourlet, volutes ; un beige terne (b* de 7 à 27, a* presque autant),
+        # sous le seuil ; à peine lissé, b* > 6, a* de −2 à 1,1 b* + 1, clarté 140 à 215 ; des bandes (ce qui part à une ouverture de
+        # 2 `galons` + 1 px n'en est pas), au moins 40 px ; ajoutés après l'écart des morceaux sur tissu blanc (les revers bordent la
+        # chemise blanche)
+        lab0 = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .7), cv2.COLOR_BGR2LAB).astype(np.float32)
+        L0, a0, b0 = lab0[..., 0], lab0[..., 1] - 128, lab0[..., 2] - 128
+        gal = ((b0 > 6) & (a0 > -2) & (a0 < 1.1 * b0 + 1) & (L0 > 140) & (L0 < 215) & (perso > 0)).astype(np.uint8)
+        # (et l'or pâle des fines ramures de l'épaule : clarté 215 à 252, b* 8 à 22, a* de −9 à 4 ; moins jaune que
+        # la crème de la cape, à 28 et plus)
+        gal |= ((b0 > 8) & (b0 < 22) & (a0 > -9) & (a0 < 4) & (L0 >= 215) & (L0 < 252) & (perso > 0)).astype(np.uint8)
+        gal &= (cv2.dilate(sans_texture, np.ones((7, 7), np.uint8)) == 0).astype(np.uint8)
+        gal &= (cv2.dilate((vis > .3).astype(np.uint8), np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
+        gal &= (cv2.dilate(brillance, np.ones((5, 5), np.uint8)) == 0).astype(np.uint8) & (cv2.dilate(scintille, np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
+        for r in v.get('sans_dorure', ()):
+            gal &= 1 - rect(r)
+        gal = cv2.morphologyEx(gal, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        # (épaisseur locale, pas par morceau : les revers touchent les grandes zones beiges et passaient pour des plaques)
+        k_g = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * v['galons'] + 1,) * 2)
+        gal &= 1 - cv2.dilate(cv2.morphologyEx(gal, cv2.MORPH_OPEN, k_g), np.ones((3, 3), np.uint8))
+        gal = am.composantes(gal, lambda st: st[4] >= 40)
+        print(f"  galons : {int((gal & (1 - dore)).sum())} px ajoutés")
+        dore = dore | gal
+        # rien sur les calques « Sans texture » (la garde beige de l'épée prenait l'or)
+        dore &= (cv2.dilate(sans_texture, np.ones((7, 7), np.uint8)) == 0).astype(np.uint8)
+    if v.get('bijou_or') and brillance.any():
+        # l'or du calque « Brillance » (le bijou du torse de Xingqiu R4, relevé le 2026-12-10 : « le shiny de son bijou
+        # doit être doré comme les dorures ») : rempli comme elles, à sa couleur, plutôt que dans la brillance du décor
+        lab_bj = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .8), cv2.COLOR_BGR2LAB).astype(np.float32)
+        bijou = ((lab_bj[..., 2] - 128 > 12) & (lab_bj[..., 0] > 110) & (brillance > 0)).astype(np.uint8)
+        bijou = am.composantes(cv2.morphologyEx(bijou, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)), lambda st: st[4] >= 20)
+        print(f"  bijou : {int(bijou.sum())} px d'or du calque Brillance")
+        dore = dore | bijou
     # mais pas les icônes imprimées dans le texte (l'épée croisée de « dégâts physiques », dorée : « l'icône épée du
     # texte ne doit pas avoir d'effet ») : un morceau doré presque entier dans une ligne de texte
     # (une icône est un aplat épais : ce qui reste du doré rongé de 9 px dans une ligne de texte, sans sortir de la
@@ -791,7 +1060,9 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     n_d, lbl_d = cv2.connectedComponents(dore, connectivity=8)
     r_max = np.zeros(n_d, np.float32)
     np.maximum.at(r_max, lbl_d.ravel(), cv2.distanceTransform(dore, cv2.DIST_L2, 5).ravel())
-    fin = r_max <= 15
+    # (par carte, `dorure_max` de VISAGES : les nuages dorés de la cape de Xingqiu R4, « bien remplir les dorures de
+    # l'intérieur de la cape », vont jusqu'à 40)
+    fin = r_max <= v.get('dorure_max', 15)
     fin[0] = False
     print(f'  dorures foncées : {int((~fin[1:]).sum())} plaque(s) écartée(s)')
     dore = fin[lbl_d].astype(np.uint8)
@@ -906,7 +1177,7 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     epee = cv2.GaussianBlur(cv2.dilate(scintille, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 1.5) if scintille.any() else np.zeros((H, W), np.float32)
     if scintille.any():
         lab_lame = np.median(lab[scintille > 0], 0)
-        fluo = np.array([215, 128 + (lab_lame[1] - 128) * 3, 128 + (lab_lame[2] - 128) * 3], np.float32)
+        fluo = np.array([v.get('clarte_lame', 215), 128 + (lab_lame[1] - 128) * 3, 128 + (lab_lame[2] - 128) * 3], np.float32)
         # le contour de la lame : le tracé « Personnage » de l'utilisateur (demandé le 2026-12-10 : « utilise mon contour
         # que j'ai tracé dans les calques pour le tour de l'épée » ; le calque « Scintille », ajusté à la main sur la
         # lame, ne la suivait pas au pixel), seulement là où la bande du tracé est sur la lame elle-même (le calque
@@ -914,7 +1185,16 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
         # le manteau) l'emporte, à sa couleur (demandé le 2026-12-10 : « on prend le contour de la manchette en
         # priorité ») ; presque plein, pas contre le pommeau
         sur_lame = cv2.GaussianBlur(cv2.dilate(scintille, np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), 1)
-        bande_s = bande_c * sur_lame * (cv2.dilate(sans_texture, np.ones((7, 7), np.uint8)) == 0)
+        # (plus large, par carte : `contour_lame` px de VISAGES, au lieu de 5 ; relevé le 2026-12-10 sur Xingqiu R4 :
+        # « il faut augmenter le contour de la lame de l'épée + shiny »)
+        k_l = v.get('contour_lame', 5)
+        bande_cl = cv2.GaussianBlur(cv2.dilate(trait_c, np.ones((k_l, k_l), np.uint8)).astype(np.float32), (0, 0), 1.5) if k_l != 5 else bande_c
+        sur_lame = cv2.GaussianBlur(cv2.dilate(scintille, np.ones((k_l, k_l), np.uint8)).astype(np.float32), (0, 0), 1) if k_l != 5 else sur_lame
+        # (pas contre la garde ni le pommeau ; la lame elle-même peut être « Sans texture », comme sur Xingqiu R4)
+        # (le calque « Sans texture » déborde du personnage : hors de lui, il ne compte pas, sinon il rognait le bord)
+        bande_s = bande_cl * sur_lame * (cv2.dilate(sans_texture & (perso > 0) & (1 - scintille), np.ones((7, 7), np.uint8)) == 0)
+        if k_l != 5:  # (élargi vers l'intérieur : dehors, 2 px au plus, pas de halo sur le fond)
+            bande_s = bande_s * cv2.GaussianBlur(cv2.dilate(perso.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .8)
         # en ligne droite (relevé le 2026-12-10 : « le contour de l'épée doit rester en ligne droite, là il remonte sur
         # la manche ») : là où la lame passe sous la manche, le tracé tourne pour suivre la manche ; le vert ne garde que
         # ce qui suit le sens de la lame (à 20° près, tenseur de structure du tracé), sauf dans sa moitié haute (les pans
@@ -940,7 +1220,7 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
         sur_lame = sur_lame * np.maximum(droit, 1 - bc)  # là où le vert est retiré, le contour de la manche reste
         print(f'  épée : contour sur le tracé {int((bande_s > .5).sum())} px')
         lt_c = lt_c * (1 - sur_lame)
-        lt_c = np.maximum(lt_c, np.maximum(tex, .85) * bande_s)
+        lt_c = np.maximum(lt_c, np.maximum(tex, v.get('eclat_lame', .85)) * bande_s)
     # les dorures foncées, pleines, de texture brillante
     or_d = cv2.GaussianBlur(dore.astype(np.float32), (0, 0), .8)
     autres = cv2.dilate(np.maximum.reduce([am.calque(k) for k in ('pv', 'nom', 'icones')]), np.ones((5, 5)))
@@ -969,6 +1249,38 @@ def lineart_pose(f, ct, tr, perso, vis, lam, libre, cc, **kw):
     return np.maximum(ct, lt), tr, cc, bande_l
 
 
+def ciel_source(src):
+    """Le ciel en chevrons et la période de la gravure de la carte `src` (sa clé de CARTES : une carte scannée), pour
+    une carte sans scan (Xingqiu R4, 2026-12-10 : « base-toi sur la R3 pour les textures ») : les colonnes relevées sur
+    sa face (chevrons), leurs trous comblés le long des rayons ; repère 1376 × 1920, le même pour toutes les cartes.
+    Rend (lignes, sens, étiquettes, point de fuite) et la période (px) des traits de sa gravure."""
+    global CLE
+    garde = CLE, am.CARTE, am.RARETE
+    try:
+        CLE = src
+        am.CARTE, am.RARETE = src.split('#')[0], CARTES[src]['r']
+        f = am.face()
+        dessin = calques_dessin()
+        perso = dessin[0] if dessin is not None else (am.calque('perso') > .5).astype(np.uint8)
+        autres = cv2.dilate(np.maximum.reduce([am.calque(k) for k in ('pv', 'nom', 'icones')]), np.ones((5, 5)))
+        imprime = np.clip(np.maximum(cv2.dilate(am.calque('texte'), np.ones((5, 5))), autres) * 2, 0, 1)
+        fond = (1 - cv2.dilate(perso, np.ones((25, 25), np.uint8))).astype(np.float32)
+        if 'dos' in CARTES[src] or 'dos2' in CARTES[src]:
+            cote = 'dos' if 'dos' in CARTES[src] else 'dos2'
+            _, larged, serred, pd, bande = textures(cote, f, np.zeros((H, W), np.float32), fond, False)
+            if cote == 'dos' and 'dos2' in CARTES[src]:
+                _, serred, pd = deux_dos(f, fond, False, bande, larged, serred, pd)
+            lam = periode_de(serred, fond * pd)
+        _, _, serre, pf, _ = textures('face', f, imprime, fond, False)
+        if 'dos' not in CARTES[src] and 'dos2' not in CARTES[src]:
+            lam = periode_de(serre, fond * pf)
+        lam_c = periode_de(serre, fond * pf)
+        print(f'  textures de {src} : gravure de {lam:.1f} px, ciel de {lam_c:.1f} px')
+        return chevrons(serre, pf * fond, lam_c, rayons=True), lam
+    finally:
+        CLE, am.CARTE, am.RARETE = garde
+
+
 def fais(carte, refaire):
     global CLE
     CLE = carte  # la clé de la table (« <carte>#3 » quand la R4 du même numéro y est aussi)
@@ -979,7 +1291,22 @@ def fais(carte, refaire):
     if dessin is not None:
         # les calques dessinés font foi : le personnage, le décor qui passe devant lui et celui de derrière (sans
         # gravure, ses formes brillent comme les cristaux de Noëlle) ; le contour est le tracé « Personnage » lui-même
-        perso, dessus, dessous, brillance, sans_traits, sans_texture, scintille = dessin
+        perso, dessus, dessous, brillance, sans_traits, sans_texture, scintille, texture_decor = dessin
+        cont_d, grav_d, zones_d = traces_dessines()
+        if cont_d.any() or grav_d.any() or zones_d.any():
+            print(f"  traits tracés : contour {int((cont_d > .5).sum())} px, gravure {int((grav_d > .5).sum())} px, zones de gravure {int((zones_d > .5).sum())} px")
+        scintille = scintille | (zones_d > .5).astype(np.uint8)
+        lame_lt = scintille
+        if 'lame' in VISAGES.get(CLE, {}):
+            # la lame entière (relevé le 2026-12-10 sur Xingqiu R4 : sans calque « Scintille », seule la rainure est
+            # gravée ; le contour de l'épée et son raccord sous l'épée d'eau suivaient ce calque) : la bande le long de
+            # son axe, de sa demi-largeur, jusqu'à la garde, dans le personnage ou sous l'épée d'eau de devant
+            g = VISAGES[CLE]['lame']
+            yy_l, xx_l = np.mgrid[0:H, 0:W].astype(np.float32)
+            dx_l, dy_l = xx_l - g['centre'][0], yy_l - g['centre'][1]
+            ux_l, uy_l = g['axe']
+            lame_g = ((dx_l * ux_l + dy_l * uy_l <= g['fin']) & (np.abs(-dx_l * uy_l + dy_l * ux_l) <= g['demi'])).astype(np.uint8)
+            lame_lt = scintille | (lame_g & (perso | (dessus & texture_decor)))
         if scintille.any():
             # la lame jusqu'au tracé « Personnage » (relevé le 2026-12-10 : « il manque un peu de texture sur l'angle
             # droit de l'épée » : le calque « Scintille », ajusté à la main, s'arrêtait quelques px avant le tracé, qui
@@ -1000,53 +1327,59 @@ def fais(carte, refaire):
     else:
         perso = (am.calque('perso') > .5).astype(np.uint8)
         perso = cv2.morphologyEx(perso, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
-        dessus = decor = np.zeros((H, W), np.uint8)
+        dessus = decor = texture_decor = np.zeros((H, W), np.uint8)
     autres = cv2.dilate(np.maximum.reduce([am.calque(k) for k in ('pv', 'nom', 'icones')]), np.ones((5, 5)))
     imprime = np.clip(np.maximum(cv2.dilate(am.calque('texte'), np.ones((5, 5))), autres) * 2, 0, 1)
     libre = 1 - imprime
     fond = (1 - cv2.dilate(perso, np.ones((25, 25), np.uint8))).astype(np.float32)
 
-    bande = None
-    # un dos, debout ou couché (ou les deux) : la gravure du fond vient de lui
-    a_dos = 'dos' in CARTES[carte] or 'dos2' in CARTES[carte]
-    if 'dos' in CARTES[carte]:  # le dos d'abord : sa gravure est nette, sa période sûre
-        regd, larged, serred, pd, bande = textures('dos', f, np.zeros((H, W), np.float32), fond, refaire)
-        if 'dos2' in CARTES[carte]:
-            larged, serred, pd = deux_dos(f, fond, refaire, bande, larged, serred, pd)
-    elif a_dos:  # le dos couché seul
-        regd, larged, serred, pd, bande = textures('dos2', f, np.zeros((H, W), np.float32), fond, refaire)
-    reg, large, serre, pf, _ = textures('face', f, imprime, fond, refaire, bande)
-    dans = cv2.GaussianBlur(perso.astype(np.float32), (0, 0), 6)
-    tf = large * dans + serre * (1 - dans)  # le personnage : bande large ; le fond : bande serrée
-    t, source = tf, np.zeros((H, W), np.float32)
-    if a_dos:
-        # seulement le personnage : sur le dos, sa gravure suit le dessin, comme sur la face (mesuré le 2026-12-08 sur
-        # Keqing : même place à 3 px près), mais le nid d'abeilles du fond y est posé autrement (aucun recalage rigide
-        # ne le ramène sur celui de la face) : le fond vient donc de la face seule
-        for nom, zone, a, b in (('personnage', dans, large, larged),):
-            m, corr = recale_dos(a, b, pf * zone, pd * zone)
-            if m is None:
-                continue
-            aff = lambda im: cv2.warpAffine(im, m, (W, H), flags=cv2.INTER_LINEAR)
-            # le dos recalé là où il est sûr : il vient de la même zone de sa carte, et la face le confirme autour
-            sur = np.clip(aff(pd * zone) * 2, 0, 1) * np.clip((corr - .08) / .12, 0, 1) * zone
-            tz = aff(b)
-            tz *= np.sqrt((a * a * sur).sum() / ((tz * tz * sur).sum() + 1e-9))
-            t = tz * sur + t * (1 - sur)
-            source = np.maximum(source, sur)
-            print(f'  {nom} : dos repris sur {sur.sum() / zone.sum():.0%} ; corrélation face/dos {(corr * zone).sum() / zone.sum():.2f}')
-    np.save(cache('texture2.npy'), t.astype(np.float16))
+    src = CARTES[carte].get('depuis')
+    if src is None:
+        bande = None
+        # un dos, debout ou couché (ou les deux) : la gravure du fond vient de lui
+        a_dos = 'dos' in CARTES[carte] or 'dos2' in CARTES[carte]
+        if 'dos' in CARTES[carte]:  # le dos d'abord : sa gravure est nette, sa période sûre
+            regd, larged, serred, pd, bande = textures('dos', f, np.zeros((H, W), np.float32), fond, refaire)
+            if 'dos2' in CARTES[carte]:
+                larged, serred, pd = deux_dos(f, fond, refaire, bande, larged, serred, pd)
+        elif a_dos:  # le dos couché seul
+            regd, larged, serred, pd, bande = textures('dos2', f, np.zeros((H, W), np.float32), fond, refaire)
+        reg, large, serre, pf, _ = textures('face', f, imprime, fond, refaire, bande)
+        dans = cv2.GaussianBlur(perso.astype(np.float32), (0, 0), 6)
+        tf = large * dans + serre * (1 - dans)  # le personnage : bande large ; le fond : bande serrée
+        t, source = tf, np.zeros((H, W), np.float32)
+        if a_dos:
+            # seulement le personnage : sur le dos, sa gravure suit le dessin, comme sur la face (mesuré le 2026-12-08 sur
+            # Keqing : même place à 3 px près), mais le nid d'abeilles du fond y est posé autrement (aucun recalage rigide
+            # ne le ramène sur celui de la face) : le fond vient donc de la face seule
+            for nom, zone, a, b in (('personnage', dans, large, larged),):
+                m, corr = recale_dos(a, b, pf * zone, pd * zone)
+                if m is None:
+                    continue
+                aff = lambda im: cv2.warpAffine(im, m, (W, H), flags=cv2.INTER_LINEAR)
+                # le dos recalé là où il est sûr : il vient de la même zone de sa carte, et la face le confirme autour
+                sur = np.clip(aff(pd * zone) * 2, 0, 1) * np.clip((corr - .08) / .12, 0, 1) * zone
+                tz = aff(b)
+                tz *= np.sqrt((a * a * sur).sum() / ((tz * tz * sur).sum() + 1e-9))
+                t = tz * sur + t * (1 - sur)
+                source = np.maximum(source, sur)
+                print(f'  {nom} : dos repris sur {sur.sum() / zone.sum():.0%} ; corrélation face/dos {(corr * zone).sum() / zone.sum():.2f}')
+        np.save(cache('texture2.npy'), t.astype(np.float16))
 
-    # traits de gravure : la texture rapportée à sa force locale ; sa présence suit la force que la face montre
-    force = np.sqrt(cv2.GaussianBlur(t * t, (0, 0), 15))
-    zt = t / (force + 1e-3)
-    force_f = np.sqrt(cv2.GaussianBlur(tf * tf, (0, 0), 25))
-    def presence(zone):
-        q = np.percentile(force_f[(zone > 0) & (pf > .5)], [20, 90])
-        return np.clip((force_f - q[0] * .6) / (q[1] - q[0] * .6 + 1e-6), 0, 1) ** 1.2
-    loin_traits = cv2.GaussianBlur(cv2.erode((pf > .5).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3)
-    loin_traits = np.maximum(loin_traits, cv2.GaussianBlur(source, (0, 0), 3) * (1 - imprime))  # le dos n'a pas le texte
-    lignes = np.clip(.45 + .4 * zt, 0, 1) ** 1.5 * loin_traits * libre
+        # traits de gravure : la texture rapportée à sa force locale ; sa présence suit la force que la face montre
+        force = np.sqrt(cv2.GaussianBlur(t * t, (0, 0), 15))
+        zt = t / (force + 1e-3)
+        force_f = np.sqrt(cv2.GaussianBlur(tf * tf, (0, 0), 25))
+        def presence(zone):
+            q = np.percentile(force_f[(zone > 0) & (pf > .5)], [20, 90])
+            return np.clip((force_f - q[0] * .6) / (q[1] - q[0] * .6 + 1e-6), 0, 1) ** 1.2
+        loin_traits = cv2.GaussianBlur(cv2.erode((pf > .5).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3)
+        loin_traits = np.maximum(loin_traits, cv2.GaussianBlur(source, (0, 0), 3) * (1 - imprime))  # le dos n'a pas le texte
+        lignes = np.clip(.45 + .4 * zt, 0, 1) ** 1.5 * loin_traits * libre
+    else:
+        # sans scan : l'image de la carte tient lieu de scan recalé ; ciel et période viennent de la carte `src`
+        reg, a_dos = f, False
+        (lignes_c, ang_c, cote_c, vp_c), lam = ciel_source(src)
     dans_perso = cv2.GaussianBlur(perso.astype(np.float32), (0, 0), 1.5)
 
     silhouette = perso
@@ -1054,13 +1387,45 @@ def fais(carte, refaire):
     bloc = cv2.morphologyEx((am.calque('texte') > .3).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((81, 81), np.uint8))
     hors_bloc = 1 - cv2.GaussianBlur(cv2.dilate(bloc, np.ones((13, 13), np.uint8)).astype(np.float32), (0, 0), 2)
     sans_decor = 1 - cv2.GaussianBlur(decor.astype(np.float32), (0, 0), 1.5)
+    # le décor texturé de devant tel qu'il est imprimé : son calque déborde de quelques px sur la lame (relevé le
+    # 2026-12-10 : « pourquoi le lineart ne touche pas jusqu'à l'épée ») ; là où l'impression est encore la lame (pas le
+    # bleu de l'eau : b* au-dessus de −6, près du calque Scintille), le contour et la brillance de la lame continuent
+    td_devant = (dessus & texture_decor) if dessin is not None else vide
+    pas_eau = vide
+    if dessin is not None and td_devant.any() and lame_lt.any():
+        lab_td = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .7), cv2.COLOR_BGR2LAB).astype(np.float32)
+        pas_eau = td_devant & (lab_td[..., 2] - 128 > -6).astype(np.uint8) & cv2.dilate(lame_lt, np.ones((15, 15), np.uint8))
+        pas_eau = cv2.morphologyEx(pas_eau, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        print(f"  décor texturé de devant : {int(pas_eau.sum())} px de lame imprimée sous son calque")
+        td_devant = td_devant & (1 - pas_eau)
     if dessin is not None:
         # le tracé « Personnage », sous le texte aussi (le texte est reposé par-dessus), pas sous le décor de devant
-        sous_decor = cv2.GaussianBlur(cv2.dilate(dessus, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 3)
+        sous_decor = cv2.GaussianBlur(cv2.dilate(dessus & (1 - texture_decor), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 3)
+        # (sous un décor texturé, coupé net à son bord : l'épée verte collée à l'épée d'eau, demandé le 2026-12-10)
+        # (le contour entre de 2 px sous l'eau : il la touche sans jour ; la texture de l'eau passe par-dessus)
+        sous_decor = np.maximum(sous_decor, cv2.GaussianBlur(cv2.erode(td_devant, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .6))
         ct = am.contour_dessine(perso) * (1 - sous_decor)
+        if cont_d.any():
+            # le contour tracé à la main remplace celui trouvé tout près (6 px)
+            pres_c = cv2.GaussianBlur(cv2.dilate((cont_d > .2).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))).astype(np.float32), (0, 0), 1.5)
+            ct = np.maximum(ct * (1 - pres_c), cont_d)
         zone_tr = cv2.dilate(perso, np.ones((9, 9), np.uint8)) * (cv2.dilate(am.calque('texte'), np.ones((9, 9))) < .3) * (dessus == 0)
         zone_tr = zone_tr * (1 - filigrane()) * (1 - sans_traits)
-        tr = sans_traits_au_bord(am.traits(f, reg, zone_tr.astype(np.uint8), ct, decor, vide.astype(np.float32), bloc_texte=None), perso)
+        # (le bord du calque « Personnage » contre un décor texturé de devant n'est pas son contour : les traits de la
+        # lame y vont jusqu'à l'épée d'eau, relevé le 2026-12-10 : « prolonge le trait vert jusqu'à la lame d'eau »)
+        tr = sans_traits_au_bord(am.traits(f, reg, zone_tr.astype(np.uint8), ct, decor, vide.astype(np.float32), bloc_texte=None), perso | (dessus & texture_decor))
+        tr = tr.astype(np.float32)
+        if td_devant.any():
+            # jusqu'à l'eau : la détection s'arrête à une dizaine de px du bord de sa zone ; près d'un décor texturé de
+            # devant (16 px), l'encre imprimée (clarté < 95) reliée à un trait le prolonge jusqu'à lui, hors du contour
+            L_tr = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .6), cv2.COLOR_BGR2LAB)[..., 0]
+            pres_eau = cv2.dilate(td_devant, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (33, 33))) & (1 - td_devant) & perso
+            encre_e = ((L_tr < 95) & (pres_eau > 0) & (cv2.dilate((ct > .3).astype(np.uint8), np.ones((5, 5), np.uint8)) == 0)).astype(np.uint8)
+            n_e, lbl_e = cv2.connectedComponents(encre_e | ((tr > .5) & (pres_eau > 0)).astype(np.uint8), connectivity=8)
+            relie = np.unique(lbl_e[(tr > .5) & (pres_eau > 0)])
+            ajout_tr = np.isin(lbl_e, relie[relie > 0]) & (encre_e > 0)
+            print(f"  traits : {int((ajout_tr & (tr <= .5)).sum())} px prolongés jusqu'au décor texturé de devant")
+            tr = np.maximum(tr, cv2.GaussianBlur(ajout_tr.astype(np.float32), (0, 0), .6))
         tr, claires = sans_doubles(f, tr, perso)
         # pas de lineart intérieur sur la peau (demandé le 2026-12-09 : « pas de lineart interne sur la peau, juste
         # l'externe ») : les morceaux des calques « Sans texture… » couleur peau (b* médian > 4 : les jambes de Xingqiu,
@@ -1077,8 +1442,8 @@ def fais(carte, refaire):
             print(f'  peau : {int(((tr > .3) & (peau_st > 0)).sum())} px de traits retirés')
             tr = tr * (1 - cv2.GaussianBlur(peau_st.astype(np.float32), (0, 0), 1))
     vis = np.zeros((H, W), np.float32)
-    if am.CARTE in VISAGES:
-        v = VISAGES[am.CARTE]
+    if CLE in VISAGES:
+        v = VISAGES[CLE]
         am.VISAGE = v['visage']
         vis = am.visage(f, perso)
         cou = np.zeros((H, W), np.float32)
@@ -1100,13 +1465,13 @@ def fais(carte, refaire):
         # les zones « Brillance » ; rien d'autre : plus aucune détection (demandé le 2026-12-09 : « si j'ai setup des
         # layers il faut annuler la détection automatique » ; les traits clairs détectés faisaient briller les yeux,
         # les doigts, le filigrane, le nuage, et doublaient les contours)
-        _, ar_decor, _ = am.cristaux(f, reg, decor=decor)
+        _, ar_decor, orbes_d = am.cristaux(f, reg, decor=decor & (1 - texture_decor))
         # le personnage passe devant le décor de derrière : la brillance de ce décor s'arrête au bord du personnage
         # (elle débordait d'un px, sur la bande du contour), celle du décor de devant passe sur lui
         hors_perso = (cv2.distanceTransform((1 - perso).astype(np.uint8), cv2.DIST_L2, 5) >= 1).astype(np.float32)
         ar_decor = ar_decor * np.maximum(hors_perso, dessus)
         ar_br = am.cristaux(f, reg, decor=brillance)[1] if brillance.any() else np.zeros((H, W), np.float32)
-        if am.CARTE in BRILLANCE_DOREE and brillance.any():
+        if CLE in BRILLANCE_DOREE and brillance.any():
             # seulement les dorures du calque (demandé le 2026-12-10 sur le nœud de Xingqiu : « trop de shiny sur le
             # nœud, ne rend shiny que les dorures du nœud et pas le reste ») : le jaune clair (b* > 15, clarté > 120)
             lab_b = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1.2), cv2.COLOR_BGR2LAB).astype(np.float32)
@@ -1114,7 +1479,22 @@ def fais(carte, refaire):
             or_b = cv2.morphologyEx(or_b, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
             ar_br = ar_br * cv2.GaussianBlur(or_b.astype(np.float32), (0, 0), 1)
             print(f'  brillance : seulement l’or, {int(or_b.sum())} px sur {int(brillance.sum())}')
-        ar = np.maximum(ar_decor, ar_br) * (1 - autres)
+        # le décor dessiné passe sur le calque du nom ou des PV là où il est blanc (relevé le 2026-12-10 sur Xingqiu R4 :
+        # « l'oiseau derrière le bandeau de nom doit être shiny aussi », « et derrière les PV ») : l'oiseau qui passe
+        # devant le bandeau, et le bord du calque, qui mordait sur l'aile de celui collé aux PV
+        lab_o = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1), cv2.COLOR_BGR2LAB).astype(np.float32)
+        # (le blanc teinté du reflet doré entre les barres du bandeau compte aussi, relevé le 2026-12-10 : « l'oiseau
+        # n'est pas shiny de partout entre les dorures du bandeau nom » : chroma jusqu'à 45 ; les barres dorées, plus
+        # sombres et plus colorées, restent dehors)
+        blanc_d = (decor > 0) & (lab_o[..., 0] > 200) & (np.hypot(lab_o[..., 1] - 128, lab_o[..., 2] - 128) < 45)
+        blanc_d = cv2.morphologyEx(blanc_d.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        # les orbes (bulles) restent des ronds entiers, même sur une icône (relevé le 2026-12-10 : la bulle collée à
+        # l'icône Hydro « a une forme de yin yang », « fais juste un rond »)
+        blanc_d = blanc_d | (orbes_d > 0)
+        autres_d = autres * (1 - cv2.GaussianBlur(blanc_d.astype(np.float32), (0, 0), .7))
+        if VISAGES.get(CLE, {}).get('bijou_or'):
+            ar_br = np.zeros_like(ar_br)  # son or est rempli avec les dorures (lineart_texture)
+        ar = np.maximum(ar_decor * (1 - autres_d), ar_br * (1 - autres))
     else:
         ct = am.contour_fin(f, silhouette)
         # pas dans le bloc de texte : le calque du personnage y est découpé par les lignes de texte, dont l'encre sombre
@@ -1123,48 +1503,103 @@ def fais(carte, refaire):
         ar = traits_clairs(f, (1 - autres) * hors_bloc)
         tr = am.traits(f, reg, cv2.dilate(perso, np.ones((9, 9), np.uint8)), ct, vide, vide.astype(np.float32), bloc_texte=None)
 
+    # le décor texturé (« Décor texturé… », demandé le 2026-12-10 : les épées d'eau de Xingqiu R4, « du décor qui prendra
+    # une texture bleue ») : comme l'épée « Scintille » de la R3, des lignes fines le long de chaque forme (son grand
+    # axe : la lame), au pas de la gravure, plus fortes sur ce qui est clair ; les liserés clairs imprimés (le dessin de
+    # l'eau) brillent à plein. Calque à part (.am-db), dans la couleur de l'eau imprimée (5e champ d'AMAZING) ; ni
+    # gravure ni brillance de cristal dessous
+    tex_decor, couleur_decor = None, None
+    if texture_decor.any():
+        lab_d = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .8), cv2.COLOR_BGR2LAB).astype(np.float32)
+        # le trait sombre imprimé au bord d'un décor texturé de devant (3 à 4 px, à cheval sur le bord du calque) : la
+        # texture le couvre aussi, sinon il restait une bande sombre entre la lame et l'épée d'eau (relevé le
+        # 2026-12-10 : « l'intérieur du lineart de l'épée ou sa texture ne colle pas l'épée d'eau »)
+        td_ext = texture_decor.copy()
+        if dessin is not None:
+            td_ext |= cv2.dilate(dessus & texture_decor, np.ones((7, 7), np.uint8)) & (lab_d[..., 0] < 150).astype(np.uint8)
+        tds = cv2.GaussianBlur(td_ext.astype(np.float32), (0, 0), .9)
+        # celles de derrière s'arrêtent au bord du personnage, celles de devant passent sur lui
+        if dessin is not None:
+            hors_p = (cv2.distanceTransform((1 - perso).astype(np.uint8), cv2.DIST_L2, 5) >= 1).astype(np.float32)
+            tds = tds * np.maximum(hors_p, cv2.GaussianBlur((dessus | (td_ext & (1 - texture_decor))).astype(np.float32), (0, 0), .8))
+        lp = eau(texture_decor, lam)
+        q = np.percentile(lab_d[..., 0][texture_decor > 0], [30, 99])
+        clair_d = np.clip((lab_d[..., 0] - q[0]) / (q[1] - q[0] + 1e-6), 0, 1)
+        # plus shiny (demandé le 2026-12-10 : « rends les épées d'eau plus shiny ») : les lignes presque à plein partout,
+        # le clair à plein, et un voile de fond sur toute la forme (l'eau brille d'un bloc, pas seulement ses lignes)
+        # (le sombre imprimé dedans, traits et bords, brille plus que le voile : jusqu'à 0,85 sous une clarté de 90)
+        sombre_d = np.clip((150 - lab_d[..., 0]) / 60, 0, 1)
+        tex_decor = tds * np.maximum.reduce([lp * (.75 + .25 * clair_d), clair_d ** 1.4, .35 + .5 * sombre_d]) * (1 - autres)
+        # (plus léger sur la lame imprimée sous son calque : son contour s'y voit jusqu'à l'eau)
+        tex_decor = tex_decor * (1 - .7 * cv2.GaussianBlur(pas_eau.astype(np.float32), (0, 0), .7))
+        # (coupé net à son bord, appliqué à la fin : la brillance de l'épée verte, ajoutée plus bas, s'y arrête aussi)
+        tdh = (td_ext > 0) & ((hors_p > 0) | (dessus > 0)) if dessin is not None else td_ext > 0
+        if dessin is not None:
+            tdh &= ~((dessus & texture_decor & (1 - td_devant)) > 0)  # la lame imprimée sous le calque
+        # sa couleur : la médiane de ce qui est franchement coloré dedans
+        chroma_d = np.hypot(lab_d[..., 1] - 128, lab_d[..., 2] - 128)
+        sel = (texture_decor > 0) & (chroma_d > 20)
+        bgr = np.median(f[sel], 0) if sel.sum() > 100 else np.median(f[texture_decor > 0], 0)
+        couleur_decor = '#%02x%02x%02x' % tuple(int(v) for v in bgr[::-1])
+        print(f'  décor texturé : {int(texture_decor.sum())} px, lignes de {lam:.1f} px, couleur {couleur_decor}')
+
     # le fond, comme celui de Noëlle (demandé le 2026-12-08 : le même effet, avec la gravure de chaque carte) : des
     # traits nets à la période de sa gravure (phase du meilleur filtre de Gabor, trous des traits du dessin comblés).
     # Avec le dos scanné : sa gravure, nette, comme pour Noëlle (les grands hexagones concentriques ; leur place est
     # celle du dos), avec la force que la face montre ; sinon la face seule, par secteurs (traits_reguliers) : plus
     # incertain, la face montre peu la gravure du fond
-    _, f_face = am.gravure_scan(serre, pf, am.PERIODE if bande is None else float(np.mean(bande)) / 1.05, 1.5)
-    if a_dos:
-        lam = periode_de(serred, fond * pd)
-        phase, f_fond = am.gravure_scan(serred, pd, lam)
-        poids_fond = pd
-        fl = cv2.GaussianBlur(f_face, (0, 0), 25)
-        qf = np.percentile(fl[fond > 0], [15, 85])
-        vue = .45 + .55 * np.clip((fl - qf[0]) / (qf[1] - qf[0] + 1e-9), 0, 1)
+    if src is None:
+        _, f_face = am.gravure_scan(serre, pf, am.PERIODE if bande is None else float(np.mean(bande)) / 1.05, 1.5)
+        if a_dos:
+            lam = periode_de(serred, fond * pd)
+            phase, f_fond = am.gravure_scan(serred, pd, lam)
+            poids_fond = pd
+            fl = cv2.GaussianBlur(f_face, (0, 0), 25)
+            qf = np.percentile(fl[fond > 0], [15, 85])
+            vue = .45 + .55 * np.clip((fl - qf[0]) / (qf[1] - qf[0] + 1e-9), 0, 1)
+        else:
+            # la face seule : ses secteurs y sont bien (netteté des directions 4 à 5, contre 1,8 à 2 pour une texture témoin
+            # de même spectre aux phases tirées au hasard, mesuré le 2026-12-08), une fois écartées les lignes horizontales
+            # du scan (traits_reguliers) ; lissage large : des secteurs d'un seul tenant, pas une mosaïque de petites
+            # taches (elles faisaient un nuage de points) ; rien là où aucune direction ne ressort
+            lam = periode_de(serre, fond * pf)
+            phase, f_fond, net = am.traits_reguliers(serre, pf, lam, lissage=24.0)
+            poids_fond, vue = pf, np.clip((net - 2.2) / 1.2, 0, 1)
+            print(f'  netteté des secteurs : médiane {np.median(net[(fond > 0) & (pf > .5)]):.1f} ; gardé sur {vue[(fond > 0) & (pf > .5)].mean():.0%} du fond')
+        q = np.percentile(f_fond[(fond > 0) & (poids_fond > .5)], [10, 90])
+        sur_f = np.clip((f_fond - q[0]) / (q[1] - q[0] + 1e-9), 0, 1) * .6 + .4
+        pres = cv2.GaussianBlur(np.clip(cv2.erode(pf, np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
+        g_fond = np.clip((phase - .15) / .85, 0, 1) ** 1.4 * sur_f * pres * vue * libre * (1 - dans_perso) * sans_decor
     else:
-        # la face seule : ses secteurs y sont bien (netteté des directions 4 à 5, contre 1,8 à 2 pour une texture témoin
-        # de même spectre aux phases tirées au hasard, mesuré le 2026-12-08), une fois écartées les lignes horizontales
-        # du scan (traits_reguliers) ; lissage large : des secteurs d'un seul tenant, pas une mosaïque de petites
-        # taches (elles faisaient un nuage de points) ; rien là où aucune direction ne ressort
-        lam = periode_de(serre, fond * pf)
-        phase, f_fond, net = am.traits_reguliers(serre, pf, lam, lissage=24.0)
-        poids_fond, vue = pf, np.clip((net - 2.2) / 1.2, 0, 1)
-        print(f'  netteté des secteurs : médiane {np.median(net[(fond > 0) & (pf > .5)]):.1f} ; gardé sur {vue[(fond > 0) & (pf > .5)].mean():.0%} du fond')
-    q = np.percentile(f_fond[(fond > 0) & (poids_fond > .5)], [10, 90])
-    sur_f = np.clip((f_fond - q[0]) / (q[1] - q[0] + 1e-9), 0, 1) * .6 + .4
-    pres = cv2.GaussianBlur(np.clip(cv2.erode(pf, np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
-    g_fond = np.clip((phase - .15) / .85, 0, 1) ** 1.4 * sur_f * pres * vue * libre * (1 - dans_perso) * sans_decor
-    if am.CARTE in CHEVRONS:
+        g_fond = np.zeros((H, W), np.float32)
+    if CLE in CHEVRONS:
         # un fond en chevrons (Xingqiu R3 : son ciel, relevé le 2026-12-09 : « ça fait comme des taches au lieu des
         # lignes droites qui sont censées faire comme si ça tombait du ciel ») : la face le montre net, des colonnes
         # droites un peu inclinées, rayées chacune dans un sens, au pas de 5,5 px ; les dos, à peine. Le fond vient
         # donc de la face, colonne par colonne (chevrons)
-        lam_c = periode_de(serre, fond * pf)
-        lignes_c, ang_c, cote_c, vp_c = chevrons(serre, pf * fond, lam_c)
+        if src is None:
+            lam_c = periode_de(serre, fond * pf)
+            lignes_c, ang_c, cote_c, vp_c = chevrons(serre, pf * fond, lam_c)
+        else:
+            lam_c = lam
         print(f"  ciel : point de fuite à {100 * vp_c[0] / W:.1f}% {100 * vp_c[1] / H:.1f}% de la carte (--am-vp, 4e champ d'AMAZING)")
         g_fond = lignes_c * libre * (1 - dans_perso) * sans_decor
-        if 'sol' in VISAGES.get(am.CARTE, {}):
+        if 'sol' in VISAGES.get(CLE, {}):
             # pas de gravure sur le sol (demandé le 2026-12-09 : « retirer la texture dans le sol », la bande pâle sous
             # les montagnes, derrière le texte : brume, mer, poissons) : rien sous la hauteur `sol`, fondu sur 60 px
             yy = np.arange(H, dtype=np.float32)[:, None]
-            g_fond = g_fond * np.clip((VISAGES[am.CARTE]['sol'] - yy) / 60, 0, 1)
+            g_fond = g_fond * np.clip((VISAGES[CLE]['sol'] - yy) / 60, 0, 1)
+            if 'ondes' in VISAGES[CLE]:
+                # des ondes dans l'eau à ses pieds (demandé le 2026-12-10 : « une texture comme les rayons dans le ciel,
+                # mais en forme d'onde qui se propage dans l'eau », centrée sur l'ovale dessiné dans l'eau) : des anneaux
+                # gravés en chevrons (ondes), sous le sol, sous le texte aussi (reposé par-dessus), pas sur le
+                # personnage ni le décor
+                lignes_o, rayon_o = ondes(VISAGES[CLE]['ondes'], lam_c)
+                zone_o = np.clip((yy - VISAGES[CLE]['sol']) / 60, 0, 1) * (1 - dans_perso) * sans_decor * (1 - autres)
+                g_fond = np.maximum(g_fond, lignes_o * zone_o)
+                print(f"  ondes : {int((zone_o > .5).sum())} px d'eau en anneaux autour de {VISAGES[CLE]['ondes']['centre']}")
         print(f'  fond : colonnes de la face, traits de {lam_c:.1f} px')
-    print(f'  fond : traits de {lam:.1f} px, {"du dos" if a_dos else "de la face seule"}')
+    print(f'  fond : traits de {lam:.1f} px, {"de " + src if src else "du dos" if a_dos else "de la face seule"}')
     sous_dessus = 1 - cv2.GaussianBlur(dessus.astype(np.float32), (0, 0), 1.5)
     plis_lt = None  # les plis, dans le lineart par la texture
     if dessin is None:
@@ -1178,13 +1613,13 @@ def fais(carte, refaire):
         # seul niveau de foil sur le personnage : la lumière y glisse d'un seul tenant (la mosaïque de niveaux d'après
         # la direction des lignes s'allumait par plaques). Rien sous le visage ni sous les calques « Sans texture… »
         sans_tex = cv2.GaussianBlur(cv2.dilate(sans_texture, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.5)  # (débordé de 2 px : pas de liseré de texture au bord)
-        tissu = tissage(f, perso, sans_texture) if am.CARTE in TISSAGE else np.clip(.45 + .4 * zt, 0, 1) ** 1.5
+        tissu = tissage(f, perso, sans_texture) if CLE in TISSAGE else np.clip(.45 + .4 * zt, 0, 1) ** 1.5
         # le long du lineart, la texture répétait les traits imprimés en bordures parallèles (relevé le 2026-12-09 :
         # « pourquoi ici j'ai lineart + bordures internes ») : à moins de ~9 px d'un trait ou du contour, elle s'aplatit
         # à son niveau moyen (pas de trou : le tissu reste éclairé d'un seul tenant)
         pres_trait = cv2.dilate((np.maximum(ct, tr) > .2).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
         pres_trait = np.clip(cv2.GaussianBlur(pres_trait.astype(np.float32), (0, 0), 3) * 1.4, 0, 1)
-        if am.CARTE not in TISSAGE:  # (le tissage dessiné ne répète pas les traits : pas besoin de l'aplatir)
+        if CLE not in TISSAGE:  # (le tissage dessiné ne répète pas les traits : pas besoin de l'aplatir)
             tissu = tissu * (1 - pres_trait) + .45 ** 1.5 * pres_trait
         g_perso = FORCE_TISSU * tissu * (1 - autres) * dans_perso * (1 - tr) * sous_dessus * (1 - vis) * (1 - sans_tex)
         foil = am.foil(g_fond.astype(np.float32))
@@ -1202,6 +1637,10 @@ def fais(carte, refaire):
         if scintille.any():
             sc = cv2.GaussianBlur(scintille.astype(np.float32), (0, 0), 1.5)
             lignes_sc = lignes_paralleles(scintille, lam)
+            if grav_d.any():
+                # les lignes de gravure tracées à la main remplacent les rayures automatiques autour d'elles (12 px)
+                pres_g = cv2.GaussianBlur(cv2.dilate((grav_d > .2).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))).astype(np.float32), (0, 0), 2)
+                lignes_sc = lignes_sc * (1 - pres_g) + grav_d * pres_g
             # pas de traits intérieurs dessous (demandé le 2026-12-09 : « retire le lineart interne de l'épée et à la place
             # mets une texture gravure shiny pour faire briller son lineart via la texture ») : la texture passe sur
             # les traits imprimés et y brille plus fort (encre) ; le contour reste celui du personnage
@@ -1214,15 +1653,23 @@ def fais(carte, refaire):
             # (demandé le 2026-12-09 : « le motif gravure qui fait comme si c'était le lineart, à rendre beaucoup plus
             # shiny »)
             sur_encre = np.maximum(lignes_sc, .75) * encre
-            ar = np.maximum(ar, np.maximum(SCINTILLE * .6 * lignes_sc * sc, sur_encre) * hors_ct * dans_perso * libre)
+            # (le calque Scintille peut passer sous un décor de devant : la lame prolongée sous l'épée d'eau, demandée le
+            # 2026-12-10 : « prolonger l'épée du personnage derrière le masque de l'épée d'eau » ; il y brille aussi)
+            dans_sc = np.maximum(dans_perso, sc * (dessus > 0)) if dessin is not None else dans_perso
+            # (un voile sous les lignes : entre elles, l'impression vert sombre de la lame faisait des rayures noires, de
+            # loin ; relevé le 2026-12-10 : « on a encore quelques traits noirs ici »)
+            ar = np.maximum(ar, np.maximum.reduce([SCINTILLE * .6 * lignes_sc * sc, sur_encre, .3 * sc]) * hors_ct * dans_sc * libre)
             g_perso = g_perso * (1 - sc)
             print(f'  scintille : texture de lignes brillantes sur {int(scintille.sum())} px')
+        if dessin is not None and grav_d.any():
+            # (les lignes tracées hors de la lame brillent aussi)
+            ar = np.maximum(ar, SCINTILLE * .6 * grav_d * libre)
         # les plis des vêtements (lignes claires bleutées sur l'aplat sombre, sous la hauteur « plis » de VISAGES : pas
         # les reflets des cheveux ni les dessins du livre), en texture brillante discrète plutôt qu'en trait
         # (demandé le 2026-12-09 : « le pli du short au lieu d'être en lineart peut être en texture shiny, mais pas trop
         # shiny ») : une bande de ~4 px de part et d'autre de la ligne claire, de lignes fines parallèles au pli, au pas
         # de la gravure, à PLIS (bien moins que l'épée) ; la ligne claire elle-même un peu plus ; pas de tissu dessous
-        y_plis = VISAGES.get(am.CARTE, {}).get('plis')
+        y_plis = VISAGES.get(CLE, {}).get('plis')
         if y_plis is not None and claires.any():
             n_c, lbl_c = cv2.connectedComponents(claires, 8)
             plis = np.zeros((H, W), np.uint8)
@@ -1243,7 +1690,7 @@ def fais(carte, refaire):
         # les mèches des cheveux (relevé le 2026-12-10 : « il manque des traits pour marquer les cheveux ») : leurs
         # reflets clairs fins sur le bleu sombre (les lignes claires de sans_doubles, dans le rectangle `cheveux` de
         # VISAGES, contre le bleu des cheveux), dans le lineart texturé, à leur couleur
-        v_c = VISAGES.get(am.CARTE, {})
+        v_c = VISAGES.get(CLE, {})
         if 'cheveux' in v_c and claires.any():
             x0, y0, x1, y1 = v_c['cheveux']
             bleu = np.zeros((H, W), np.uint8)
@@ -1255,17 +1702,38 @@ def fais(carte, refaire):
     if dessin is None:
         lt, couleur_lt, bande_l, ct, tr = lineart_texture(f, ct, tr, perso, vis, lam, libre * sous_dessus)
     else:
-        lt, couleur_lt, bande_l, ct, tr = lineart_texture(f, ct, tr, perso, vis, lam, libre * sous_dessus, scintille, tissu, brillance, plis_lt, sans_texture)
+        lt, couleur_lt, bande_l, ct, tr = lineart_texture(f, ct, tr, perso, vis, lam, libre * sous_dessus, lame_lt, tissu, brillance, plis_lt, sans_texture)
     g_perso = g_perso * (1 - bande_l)
     ct = np.maximum(ct, lt)
+    garde_e = 1
+    if 'sans_effet' in VISAGES.get(CLE, {}) and dessin is not None:
+        # une zone sans aucun effet (demandé le 2026-12-10 sur Xingqiu R4 : « retire les effets sur le pommeau de
+        # l'épée ») : le calque « Sans texture » dans une boîte (x0, y0, x1, y1), son bord compris (2 px)
+        x0, y0, x1, y1 = VISAGES[CLE]['sans_effet']
+        boite = np.zeros((H, W), np.uint8)
+        boite[y0:y1, x0:x1] = 1
+        nul_e = cv2.dilate(sans_texture & boite, np.ones((5, 5), np.uint8))
+        print(f"  sans effet : {int(nul_e.sum())} px")
+        garde_e = 1 - cv2.GaussianBlur(nul_e.astype(np.float32), (0, 0), .8)
+        g_fond, g_perso, foil, ct, tr = (a * garde_e for a in (g_fond, g_perso, foil, ct, tr))
     am.sauve(g_fond, 'gravure')
-    if am.CARTE in CHEVRONS:
+    if CLE in CHEVRONS:
         # la gravure du ciel seule (demandé le 2026-12-09 : la lumière des rayons « uniquement sur la texture du
         # background dans le ciel ») : le masque du calque .am-pl
-        am.sauve(g_fond * ciel_de(f, dans_perso, sans_decor), 'gravure-ciel')
-        sauve_rayons(phase_des_rayons(cote_c, vp_c))
+        ph_r = phase_des_rayons(cote_c, vp_c)
+        ciel = ciel_de(f, dans_perso, sans_decor)
+        if 'ondes' in VISAGES.get(CLE, {}):
+            # la lumière part du centre des ondes et va vers le bord, d'un seul front (pas de décalage par anneau)
+            ciel = np.maximum(ciel, zone_o)
+            ph_r = np.where(zone_o > .01, np.mod(rayon_o / VISAGES[CLE]['ondes'].get('periode', 350.0), 1), ph_r).astype(np.float32)
+        am.sauve(g_fond * ciel, 'gravure-ciel')
+        sauve_rayons(ph_r)
     am.sauve(g_perso, 'gravure-perso')
     am.sauve(foil, 'gravure-foil')
+    if tex_decor is not None and dessin is not None:
+        # pas de contour assombri sous un décor texturé de devant : il faisait une bande noire entre la lame et l'épée
+        # d'eau (relevé le 2026-12-10)
+        ct = ct * (1 - cv2.GaussianBlur(cv2.erode(td_devant, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .6))
     am.sauve(ct * libre, 'contour')
     am.sauve(tr * libre, 'traits')
     # le lineart dans la couleur de son trait imprimé, comme Noëlle (« c » dans AMAZING ; pas d'arc-en-ciel sur les
@@ -1274,11 +1742,22 @@ def fais(carte, refaire):
     # le lineart par la texture : la couleur de la zone qu'il borde
     cc = (couleur_lt * bande_l[..., None] + cc * (1 - bande_l[..., None])).astype(np.uint8)
     am.sauve_couleur(cc, 'contour-couleur')
+    if tex_decor is not None:
+        # (sauf la lame « Scintille » prolongée dessous, qui brille à travers l'eau)
+        garde_sc = cv2.GaussianBlur(scintille.astype(np.float32), (0, 0), 1.5) if scintille.any() else np.zeros((H, W), np.float32)
+        if dessin is not None:
+            garde_sc = np.maximum(garde_sc, grav_d)
+        ar = ar * (1 - tdh * (1 - garde_sc))
+    ar = ar * garde_e
     am.sauve(ar, 'aretes')
+    if tex_decor is not None:
+        am.sauve(tex_decor, 'decor-texture')
     j, c = couleurs(f, libre)
     # fond sombre : « s » (dans l'appli, la gravure du fond en lumière colorée plutôt qu'en éclaircissement)
     clair = cv2.cvtColor(f, cv2.COLOR_BGR2LAB)[..., 0][fond > 0].astype(np.float32) * 100 / 255
-    print(f"AMAZING : ['{am.CARTE}#{am.RARETE}', '{j},{c},c{'s' if np.median(clair) < 58 else ''}t']")
+    plus = f"c{'s' if np.median(clair) < 58 else ''}{'p' if CLE in CHEVRONS else ''}t{'b' if couleur_decor else ''}"
+    vp = f",{100 * vp_c[0] / W:.1f}% {100 * vp_c[1] / H:.1f}%" if CLE in CHEVRONS else (',' if couleur_decor else '')
+    print(f"AMAZING : ['{am.CARTE}#{am.RARETE}', '{j},{c},{plus}{vp}{',' + couleur_decor if couleur_decor else ''}']")
 
 
 def main():

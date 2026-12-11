@@ -54,7 +54,7 @@ DECOR_TRACE = {}  # le décor tel que tracé (évidé), par carte : calques_dess
 # (ces réglages sont rangés par clé de CARTES : « <carte> » pour la rareté qu'elle y a, « <carte>#4 » pour l'autre)
 CHEVRONS = {'GCG02B-C022', 'GCG02B-C022#4'}  # fond en chevrons, relevé sur la face (le ciel de Xingqiu R3 ; R4 : le même)
 # tissu dessiné (sergé), pas relevé : vêtements sans gravure nette sur le scan ; Chongyun R3 : demandé le 2026-12-11
-TISSAGE = {'GCG02B-C022', 'GCG02B-C022#4', 'GCG01B-C002'}
+TISSAGE = {'GCG02B-C022', 'GCG02B-C022#4', 'GCG01B-C002', 'GCG01B-C002#4'}
 FORCE_TISSU = .5  # la texture tissu du personnage, quand la carte a ses calques (« pas trop de brillance dessus »)
 # lineart par la texture (essai demandé le 2026-12-10 sur Xingqiu R3, comme son épée, puis le même jour sur toutes
 # les R3 et R4 « amazing ») : contour et traits intérieurs ne sont plus tracés dans leur couleur ; sur leur bande, la
@@ -102,6 +102,22 @@ VISAGES = {
                         glace=('c1', 'c2'), fantome=dict(c1=[(64, 825), (266, 764), (346, 1056), (126, 1878)], c4=[(196, 428), (925, 1145)]),
                         fantome_livre=True, petits=dict(aire=7000, rond=.5, boules=900, force=.55),
                         maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
+    # Chongyun R4 (2026-12-11 : les mêmes effets que sa R3, sur une autre illustration ; calques : un premier jet relevé
+    # sur l'image, mêmes noms et même ordre que ceux de la R3). peau : le cou, les doigts levés, le poing à la
+    # ceinture, la jambe ; dorure_zones : tout l'or sous la ceinture (bande du milieu, ornements du tablier, galons,
+    # revers de la botte, bracelet), et les nuages du pan du manteau ; fantome : les talismans vifs (c1) et ceux du
+    # fond, pâles (c4) ; la pointe de glace qu'il tient est dans « Décor front », en glace ; petits : rond à 0,4 (des
+    # flocons à moitié cachés) ; visage_poly, peau_poly : son visage et son poing, d'une peau presque blanche que la
+    # couleur ne reconnaît pas, en polygones
+    'GCG01B-C002#4': dict(visage=(570, 425, 790, 585), sourcils=(600, 428, 790, 455), plis=560,
+                          visage_poly=[(572, 478), (600, 445), (660, 432), (730, 438), (792, 455), (795, 495), (772, 530), (742, 558), (715, 568), (690, 565), (650, 545), (615, 530), (580, 522)],
+                          peau_poly=[[(930, 940), (960, 930), (1005, 935), (1010, 960), (995, 975), (940, 972)]],
+                          peau=[(680, 530, 760, 600), (800, 210, 850, 300), (920, 925, 1015, 1020), (890, 1690, 1030, 1920)],
+                          dorure_zones=[(300, 880, 920, 1480), (300, 1480, 890, 1700), (1000, 1400, 1220, 1720)],
+                          cheveux=(440, 210, 815, 530), cheveux_pleins=True, passepoil=False, main=(795, 210, 860, 305),
+                          glace=('c1', 'c2'), fantome=dict(c1=[(238, 530), (400, 830), (150, 1000), (1150, 850)], c4=[(322, 300), (1218, 515), (1012, 615)]),
+                          petits=dict(aire=7000, rond=.4, boules=900, force=.55),
+                          maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
     'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462), peau=[(670, 430, 765, 640)], plis=570, sol=1420,
                         # pas de tissu (TISSAGE) : les cheveux (le bleu sombre dans ce rectangle), le livre, la main
                         cheveux=(590, 220, 1010, 580), livre=[(860, 520), (1080, 455), (1140, 600), (1120, 700), (960, 770), (870, 640)],
@@ -144,6 +160,11 @@ CARTES = {
     # sans scan (demandé le 2026-12-10, Xingqiu R4 : l'utilisateur n'a pas la carte) : les textures de la carte
     # `depuis` (sa R3) : le ciel en rayons, relevé sur sa face, et la période de sa gravure ; le tissu est dessiné
     'GCG02B-C022#4': dict(r=4, depuis='GCG02B-C022'),
+    # Chongyun R4 (demandé le 2026-12-11 : « essaye de reproduire les mêmes effets sur la R4 de Chong ») : ni scan ni
+    # calques de l'utilisateur ; ses calques sont un premier jet relevé sur l'image (à corriger dans l'outil des
+    # masques). `periode` : le pas de la gravure de sa R3, sans relire ses scans (absents de ce PC) ; fond et tissu
+    # sont dessinés (maille_flocons, TISSAGE)
+    'GCG01B-C002#4': dict(r=4, depuis='GCG01B-C002', periode=5.8),
 }
 
 
@@ -1865,7 +1886,10 @@ def fais(carte, refaire):
     else:
         # sans scan : l'image de la carte tient lieu de scan recalé ; ciel et période viennent de la carte `src`
         reg, a_dos = f, False
-        (lignes_c, ang_c, cote_c, vp_c), lam = ciel_source(src)
+        if 'periode' in CARTES[carte]:
+            lam = float(CARTES[carte]['periode'])  # (rien à relever sur la carte `src` : fond et tissu dessinés)
+        else:
+            (lignes_c, ang_c, cote_c, vp_c), lam = ciel_source(src)
     dans_perso = cv2.GaussianBlur(perso.astype(np.float32), (0, 0), 1.5)
 
     silhouette = perso
@@ -1935,6 +1959,17 @@ def fais(carte, refaire):
         cou = np.zeros((H, W), np.float32)
         for r in v.get('peau', ()):
             cou = np.maximum(cou, peau_dans(f, perso, r))
+        # une peau presque blanche, que sa couleur ne distingue pas du col ni du manteau (Chongyun R4, 2026-12-11) :
+        # le visage (`visage_poly`) et d'autres morceaux de peau (`peau_poly`) donnés en polygones
+        # (le visage garde ses traits, allégés ; la peau d'ailleurs n'en a pas, comme le cou)
+        def poly_peau(poly_v):
+            m_v = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(m_v, [np.array(poly_v, np.int32)], 1)
+            return cv2.GaussianBlur((m_v & perso).astype(np.float32), (0, 0), 2)
+        if 'visage_poly' in v:
+            vis = np.maximum(vis, poly_peau(v['visage_poly']))
+        for poly_v in v.get('peau_poly', ()):
+            cou = np.maximum(cou, poly_peau(poly_v))
         vis = np.maximum(vis, cou)
         x0, y0, x1, y1 = v['sourcils']
         sourcils = np.zeros((H, W), np.float32)

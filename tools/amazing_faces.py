@@ -60,9 +60,13 @@ FORCE_TISSU = .5  # la texture tissu du personnage, quand la carte a ses calques
 # les R3 et R4 « amazing ») : contour et traits intérieurs ne sont plus tracés dans leur couleur ; sur leur bande, la
 # texture de dessous brille à plein ; LINEART_CREUX : le niveau entre ses lignes (l'épée : ,75)
 LINEART_CREUX = .55
-# fond en mosaïque de petits secteurs rayés, redessiné au propre (Chongyun R3, demandé le 2026-12-11 : « base-toi sur
-# ce qu'on a fait sur Xingqiu et Noëlle ») : mosaique_nette
-MOSAIQUE = {'GCG01B-C002'}
+# fond en mosaïque de petits secteurs rayés, redessiné au propre (essayé sur Chongyun R3 le 2026-12-11, « base-toi sur
+# ce qu'on a fait sur Xingqiu et Noëlle », puis remplacé le même jour par la maille de flocons, `maille_flocons` de
+# VISAGES ; gardé pour les R3 du booster 1 qui ont ce labyrinthe : C006, C013, C015) : mosaique_nette
+MOSAIQUE = set()
+# ce que calques_dessin range à part dans les calques de décor (par carte et rareté) : `fantome` (les talismans, texture
+# fantomatique), `petits` (flocons et boules de neige d'un calque en glace : seulement brillants), `boules`
+DECOR_PLUS = {}
 BRILLANCE_DOREE = {'GCG02B-C022', 'GCG02B-C022#4'}  # un calque « Brillance… » ne brille que sur son or (le nœud de Xingqiu R3)
 VISAGES = {
     # Chongyun R3 (2026-12-11) : visage sous la frange, cou à peine visible ; cheveux bleu pâle ; plis : le manteau
@@ -72,17 +76,32 @@ VISAGES = {
     # fond ; contour_decor : un contour léger au bord de ces calques (force)
     # (le même jour, « base-toi sur ce qu'on a fait sur Xingqiu et Noëlle » : peau, comme les calques « Sans texture »
     # de Xingqiu : le cou, le poing à la ceinture, la jambe sous le short, le doigt et le pouce de la main levée, sans
-    # tissu ni traits ; dorure_zones : le bracelet et l'ornement doré du tablier, de l'or clair en plaques, remplis
-    # comme les dorures ; sans_dorure : le short et le pan beige de gauche, du tissu ; cheveux_pleins : ses cheveux bleu
+    # tissu ni traits ; dorure_zones : le bracelet, l'ornement doré du tablier et le short doré (dorure_pale : jusqu'à son reflet crème et sous le texte), de l'or en plaques,
+    # remplis comme les dorures ; cheveux_pleins : ses cheveux bleu
     # pâle, presque blancs par endroits, n'ont de tissu nulle part dans leur rectangle ; passepoil : pas de passepoil
     # bleu ciel, pris en tirets sur ce costume tout bordé de bleu pâle)
+    # (puis, toujours le 2026-12-11 : « un petit effet de contouring léger au niveau des arbres, pour les faire
+    # ressortir un peu du background ; dans le décor au niveau des talismans, et dans le talisman qu'il tient dans sa
+    # main, je ne veux pas de texture glace, mais plutôt une texture "fantomatique" ; pour les flocons, juste du
+    # shiny ; pour la glace qui passe devant et derrière Chongyun, texture glace/frost ; pour le background, je veux
+    # bien une gravure comme Noëlle mais avec des flocons sans trop de détails, mais bien l'effet de texture comme les
+    # hexagones de Noëlle ; et pour les petites boules de neige on mettra juste du shiny tranquilou ; effet de dorures
+    # sur ses vêtements dorés, comme les dorures de Xingqiu » : contour_decor (force et largeur de la bande au bord du
+    # calque) et decor_force (la brillance du calque lui-même, atténuée : son contour ressort) ; maille_flocons : le
+    # fond, une maille d'hexagones à flocons, à la place de la mosaïque du scan et des flocons gravés au hasard)
     'GCG01B-C002': dict(visage=(620, 420, 850, 600), sourcils=(640, 435, 845, 470), plis=700,
                         peau=[(645, 545, 760, 615), (548, 950, 645, 1090), (702, 1772, 848, 1872), (962, 410, 1002, 510), (920, 530, 962, 600)],
-                        dorure_zones=[(430, 905, 548, 1070), (700, 1005, 905, 1495)],
-                        sans_dorure=[(640, 1590, 960, 1790), (370, 1590, 520, 1700)],
+                        dorure_zones=[(430, 905, 548, 1070), (700, 1005, 905, 1495), (640, 1590, 960, 1800)],
+                        dorure_pale=[(600, 1590, 980, 1810)],
                         cheveux=(500, 200, 900, 560), cheveux_pleins=True, passepoil=False, main=(930, 540, 1045, 660),
                         livre=[(970, 265), (1000, 295), (1045, 350), (1040, 415), (1005, 520), (960, 520), (945, 415), (948, 340)],
-                        glace=('c1',), flocons=dict(n=16, graine=2), contour_decor={'c3': .5}),
+                        # (retouches du 2026-12-11, voir plus haut) glace : la glace de devant (c1) et de derrière (c2) ;
+                        # fantome : par calque, un point dans chaque talisman du décor, fantome_livre : celui qu'il tient (la lueur de leur bord, et la vague de l'appli) ;
+                        # petits : dans les calques en glace, les pièces rondes de moins de `aire` px (flocons, boules
+                        # de neige) brillent seulement, celles de moins de `boules` px (boules de neige) à `force`
+                        glace=('c1', 'c2'), fantome=dict(c1=[(64, 825), (266, 764), (346, 1056), (126, 1878)], c4=[(196, 428), (925, 1145)]),
+                        fantome_livre=True, petits=dict(aire=7000, rond=.5, boules=900, force=.55),
+                        maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
     'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462), peau=[(670, 430, 765, 640)], plis=570, sol=1420,
                         # pas de tissu (TISSAGE) : les cheveux (le bleu sombre dans ce rectangle), le livre, la main
                         cheveux=(590, 220, 1010, 580), livre=[(860, 520), (1080, 455), (1140, 600), (1120, 700), (960, 770), (870, 640)],
@@ -410,6 +429,34 @@ def calques_dessin():
     texture_decor = np.zeros_like(perso)
     for i in textur:
         texture_decor |= lit(i)
+    # pièce par pièce (Chongyun R3, demandé le 2026-12-11) : les talismans (`fantome` de VISAGES : par calque de
+    # décor, un point dans chacun) sont du décor texturé, sans glace (la lueur de leur bord, fantome) ; dans un calque en
+    # glace, les petites pièces rondes (`petits` : flocons, boules de neige) ne sont pas texturées : elles brillent
+    # seulement, comme le décor
+    v = VISAGES.get(CLE, {})
+    fant, petit, boules = np.zeros_like(perso), np.zeros_like(perso), np.zeros_like(perso)
+    if v.get('fantome') or v.get('petits'):
+        regle = v.get('petits')
+        for i in ids:
+            if i == 'perso':
+                continue
+            pts = np.zeros_like(perso)
+            for x, y in v.get('fantome', {}).get(i, ()):
+                cv2.circle(pts, (int(x), int(y)), 8, 1, -1)
+            n, lbl, st, _ = cv2.connectedComponentsWithStats(lit(i), 8)
+            for k in range(1, n):
+                m = lbl == k
+                if pts[m].any():
+                    fant[m] = 1
+                elif regle and i in textur and st[k][4] < regle['aire']:
+                    c = max(cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)
+                    if st[k][4] / (np.pi * cv2.minEnclosingCircle(c)[1] ** 2 + 1e-6) > regle['rond']:
+                        petit[m] = 1
+                        if st[k][4] < regle['boules']:
+                            boules[m] = 1
+        texture_decor = (texture_decor & (1 - petit)) | fant
+        print(f"  décor : {cv2.connectedComponents(fant, connectivity=8)[0] - 1} talisman(s), {cv2.connectedComponents(petit & (1 - boules), connectivity=8)[0] - 1} flocon(s), {cv2.connectedComponents(boules, connectivity=8)[0] - 1} boule(s) de neige")
+    DECOR_PLUS[(am.CARTE, am.RARETE)] = dict(fantome=fant, petits=petit, boules=boules)
     return perso, dessus, dessous & (perso == 0), brillance, sans_traits, sans_texture, scintille, texture_decor
 
 
@@ -893,60 +940,140 @@ def glace(zone, lam, graine=13):
     return out.astype(np.float32)
 
 
-def flocons(libre_f, lam, n=16, graine=2, rmin=42, rmax=105):
-    """Des flocons gravés dans le fond (Chongyun R3, demandé le 2026-12-11 : « gravures flocons dans le background ») :
-    jusqu'à n flocons à six branches (chacune avec deux paires de rameaux à 60°, un hexagone au centre), de rayon rmin
-    à rmax px, posés au hasard là où le fond est libre (au moins 80 % du disque) sans se toucher ; dedans, des lignes
-    au pas de la gravure, parallèles à la branche la plus proche (gravées comme le ciel en chevrons : chaque branche
-    s'allume à son tour), et leur bord en trait fin. Rend (lignes 0 à 1, forme des flocons)."""
+def fantome(zone):
+    """La lueur du bord des talismans (Chongyun R3). Demandé le 2026-12-11 : « une texture fantomatique », d'abord des
+    volutes dans toute la forme, retirées le même jour (« retire la texture à l'intérieur que tu as mis, on va mettre
+    une sorte de vague qui se déplace du bas en haut des talismans, comme de l'énergie qui les parcourt ») : il ne
+    reste ici que la lueur au bord de chaque forme, qui s'éteint vers l'intérieur en quelques px ; la vague est un
+    calque de l'appli (.am-vg), vue à travers le masque « vague », menée par phase_des_talismans. Rend 0 à 1."""
+    d = cv2.distanceTransform(np.pad(zone.astype(np.uint8), 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
+    return (.7 * np.exp(-d / 4.0) * (zone > 0)).astype(np.float32)
+
+
+def phase_des_talismans(zone, lam, periode=420.0, graine=4):
+    """La lumière qui se promène dans les talismans (Chongyun R3, demandé le 2026-12-11 : « comme l'effet de pluie dans
+    le background de Xingqiu, la lumière qui parcourt le ciel », « bouger selon mon orientation de la carte », puis
+    « juste la lumière qui se balade discrètement, pas si puissant, là on dirait un scanner d'imprimante » : une barre
+    pleine traversait chaque talisman d'un bord à l'autre). Comme le ciel de Xingqiu : chaque talisman est fendu dans
+    sa longueur en colonnes étroites (2 pas de gravure), rayées de lignes fines le long de son grand axe ; la phase est
+    la distance au bout du bas le long de cet axe, rapportée à `periode` (px, repère 1376 × 1920), plus un décalage
+    tiré au hasard par colonne : la lumière descend ou remonte chaque colonne, pas au même endroit de l'une à l'autre
+    (de courtes traînées, pas une barre). Rend (phase 0 à 1, lignes 0 à 1)."""
+    ph = np.zeros((H, W), np.float32)
+    lignes = np.zeros((H, W), np.float32)
     rng = np.random.default_rng(graine)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    forme = np.zeros((H, W), np.uint8)
-    lignes = np.zeros((H, W), np.float32)
-    poses = []
-    libre_u = (libre_f > .5).astype(np.uint8)
-    for _ in range(4000):
-        if len(poses) >= n:
-            break
-        r = float(rng.uniform(rmin, rmax))
-        cx, cy = float(rng.uniform(r, W - r)), float(rng.uniform(r, H - r))
-        if any(np.hypot(cx - px, cy - py) < (r + pr) * 1.15 for px, py, pr in poses):
+    n, lbl = cv2.connectedComponents(zone.astype(np.uint8), 8)
+    for i in range(1, n):
+        m = lbl == i
+        ys, xs = np.nonzero(m)
+        if len(xs) < 50:
             continue
-        x0, y0, x1, y1 = int(cx - r), int(cy - r), int(cx + r), int(cy + r)
-        disque = np.hypot(xx[y0:y1, x0:x1] - cx, yy[y0:y1, x0:x1] - cy) < r
-        if libre_u[y0:y1, x0:x1][disque].mean() < .8:
+        _, vecs = cv2.PCACompute(np.stack([xs, ys], 1).astype(np.float32), mean=None)
+        ax = vecs[0] if vecs[0][1] < 0 else -vecs[0]      # vers le haut de la carte
+        u = xs * ax[0] + ys * ax[1]
+        v = xx * -ax[1] + yy * ax[0]                      # en travers
+        col = np.floor(v / (2 * lam)).astype(np.int64)
+        col -= col[m].min() - 8
+        dec = rng.random(int(col[m].max()) + 16).astype(np.float32)
+        autour = cv2.dilate(m.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0
+        t = (xx * ax[0] + yy * ax[1] - u.min()) / periode + dec[np.clip(col, 0, len(dec) - 1)]
+        ph = np.where(autour, np.mod(t, 1), ph)
+        lignes = np.where(autour, np.clip((np.cos(2 * np.pi * v / lam) - .15) / .85, 0, 1), lignes)
+    return ph.astype(np.float32), lignes.astype(np.float32)
+
+
+def dessin_imprime(f, zone):
+    """Le dessin imprimé dans chaque forme (les signes et les traînées claires d'un talisman), de 0 à 1 : sa clarté
+    rapportée à celle de la forme (du 10e au 95e centile), forme par forme."""
+    L = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .8), cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
+    out = np.zeros((H, W), np.float32)
+    n, lbl = cv2.connectedComponents(zone.astype(np.uint8), 8)
+    for i in range(1, n):
+        m = lbl == i
+        if m.sum() < 50:
             continue
-        poses.append((cx, cy, r))
-        rot = float(rng.uniform(0, np.pi / 3))
-        m = np.zeros((H, W), np.uint8)
-        S = 4  # coordonnées au quart de px (shift=2)
-        pt = lambda x, y: (int(round(x * S)), int(round(y * S)))
-        e = max(3, int(round(.13 * r)))
-        for k in range(6):
-            a = rot + k * np.pi / 3
-            ux, uy = np.cos(a), np.sin(a)
-            cv2.line(m, pt(cx, cy), pt(cx + r * ux, cy + r * uy), 1, e, cv2.LINE_8, 2)
-            for t, l in ((.45, .32), (.7, .22)):
-                bx, by = cx + t * r * ux, cy + t * r * uy
-                for s in (-1, 1):
-                    b = a + s * np.pi / 3
-                    cv2.line(m, pt(bx, by), pt(bx + l * r * np.cos(b), by + l * r * np.sin(b)), 1, max(2, int(e * .75)), cv2.LINE_8, 2)
-        hexa = [pt(cx + .24 * r * np.cos(rot + k * np.pi / 3 + np.pi / 6), cy + .24 * r * np.sin(rot + k * np.pi / 3 + np.pi / 6)) for k in range(6)]
-        cv2.fillPoly(m, [np.array(hexa, np.int32)], 1, cv2.LINE_8, 2)
-        # dans chaque flocon : les lignes parallèles à la branche la plus proche
-        th = np.arctan2(yy[y0:y1, x0:x1] - cy, xx[y0:y1, x0:x1] - cx) - rot
-        k_b = np.round(th / (np.pi / 3))
-        a_b = rot + k_b * np.pi / 3
-        d = ((xx[y0:y1, x0:x1] - cx) * -np.sin(a_b) + (yy[y0:y1, x0:x1] - cy) * np.cos(a_b)) / lam
-        l_b = np.clip((np.cos(2 * np.pi * d) - .3) / .7, 0, 1)
-        mm = m[y0:y1, x0:x1] > 0
-        lignes[y0:y1, x0:x1] = np.where(mm, np.maximum(lignes[y0:y1, x0:x1], l_b), lignes[y0:y1, x0:x1])
-        forme |= m
-    bord = cv2.morphologyEx(forme, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)).astype(np.float32)
-    # (pas plus clairs que la gravure du scan autour : ils brillaient en blanc par-dessus)
-    lignes = np.maximum(.7 * lignes * forme, .85 * cv2.GaussianBlur(bord, (0, 0), .6))
-    print(f'  flocons : {len(poses)} gravés dans le fond')
-    return np.clip(lignes, 0, 1).astype(np.float32), forme
+        q = np.percentile(L[m], [10, 95])
+        out = np.where(m, np.clip((L - q[0]) / (q[1] - q[0] + 1e-6), 0, 1), out)
+    return out
+
+
+def sauve_phase(ph, nom):
+    """Une phase en gris opaque, sans perte, à demi-taille : img/<série>/holo/<carte>(<rareté>).<nom>.webp."""
+    from PIL import Image
+    p = am.ROOT / 'img' / am.CARTE.split('-')[0] / 'holo' / f'{am.CARTE}({am.RARETE}).{nom}.webp'
+    a = cv2.resize((ph * 255 + .5).clip(0, 255).astype(np.uint8), (W // 2, H // 2), interpolation=cv2.INTER_NEAREST)
+    Image.fromarray(a).convert('RGB').save(p, lossless=True, quality=100, method=5)
+    print(p.relative_to(am.ROOT), f'{p.stat().st_size // 1024} Ko')
+
+
+def maille_flocons(lam, pas=210):
+    """Un fond gravé comme les hexagones de Noëlle, mais en flocons (Chongyun R3, demandé le 2026-12-11 : « pour le
+    background, je veux bien une gravure comme Noëlle mais avec des flocons sans trop de détails, mais bien l'effet de
+    texture comme les hexagones de Noëlle ») : une maille régulière d'hexagones (à plat : un côté en haut et en bas),
+    d'un centre à l'autre `pas` px ; chaque hexagone en six secteurs rayés d'hexagones concentriques (les lignes
+    parallèles à son côté, au pas de la gravure, d'un tiers de pas) ; au centre, un flocon simple : six branches en
+    pointe (cinq lignes le long de la branche) et une paire de rameaux à 60° sur chacune (trois lignes), cerné d'un
+    filet sombre. Trois sens pour les secteurs, les trois autres pour les branches : chaque branche est rayée en
+    travers de son secteur, elle s'allume quand il s'éteint. Rend (lignes 0 à 1, le foil : un niveau par sens, comme
+    am.foil, ((sens + 30) % 180) / 180)."""
+    a = pas / 2.0
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    X, Y = xx - W / 2.0, yy - .35 * a
+    lx = a * np.sqrt(3.0)                 # la maille : (lx, a) et (0, 2a)
+    fi = X / lx
+    fj = (Y - fi * a) / (2 * a)
+    i0, j0 = np.floor(fi), np.floor(fj)
+    dx = np.zeros((H, W), np.float32)
+    dy = np.zeros((H, W), np.float32)
+    d2 = np.full((H, W), np.inf, np.float32)
+    for di in (0, 1):
+        for dj in (0, 1):
+            cx, cy = (i0 + di) * lx, (i0 + di) * a + (j0 + dj) * 2 * a
+            e2 = (X - cx) ** 2 + (Y - cy) ** 2
+            pres = e2 < d2
+            dx, dy, d2 = np.where(pres, X - cx, dx), np.where(pres, Y - cy, dy), np.where(pres, e2, d2)
+    k = np.round((np.arctan2(dy, dx) - np.pi / 2) / (np.pi / 3)).astype(np.int32)   # le secteur, autour de sa branche
+    tk = np.pi / 2 + k * (np.pi / 3)
+    p = dx * np.cos(tk) + dy * np.sin(tk)       # le long de la branche (0 au centre, a au côté)
+    q = -dx * np.sin(tk) + dy * np.cos(tk)      # en travers
+    trait = lambda d: np.clip((np.cos(2 * np.pi * d) - .5) / .5 * 1.6, 0, 1)
+    sens = (90 + 60 * k + 90) % 180             # en degrés entiers : les hexagones concentriques
+    lignes = trait(p / lam)
+    # le flocon : la branche, en pointe
+    R = .82 * a
+    bras = (p >= 0) & (np.abs(q) < 2.5 * lam * np.clip((R - p) / (.3 * R), 0, 1))
+    lignes = np.where(bras, trait(q / lam), lignes)
+    sens = np.where(bras, (90 + 60 * k) % 180, sens)
+    forme = bras.copy()
+    # ses deux rameaux, à 60° de part et d'autre
+    p0, lb = .5 * R, .38 * R
+    for cote in (1, -1):
+        le_long = (p - p0) * .5 + cote * q * (np.sqrt(3) / 2)
+        travers = -(p - p0) * (np.sqrt(3) / 2) * cote + q * .5
+        rameau = (le_long >= 0) & (np.abs(travers) < 1.5 * lam * np.clip((lb - le_long) / (.4 * lb), 0, 1)) & ~bras
+        lignes = np.where(rameau, trait(travers / lam), lignes)
+        sens = np.where(rameau, (90 + 60 * (k + cote)) % 180, sens)
+        forme |= rameau
+    # un filet sombre autour du flocon : il se détache de son hexagone
+    filet = (cv2.dilate(forme.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0) & ~forme
+    lignes = np.where(filet, 0, lignes)
+    niveau = ((sens + 30) % 180) / 180.0
+    print(f'  fond : maille de flocons, hexagones de {pas} px, traits de {lam:.1f} px')
+    return lignes.astype(np.float32), niveau.astype(np.float32)
+
+
+def calques_au_dessus(i):
+    """Les calques de décor et le personnage rangés au-dessus du calque i dans l'outil des masques, réunis (0 / 1)."""
+    j = am.ROOT / 'tools' / '.cache' / 'masques' / 'dessin' / f'{am.CARTE}({am.RARETE}).json'
+    out = np.zeros((H, W), np.uint8)
+    if not j.exists():
+        return out
+    calques = json.loads(j.read_text(encoding='utf-8'))['calques']
+    ids = [c['id'] for c in calques if not c.get('nom', '').strip().lower().startswith(('brillance', 'sans ', 'scintill', 'contour', 'gravure'))]
+    for k in ids[ids.index(i) + 1:] if i in ids else ():
+        out |= calque_seul(k)
+    return out
 
 
 def calque_seul(i):
@@ -1225,7 +1352,35 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
         or_z &= (cv2.dilate((vis > .3).astype(np.uint8), np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
         or_z = cv2.morphologyEx(or_z, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
         or_z |= cv2.morphologyEx(or_z, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))) & lignes_tx & (perso > 0).astype(np.uint8) & zo
-        or_z = am.composantes(cv2.morphologyEx(or_z, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) & (1 - icones), lambda st: st[4] >= 150)
+        or_z = cv2.morphologyEx(or_z, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        pale = np.zeros((H, W), np.uint8)
+        for r in v.get('dorure_pale', ()):
+            pale |= rect(r)
+        if pale.any():
+            # `dorure_pale` (rectangles ; le short de Chongyun, demandé le 2026-12-11 : « complète bien les dorures sur
+            # les jambes ») : l'or y va jusqu'au bout de la pièce : son reflet crème (b* de 2 à 9, pas la peau, plus
+            # rose, ni le blanc bleuté du manteau), de proche en proche depuis l'or ; sous les lignes de texte, refermé
+            # d'un bord à l'autre (le texte est reposé par-dessus) ; les morceaux d'or pris dans une ligne de texte n'y
+            # sont pas des icônes ; trous bouchés
+            a_z, b_z = lab[..., 1] - 128, lab[..., 2] - 128
+            creme = ((b_z > 1.5) & (a_z < 5) & (a_z > -6) & (lab[..., 0] > 150) & (perso > 0)).astype(np.uint8) & pale
+            creme = cv2.morphologyEx(creme, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+            n_c, lbl_c = cv2.connectedComponents(creme | (or_z & pale), 8)
+            pris = np.zeros(n_c, bool)
+            pris[np.unique(lbl_c[(or_z & pale) > 0])] = True
+            pris[0] = False
+            piece = pris[lbl_c].astype(np.uint8)
+            # (de haut en bas : une ligne de texte fait une cinquantaine de px, encre et liseré blanc compris)
+            piece |= cv2.morphologyEx(piece, cv2.MORPH_CLOSE, np.ones((91, 3), np.uint8)) & lignes_tx & (perso > 0).astype(np.uint8) & pale
+            piece = cv2.morphologyEx(piece, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) & (perso > 0).astype(np.uint8) & pale
+            fond_p = np.pad(1 - piece, 1, constant_values=1).astype(np.uint8)
+            cv2.floodFill(fond_p, None, (0, 0), 2)
+            piece |= (fond_p[1:-1, 1:-1] == 1).astype(np.uint8) & pale
+            print(f"  or des zones (dorure_pale) : {int((piece & (1 - or_z)).sum())} px de plus, jusqu'au bout de la pièce")
+            or_z = (or_z & (1 - icones) & (1 - pale)) | piece
+        else:
+            or_z = or_z & (1 - icones)
+        or_z = am.composantes(or_z, lambda st: st[4] >= 150)
         print(f"  or des zones (dorure_zones) : {int((or_z & (1 - dore)).sum())} px ajoutés")
         dore = dore | or_z
     # le passepoil bleu ciel des bords du manteau (relevé le 2026-12-10 : « un trait bleu ciel coupé, il manque un peu
@@ -1807,6 +1962,14 @@ def fais(carte, refaire):
             orbes_d = orbes_d | anneaux
             print(f'  bulles évidées : {cv2.connectedComponents(anneaux, connectivity=8)[0] - 1} anneau(x), à plein')
         ar_decor = ar_decor * np.maximum(hors_perso, dessus)
+        # les petites boules de neige brillent doucement (demandé le 2026-12-11 : « juste du shiny tranquilou »), et la
+        # brillance de certains calques est atténuée (`decor_force` : les arbres de Chongyun, dont le contour ressort)
+        boules_d = DECOR_PLUS.get((am.CARTE, am.RARETE), {}).get('boules')
+        if boules_d is not None and boules_d.any():
+            ar_decor = ar_decor * (1 - (1 - v['petits']['force']) * cv2.GaussianBlur(cv2.dilate(boules_d, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1))
+        for i_c, force_c in v.get('decor_force', {}).items():
+            m_c = calque_seul(i_c) & (1 - calques_au_dessus(i_c))
+            ar_decor = ar_decor * (1 - (1 - force_c) * cv2.GaussianBlur(m_c.astype(np.float32), (0, 0), 1))
         ar_br = am.cristaux(f, reg, decor=brillance)[1] if brillance.any() else np.zeros((H, W), np.float32)
         if CLE in BRILLANCE_DOREE and brillance.any():
             # seulement les dorures du calque (demandé le 2026-12-10 sur le nœud de Xingqiu : « trop de shiny sur le
@@ -1845,7 +2008,7 @@ def fais(carte, refaire):
     # axe : la lame), au pas de la gravure, plus fortes sur ce qui est clair ; les liserés clairs imprimés (le dessin de
     # l'eau) brillent à plein. Calque à part (.am-db), dans la couleur de l'eau imprimée (5e champ d'AMAZING) ; ni
     # gravure ni brillance de cristal dessous
-    tex_decor, couleur_decor = None, None
+    tex_decor, couleur_decor, vague_m, vague_z = None, None, None, vide.copy()
     if texture_decor.any():
         lab_d = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .8), cv2.COLOR_BGR2LAB).astype(np.float32)
         # le trait sombre imprimé au bord d'un décor texturé de devant (3 à 4 px, à cheval sur le bord du calque) : la
@@ -1859,8 +2022,14 @@ def fais(carte, refaire):
         if dessin is not None:
             hors_p = (cv2.distanceTransform((1 - perso).astype(np.uint8), cv2.DIST_L2, 5) >= 1).astype(np.float32)
             tds = tds * np.maximum(hors_p, cv2.GaussianBlur((dessus | (td_ext & (1 - texture_decor))).astype(np.float32), (0, 0), .8))
-        # (de la glace plutôt que de l'eau pour les calques `glace` de VISAGES : Chongyun R3, 2026-12-11)
-        lp = glace(texture_decor, lam) if VISAGES.get(CLE, {}).get('glace') else eau(texture_decor, lam)
+        # (de la glace plutôt que de l'eau pour les calques `glace` de VISAGES : Chongyun R3, 2026-12-11 ; la glace de
+        # devant et celle de derrière fendues chacune à part : elles se croisent ; pas les talismans)
+        fant_d = DECOR_PLUS.get((am.CARTE, am.RARETE), {}).get('fantome', vide).astype(np.uint8) if dessin is not None else vide.astype(np.uint8)
+        if VISAGES.get(CLE, {}).get('glace'):
+            gl_devant = texture_decor & dessus & (1 - fant_d)
+            lp = np.where(gl_devant > 0, glace(gl_devant, lam, graine=29), glace(texture_decor & (1 - gl_devant) & (1 - fant_d), lam))
+        else:
+            lp = eau(texture_decor, lam)
         q = np.percentile(lab_d[..., 0][texture_decor > 0], [30, 99])
         clair_d = np.clip((lab_d[..., 0] - q[0]) / (q[1] - q[0] + 1e-6), 0, 1)
         # plus shiny (demandé le 2026-12-10 : « rends les épées d'eau plus shiny ») : les lignes presque à plein partout,
@@ -1872,12 +2041,45 @@ def fais(carte, refaire):
             tex_decor = tds * np.maximum.reduce([lp * (.6 + .4 * clair_d), .3 * clair_d ** 1.4, .2 + .35 * sombre_d]) * (1 - autres)
         else:
             tex_decor = tds * np.maximum.reduce([lp * (.75 + .25 * clair_d), clair_d ** 1.4, .35 + .5 * sombre_d]) * (1 - autres)
+        if fant_d.any():
+            # les talismans : pas de texture dedans, la lueur de leur bord et leurs signes clairs imprimés en voile ;
+            # la lumière qui les parcourt (calque .am-vg de l'appli) se voit à travers le masque « vague »
+            w_f = cv2.GaussianBlur(fant_d.astype(np.float32), (0, 0), .8)
+            tex_decor = tex_decor * (1 - w_f) + tds * np.maximum.reduce([fantome(fant_d), .5 * clair_d ** 2, np.full((H, W), .08, np.float32)]) * (1 - autres) * w_f
+            vague_m = tds * w_f * (1 - autres)
+            vague_z = vague_z | fant_d
+        cache_td = (dessus & (1 - texture_decor)) if dessin is not None else vide.astype(np.uint8)
+        if cache_td.any():
+            # le décor de devant qui n'est pas texturé (flocons, boules de neige) cache la glace de derrière
+            tex_decor = tex_decor * (1 - cv2.GaussianBlur(cache_td.astype(np.float32), (0, 0), .8))
+            if vague_m is not None:
+                vague_m = vague_m * (1 - cv2.GaussianBlur(cache_td.astype(np.float32), (0, 0), .8))
+        if dessin is not None and VISAGES.get(CLE, {}).get('fantome_livre') and 'livre' in VISAGES[CLE]:
+            # le talisman qu'il tient (`livre` : dans le calque « Personnage ») : de même, sur son bleu clair (pas sur
+            # le doigt posé dessus ni sur le gant)
+            lv = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(lv, [np.array(VISAGES[CLE]['livre'], np.int32)], 1)
+            lab_l = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1.5), cv2.COLOR_BGR2LAB).astype(np.float32)
+            lv &= perso & ((lab_l[..., 2] - 128 < -4) & (lab_l[..., 0] > 110)).astype(np.uint8)
+            lv = am.composantes(cv2.morphologyEx(cv2.morphologyEx(lv, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8)), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)), lambda st: st[4] >= 400).astype(np.uint8)
+            # (ses signes blancs, enfermés dans le bleu, en font partie : les trous sont bouchés ; le doigt, qui entre
+            # par le bord, reste dehors)
+            z_l = np.pad(lv, 1)
+            cv2.floodFill(z_l, None, (0, 0), 2)
+            lv = (z_l[1:-1, 1:-1] != 2).astype(np.uint8)
+            w_l = cv2.GaussianBlur(cv2.erode(lv, np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), .8)
+            tex_decor = np.maximum(tex_decor, w_l * np.maximum(fantome(lv), .5 * clair_d ** 2) * (1 - autres))
+            vague_l = w_l * (1 - autres)
+            vague_m = vague_l if vague_m is None else np.maximum(vague_m, vague_l)
+            vague_z = vague_z | lv
+            print(f'  talisman tenu : {int(lv.sum())} px, lueur du bord et vague')
         # (plus léger sur la lame imprimée sous son calque : son contour s'y voit jusqu'à l'eau)
         tex_decor = tex_decor * (1 - .7 * cv2.GaussianBlur(pas_eau.astype(np.float32), (0, 0), .7))
         # (coupé net à son bord, appliqué à la fin : la brillance de l'épée verte, ajoutée plus bas, s'y arrête aussi)
         tdh = (td_ext > 0) & ((hors_p > 0) | (dessus > 0)) if dessin is not None else td_ext > 0
         if dessin is not None:
             tdh &= ~((dessus & texture_decor & (1 - td_devant)) > 0)  # la lame imprimée sous le calque
+            tdh &= ~(cache_td > 0)                                    # le décor de devant non texturé brille par-dessus
         # sa couleur : la médiane de ce qui est franchement coloré dedans
         chroma_d = np.hypot(lab_d[..., 1] - 128, lab_d[..., 2] - 128)
         sel = (texture_decor > 0) & (chroma_d > 20)
@@ -1922,15 +2124,11 @@ def fais(carte, refaire):
             g_fond = lignes_m * libre * (1 - dans_perso) * sans_decor
     else:
         g_fond = np.zeros((H, W), np.float32)
-    if VISAGES.get(CLE, {}).get('flocons') and dessin is not None:
-        # des flocons gravés dans le fond (demandé le 2026-12-11 sur Chongyun R3 : « gravures flocons dans le
-        # background ») : à leur place, la gravure du scan s'efface (un liseré de 4 px autour, qu'ils se détachent)
-        zone_fl = libre * (1 - dans_perso) * sans_decor
-        l_fl, forme_fl = flocons(zone_fl, lam, **VISAGES[CLE]['flocons'])
-        halo_fl = cv2.GaussianBlur(cv2.dilate(forme_fl, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))).astype(np.float32), (0, 0), 1.5)
-        g_fond = g_fond * (1 - halo_fl) + l_fl * zone_fl
-        if foil_mos is not None:  # (sous les flocons, le foil suit leurs branches : am.foil, plus bas)
-            foil_mos = (foil_mos, halo_fl)
+    if VISAGES.get(CLE, {}).get('maille_flocons'):
+        # le fond en maille de flocons (demandé le 2026-12-11 sur Chongyun R3 : « une gravure comme Noëlle mais avec des
+        # flocons ») : dessinée, à la place de la gravure relevée ; son foil, un niveau net par sens
+        l_m, foil_mos = maille_flocons(lam, **VISAGES[CLE]['maille_flocons'])
+        g_fond = l_m * libre * (1 - dans_perso) * sans_decor
     if CLE in CHEVRONS:
         # un fond en chevrons (Xingqiu R3 : son ciel, relevé le 2026-12-09 : « ça fait comme des taches au lieu des
         # lignes droites qui sont censées faire comme si ça tombait du ciel ») : la face le montre net, des colonnes
@@ -2076,10 +2274,14 @@ def fais(carte, refaire):
     bord_dec = np.zeros((H, W), np.float32)
     if dessin is not None:
         for i_c, force_c in VISAGES.get(CLE, {}).get('contour_decor', {}).items():
+            large_c = 2.0
+            if isinstance(force_c, dict):
+                force_c, large_c = force_c['force'], force_c.get('large', 2.0)
             m_c = calque_seul(i_c)
             d_c = cv2.distanceTransform(m_c, cv2.DIST_L2, 5)
-            b_c = cv2.GaussianBlur(((d_c >= .5) & (d_c < 2.5)).astype(np.float32), (0, 0), .6)
-            b_c = b_c * (1 - cv2.GaussianBlur(np.maximum(perso, dessus).astype(np.float32), (0, 0), 1)) * libre
+            b_c = cv2.GaussianBlur(((d_c >= .5) & (d_c < .5 + large_c)).astype(np.float32), (0, 0), .6)
+            # (pas sous ce qui est rangé au-dessus de lui : le personnage, la glace, le décor de devant)
+            b_c = b_c * (1 - cv2.GaussianBlur(np.maximum.reduce([perso, dessus, calques_au_dessus(i_c)]).astype(np.float32), (0, 0), 1)) * libre
             bord_dec = np.maximum(bord_dec, force_c * b_c)
         if bord_dec.any():
             print(f"  contour du décor : {int((bord_dec > .2).sum())} px")
@@ -2113,7 +2315,12 @@ def fais(carte, refaire):
         # pas de contour assombri sous un décor texturé de devant : il faisait une bande noire entre la lame et l'épée
         # d'eau (relevé le 2026-12-10)
         ct = ct * (1 - cv2.GaussianBlur(cv2.erode(td_devant, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .6))
-    am.sauve(ct * libre, 'contour')
+    libre_ct = libre
+    for x0_p, y0_p, x1_p, y1_p in VISAGES.get(CLE, {}).get('dorure_pale', ()):
+        # (dans ces rectangles, l'or passe sous les lignes de texte sans s'interrompre : le texte est reposé par-dessus)
+        libre_ct = libre_ct.copy()
+        libre_ct[y0_p:y1_p, x0_p:x1_p] = np.maximum(libre_ct, 1 - np.clip(autres * 2, 0, 1))[y0_p:y1_p, x0_p:x1_p]
+    am.sauve(ct * libre_ct, 'contour')
     am.sauve(tr * libre, 'traits')
     # le lineart dans la couleur de son trait imprimé, comme Noëlle (« c » dans AMAZING ; pas d'arc-en-ciel sur les
     # traits du personnage, demandé le 2026-12-08)
@@ -2138,10 +2345,19 @@ def fais(carte, refaire):
     am.sauve(ar, 'aretes')
     if tex_decor is not None:
         am.sauve(tex_decor, 'decor-texture')
+    if vague_m is not None:
+        # là où passe la vague des talismans (« v » dans AMAZING, calque .am-vg), et où elle en est dans chacun
+        # (des lignes fines le long de chaque talisman, comme la gravure du ciel de Xingqiu, plus fortes sur son
+        # dessin imprimé : ses signes et ses traînées claires ; demandé le 2026-12-11 : « elle doit juste suivre la
+        # texture du talisman », « la lumière qui se balade discrètement »)
+        ph_v, lignes_v = phase_des_talismans(vague_z, lam)
+        vague_m = vague_m * lignes_v * (.35 + .65 * cv2.GaussianBlur(dessin_imprime(f, vague_z), (0, 0), .6) ** 1.3)
+        am.sauve(vague_m * garde_e, 'vague')
+        sauve_phase(ph_v, 'vague-phase')
     j, c = couleurs(f, libre)
     # fond sombre : « s » (dans l'appli, la gravure du fond en lumière colorée plutôt qu'en éclaircissement)
     clair = cv2.cvtColor(f, cv2.COLOR_BGR2LAB)[..., 0][fond > 0].astype(np.float32) * 100 / 255
-    plus = f"c{'s' if np.median(clair) < 58 else ''}{'p' if CLE in CHEVRONS else ''}t{'b' if couleur_decor else ''}"
+    plus = f"c{'s' if np.median(clair) < 58 else ''}{'p' if CLE in CHEVRONS else ''}t{'b' if couleur_decor else ''}{'v' if vague_m is not None else ''}"
     vp = f",{100 * vp_c[0] / W:.1f}% {100 * vp_c[1] / H:.1f}%" if CLE in CHEVRONS else (',' if couleur_decor else '')
     print(f"AMAZING : ['{am.CARTE}#{am.RARETE}', '{j},{c},{plus}{vp}{',' + couleur_decor if couleur_decor else ''}']")
 

@@ -128,7 +128,9 @@ const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // lumière qui descend chaque rayon de la gravure quand la carte bouge ; « t » si son lineart est fait de texture, à la
 // couleur de ce qu'il borde (classe .am-lt : son reflet blanc adouci, pris dans la couleur du trait ; toutes les cartes
 // depuis le 2026-12-10) ; « b » si un décor est texturé dans sa couleur (les épées d'eau de Xingqiu R4, 2026-12-10 :
-// masque decor-texture, calque .am-db), cette couleur en 5e champ (le 4e, vide sans « p »). Si ses calques sont publiés, son
+// masque decor-texture, calque .am-db), cette couleur en 5e champ (le 4e, vide sans « p ») ; « v » si une lumière parcourt
+// une partie de son décor selon l'orientation de la carte, comme celle des rayons (les talismans de Chongyun R3,
+// 2026-12-11 : masques vague et vague-phase, calque .am-vg). Si ses calques sont publiés, son
 // texte est reposé par-dessus le holo (.am-tx : l'image de la carte, découpée par le calque du texte, --am-tx) : la
 // gravure et les traits passent dessous sans s'interrompre ; affichées par les deux outils. Carte en grand seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
 const AMAZING = new Map([
@@ -143,7 +145,7 @@ const AMAZING = new Map([
   // sans scan (2026-12-10) : textures de sa R3, épées d'eau en décor texturé bleu
   ['GCG02B-C022#4', '#98d8b6,#aadcc0,cptb,100.3% -53.1%,#7bdafb'],
   // R3 scannées de face (2026-12-09 : comme Noëlle ; masques et calques à compléter à la main)
-  ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cstb,,#91c6ec'],
+  ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cstbv,,#96c7f1'],
   ['GCG01B-C006#3', '#c46756,#ef9b80,cst'],
   ['GCG01B-C013#3', '#ab8947,#e8c993,cst'],
   ['GCG01B-C015#3', '#d1d279,#f4e89e,ct'],
@@ -193,6 +195,8 @@ function shineAttrs(id, g, { lazy = false } = {}) {
     if (plus.includes('p')) masques.push(['gc', 'gravure-ciel'], ['rp', 'rayons']);
     // le décor texturé, dans sa couleur
     if (plus.includes('b')) masques.push(['db', 'decor-texture']);
+    // là où passe la vague (les talismans)
+    if (plus.includes('v')) masques.push(['vg', 'vague'], ['vh', 'vague-phase']);
     // le texte reposé au tracé de ses lettres (tools/texte_encre.py ; le calque « texte » n'est qu'une barre au milieu
     // de chaque ligne : elle découpait une bande sans holo, relevé le 2026-12-09)
     if (CALQUES.has(`${id}#${g}`)) vars.push(`--am-tx:url('${holoUrl(id, g, 'texte')}')`);
@@ -253,12 +257,13 @@ function faceHtml(card, g, { big = false } = {}) {
     const amGm = amPlus.includes('m') ? '<i class="am-gm"></i>' : '';
     const amPl = amPlus.includes('p') ? '<i class="am-pl"><i></i></i>' : '';
     const amDb = amPlus.includes('b') ? '<i class="am-db"></i>' : '';
-    const amHtml = am && big ? `<i class="am-gr"></i>${amPl}<i class="am-gp"></i>${amGm}<i class="am-ar"></i>${amDb}<i class="am-tr"></i><i class="am-ct"></i>${amTx}` : '';
+    const amVg = amPlus.includes('v') ? '<i class="am-vg"><i></i></i>' : '';
+    const amHtml = am && big ? `<i class="am-gr"></i>${amPl}<i class="am-gp"></i>${amGm}<i class="am-ar"></i>${amDb}${amVg}<i class="am-tr"></i><i class="am-ct"></i>${amTx}` : '';
     const dor = big && hasDorure(card.id, g);
     return `
     <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}${amPlus.includes('t') ? ' am-lt' : ''}${dor ? ' dor' : ''}"${shine.style}>
       ${imgs}
-      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}${dor ? '<i class="am-do"></i>' : ''}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card, g)}
+      <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}${dor ? '<i class="am-no"></i><i class="am-do"></i>' : ''}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card, g)}
     </div>`;
   }
   return `

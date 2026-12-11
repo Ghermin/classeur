@@ -521,7 +521,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    .am-do  les dorures (toutes les R3 et R4, classe .dor, au-delà d'AMAZING : en R4 le cadre du nom, le nom, le chiffre
            des PV, l'hexagone de la rareté ; en R3 les lettres du nom, le chiffre, l'hexagone) : un or
            métallique brillant, à peine irisé, en bandes qui glissent, une bande blanche et un éclat sous la lumière ;
-           sans texture (le fond du bandeau du nom, lui, laisse passer la gravure et les cristaux).
+           sans texture (le fond du bandeau du nom, lui, laisse passer la gravure et les cristaux) ;
+   .am-no  sous l'or, un liseré sombre autour des lettres du nom : elles restent lisibles quand l'or pâlit.
    Au repos, un reflet léger reste (--am : 0,35 à plat, jusqu'à 1 incliné). */
 .cf.has-photo.am :is(.holo, .tint, .rim, .foil) { display: none; }
 .cf.big.am {
@@ -545,8 +546,24 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
     hsl(250 100% 93%) 67%, hsl(310 100% 92%) 84%, hsl(350 100% 92%) 100%);
 }
 .cf.big.dor { --am: clamp(.35, calc(.3 + var(--hyp) * 1.1), 1); }
-.cf.big.am :is(.am-gr, .am-gp, .am-gm, .am-ar, .am-db, .am-tr, .am-ct, .am-tx), .cf.big.dor .am-do {
+.cf.big.am :is(.am-gr, .am-gp, .am-gm, .am-ar, .am-db, .am-vg, .am-tr, .am-ct, .am-tx), .cf.big.dor .am-do {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+}
+.cf.big.dor .am-no {
+  /* le liseré sombre des lettres dorées du nom (demandé le 2026-12-11 : « fix tous les nameplates où on n'arrive pas
+     à lire les noms ») : quand la bande claire de l'or passe, les lettres pâlissaient sur la plaque crème des R3 ; un
+     brun sombre posé sous l'or, sur le masque des dorures décalé de --d dans les quatre diagonales (les lettres
+     élargies d'un trait fin), seulement dans la zone des lettres (LETTRES de tools/dorures.py : 426, 126, 950, 188
+     sur 1376 × 1920, d'où la taille et la place du masque) ; fixe, rien n'y bouge */
+  position: absolute; left: 30.959%; top: 6.5625%; width: 38.081%; height: 3.2292%; pointer-events: none; z-index: 2;
+  background: #2e1a02; opacity: .62;
+  --d: .17cqi; --x0: calc(50% - var(--d)); --x1: calc(50% + var(--d)); --y0: calc(6.7815% - var(--d)); --y1: calc(6.7815% + var(--d));
+  -webkit-mask-image: var(--am-do), var(--am-do), var(--am-do), var(--am-do);
+  mask-image: var(--am-do), var(--am-do), var(--am-do), var(--am-do);
+  -webkit-mask-size: 262.595% 3096.774%; mask-size: 262.595% 3096.774%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: var(--x0) var(--y0), var(--x1) var(--y0), var(--x0) var(--y1), var(--x1) var(--y1);
+  mask-position: var(--x0) var(--y0), var(--x1) var(--y0), var(--x0) var(--y1), var(--x1) var(--y1);
 }
 .cf.big.am .am-gr {
   /* comme le « reverse holo » de poke-holo.simey.me (demandé le 2026-12-08 ; sa technique, pas son code) : un anneau de
@@ -657,6 +674,35 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   --am-c: var(--am-b);
   -webkit-mask: var(--am-db) center / 100% 100% no-repeat;
   mask: var(--am-db) center / 100% 100% no-repeat;
+}
+.cf.big.am .am-vg {
+  /* la lumière des talismans (« v » dans AMAZING ; demandé le 2026-12-11 sur Chongyun R3 : « comme l'effet de pluie
+     dans le background de Xingqiu », « elle doit juste suivre la texture du talisman et bouger selon mon orientation
+     de la carte », « juste la lumière qui se balade discrètement ») : le même calque que .am-pl, mêmes réglages ;
+     « vague-phase » (--am-vh) donne pour chaque pixel où il en est le long de son talisman, plus un décalage propre à
+     chacune de ses colonnes étroites (tools/amazing_faces.py, phase_des_talismans) ; la lumière est là où cette phase
+     vaut le niveau --pl, le même que pour les rayons, mené par l'orientation de la carte : de courtes traînées qui
+     se promènent dans le talisman, pas au même endroit d'une colonne à l'autre ; vue seulement à travers ses lignes
+     fines (masque « vague », plus fort sur son dessin imprimé), en screen, teintée de la couleur claire de son décor */
+  overflow: hidden; isolation: isolate;
+  mix-blend-mode: screen;
+  opacity: calc(.5 + var(--hyp) * .5);
+  -webkit-mask: var(--am-vg) center / 100% 100% no-repeat;
+  mask: var(--am-vg) center / 100% 100% no-repeat;
+}
+.cf.big.am .am-vg > i {
+  /* comme .am-pl > i */
+  --pl: calc(5% + var(--my) * .6 + (100% - var(--mx)) * .3);
+  position: absolute; inset: 0;
+  background: linear-gradient(rgb(var(--pl) var(--pl) var(--pl)), rgb(var(--pl) var(--pl) var(--pl))),
+    var(--am-vh) center / 100% 100% no-repeat;
+  background-blend-mode: difference;
+  filter: invert(1) brightness(.526) contrast(19);
+}
+.cf.big.am .am-vg::after {
+  content: ''; position: absolute; inset: 0;
+  background: color-mix(in srgb, var(--am-b, var(--am-c)), #fff 70%);
+  mix-blend-mode: multiply;
 }
 .cf.big.am i.am-db {
   /* plus shiny que les arêtes (demandé le 2026-12-10) : opaque, plus lumineux et bien plus vif (en screen, le bleu clair
@@ -780,7 +826,7 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
    neutre (le color-dodge ne fait rien sur du noir) et seuls les effets du holo restent, à leur place (--fm) : l'arc-en-
    ciel des R1 / R3 / R4 (.holo, .tint, .foil, .rim), le cosmos des R2 (.foil) et leur liseré qui brille (.lisere) ; pas
    la lumière du curseur (.glare, .sheen). Les calques cochés en même temps passent par-dessus. */
-dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-pl, .am-gp, .am-gm, .am-ar, .am-db, .am-tr, .am-ct, .am-tx, .am-do) { visibility: hidden; }
+dialog.zoom.masks .cf.has-photo :is(.holo, .tint, .rim, .foil, .sheen, .glare, .lisere, .am-gr, .am-pl, .am-gp, .am-gm, .am-ar, .am-db, .am-vg, .am-tr, .am-ct, .am-tx, .am-no, .am-do) { visibility: hidden; }
 dialog.zoom.show-m .cf.has-photo {
   background: #808080;
   /* plus contrasté que sur la carte, pour bien le voir (demandé le 2026-12-08) : le cosmos des R2 à pleine force */
@@ -788,7 +834,7 @@ dialog.zoom.show-m .cf.has-photo {
   --g-on: 1; --g-lum: 1.43;
 }
 dialog.zoom.show-m .cf.has-photo .cf-photo { visibility: hidden; }
-dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-pl, .am-gp, .am-gm, .am-ar, .am-db, .am-tr, .am-ct, .am-do) { visibility: visible; }
+dialog.zoom.show-m .cf.has-photo :is(.holo, .tint, .rim, .foil, .lisere, .am-gr, .am-pl, .am-gp, .am-gm, .am-ar, .am-db, .am-vg, .am-tr, .am-ct, .am-do) { visibility: visible; }
 
 /* Calques (js/calques.js) : chacun dans sa couleur, du fond (dessous) aux calques posés par-dessus. Couleurs de repère
    de la vue « Masques » seulement (pas des couleurs du décor). */

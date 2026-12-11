@@ -30,6 +30,7 @@ Les gabarits (cadre des R4, chiffres, hexagone) sont relevés sur toutes les car
 en alpha, 1376 × 1920 ; tout transparent pour une carte sans dorure).
 """
 import ctypes
+import functools
 import sys
 from pathlib import Path
 
@@ -47,7 +48,6 @@ SANS_CADRE = (426, 131, 950, 184)  # là, le gabarit du cadre des R4 s'efface
 HEXA = (1212, 1792, 1270, 1854)  # l'hexagone de la rareté de Noëlle R4, en bas à droite : sa place moyenne
 MARGE = 8                        # autour de l'hexagone, pour le comparer
 SANS = {('GCG01B-C014', '4')}   # fait par tools/amazing.py
-LETTRES_R1 = {'GCG01B-C002'}     # R3 dont les lettres du nom prennent la forme de celles de la R1 (lettres_r3)
 
 
 def doux():
@@ -117,44 +117,63 @@ def chiffre(jaune, chroma, g):
     return composantes(b, lambda st: st[4] >= mini and st[0] > 0 and st[1] > 0 and st[0] + st[2] < wb and st[1] + st[3] < hb), int(b.sum())
 
 
+@functools.lru_cache(maxsize=4)
+def encre_nom(cid):
+    """Les lettres du nom telles que la R1 (sinon la R2) les imprime : en encre brune, nette, au même endroit que l'or
+    des R3 et R4 (bool, ou None si la carte n'a ni R1 ni R2, ou pas d'encre dans la zone des lettres)."""
+    x0, y0, x1, y1 = LETTRES
+    for g in '12':
+        if chemin(cid, g).exists():
+            lum = lab(face(cid, g))[0]
+            encre = composantes((lum < np.median(lum[y0:y1, x0:x1]) - 30) & dans(LETTRES), lambda st: st[4] >= 12)
+            if encre.sum() >= 200:
+                return encre
+    return None
+
+
+def lettres_nettes(cid, let, mini):
+    """La forme nette des lettres du nom (demandé le 2026-12-11 : « fix tous les nameplates où on n'arrive pas à lire
+    les noms, toutes raretés confondues ») : sur l'image des R3 et des R4, l'or des caractères aux traits serrés est un
+    pâté (leurs creux sont bouchés sur la plupart des cartes), que le masque doré recouvrait en bloc ; la forme vient
+    donc de l'encre de la R1 (encre_nom), recalée sur l'or `let` de la carte à 3 px près. None si la carte n'a pas de
+    R1 / R2 ou si moins de `mini` de l'encre tombe sur l'or (mesuré sur 28 cartes : 0,91 à 0,99 en R3, 0,78 à 1 en R4,
+    dont l'or est plus fin)."""
+    encre = encre_nom(cid)
+    if encre is None or not let.any():
+        return None
+    essais = [(int((np.roll(encre, (dy, dx), (0, 1)) & let).sum()), dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)]
+    n, dx, dy = max(essais, key=lambda e: (e[0], -abs(e[1]) - abs(e[2])))
+    return np.roll(encre, (dy, dx), (0, 1)) if n / encre.sum() > mini else None
+
+
 def lettres_r4(cid, jaune):
-    """Les lettres du nom d'une R4 (or), et une note s'il y a lieu : l'or de la zone des lettres, seulement sur les
+    """Les lettres du nom d'une R4 (or), et une note s'il y a lieu : la forme nette de la R1 (lettres_nettes ; elle
+    écarte aussi l'illustration, jaune sur certaines cartes) ; sinon l'or de la zone des lettres, seulement sur les
     lettres de la R3 (plaque crème : rien que les lettres), recalées à 3 px près : mesuré le 2026-12-08, elles couvrent
-    98 à 100 % de l'or des lettres de la R4 (plus fin, cerné de sombre), et l'illustration, jaune sur certaines cartes,
-    ne s'y mêle plus."""
+    98 à 100 % de l'or des lettres de la R4 (plus fin, cerné de sombre)."""
     let = composantes(jaune & dans(LETTRES), lambda st: st[4] >= 12)
+    nettes = lettres_nettes(cid, let, .7)
+    if nettes is not None:
+        return nettes, ''
     if not chemin(cid, '3').exists():
-        return let, ''
+        return let, 'lettres : or de la zone tel quel (ni R1 ni R3)'
     r3 = lettres_r3(or_(face(cid, '3'))[0])
     essais = [(int((np.roll(r3, (dy, dx), (0, 1)) & let).sum()), dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)]
     _, dx, dy = max(essais, key=lambda e: (e[0], -abs(e[1]) - abs(e[2])))
     pres = cv2.dilate(np.roll(r3, (dy, dx), (0, 1)).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))) > 0
     accord = (let & pres).sum() / max(1, r3.sum())
     if accord > .45:
-        return let & pres, ''
+        return let & pres, 'lettres : or de la R4 sur celles de la R3 (encre de la R1 mal retrouvée)'
     return let, f'lettres de la R3 mal retrouvées ({accord:.2f}) : or de la zone tel quel'
 
 
 def lettres_r3(jaune, cid=None):
-    """Les lettres du nom d'une R3 : l'or de la zone des lettres. Pour les cartes de LETTRES_R1 (relevé le 2026-12-11
-    sur Chongyun : « la nameplate est illisible ») : sur l'image de la R3, le caractère « 重 », aux traits serrés, est
-    un pâté jaune, et l'or le recouvrait en bloc ; la forme des lettres vient alors de la R1 (sinon la R2), imprimée
-    au même endroit en encre brune, nette, recalée sur l'or de la R3 à 3 px près ; l'or tel quel si elle s'accorde mal."""
+    """Les lettres du nom d'une R3 : leur forme nette, celle de la R1 (lettres_nettes ; relevé le 2026-12-11 sur
+    Chongyun : « la nameplate est illisible », « 重 » était un pâté jaune ; étendu le même jour à toutes les cartes) ;
+    sinon, ou sans `cid`, l'or de la zone des lettres tel quel."""
     let = composantes(jaune & dans(LETTRES), lambda st: st[4] >= 12)
-    if cid not in LETTRES_R1:
-        return let
-    for g in '12':
-        if chemin(cid, g).exists():
-            lum = lab(face(cid, g))[0]
-            x0, y0, x1, y1 = LETTRES
-            encre = composantes((lum < np.median(lum[y0:y1, x0:x1]) - 30) & dans(LETTRES), lambda st: st[4] >= 12)
-            if encre.sum() < 200:
-                continue
-            essais = [(int((np.roll(encre, (dy, dx), (0, 1)) & let).sum()), dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)]
-            n, dx, dy = max(essais, key=lambda e: (e[0], -abs(e[1]) - abs(e[2])))
-            if n / encre.sum() > .75:
-                return np.roll(encre, (dy, dx), (0, 1))
-    return let
+    nettes = lettres_nettes(cid, let, .75) if cid else None
+    return let if nettes is None else nettes
 
 
 def enveloppe_hexa():
@@ -281,6 +300,8 @@ def dorure(cid, g, gab):
             notes.append(note)
     else:
         let = lettres_r3(jaune, cid)
+        if lettres_nettes(cid, composantes(jaune & dans(LETTRES), lambda st: st[4] >= 12), .75) is None:
+            notes.append('lettres : or de la zone tel quel (encre de la R1 absente ou mal retrouvée)')
     c, brut = chiffre(jaune, chroma, g)
     c &= gab[f'zone{fam}']
     if fam == '3A' and not c.any() and brut >= 6000 and len(gab['formes']):

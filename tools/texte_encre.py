@@ -67,6 +67,8 @@ def encre(cid, r):
     out[..., 3] = np.clip(a * 255, 0, 255).astype(np.uint8)
     p = ROOT / 'img' / serie / 'holo' / f'{cid}({r}).texte.webp'
     cv2.imwrite(str(p), out, [cv2.IMWRITE_WEBP_QUALITY, 101])
+    import holo_petits  # la copie en demi-taille, pour les téléphones
+    holo_petits.petit(p)
     print(f'{p.relative_to(ROOT)} {p.stat().st_size // 1024} Ko ; encre sur {m.mean():.1%} de la carte (barres : {b.mean():.1%})')
     return p
 

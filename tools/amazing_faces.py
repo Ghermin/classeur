@@ -698,6 +698,7 @@ def sauve_rayons(ph):
     p = d / f'{am.CARTE}({am.RARETE}).rayons.webp'
     a = cv2.resize((ph * 255 + .5).clip(0, 255).astype(np.uint8), (W // 2, H // 2), interpolation=cv2.INTER_NEAREST)
     Image.fromarray(a).convert('RGB').save(p, lossless=True, quality=100, method=5)
+    am.petit(p)
     print(p.relative_to(am.ROOT), f'{p.stat().st_size // 1024} Ko')
 
 
@@ -1117,6 +1118,7 @@ def sauve_phase(ph, nom):
     p = am.ROOT / 'img' / am.CARTE.split('-')[0] / 'holo' / f'{am.CARTE}({am.RARETE}).{nom}.webp'
     a = cv2.resize((ph * 255 + .5).clip(0, 255).astype(np.uint8), (W // 2, H // 2), interpolation=cv2.INTER_NEAREST)
     Image.fromarray(a).convert('RGB').save(p, lossless=True, quality=100, method=5)
+    am.petit(p)
     print(p.relative_to(am.ROOT), f'{p.stat().st_size // 1024} Ko')
 
 

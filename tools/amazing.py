@@ -1312,6 +1312,12 @@ def garde(m, nom):
     Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).save(d / f'{CARTE}({RARETE}).holo.{nom}.png', optimize=True)
 
 
+def petit(p):
+    """La copie en demi-taille d'un masque publié, pour les téléphones : img/<série>/holo/petit/ (tools/holo_petits.py)."""
+    import holo_petits
+    holo_petits.petit(p)
+
+
 def sauve(m, nom):
     garde(m, nom)
     d = ROOT / 'img' / CARTE.split('-')[0] / 'holo'
@@ -1325,6 +1331,7 @@ def sauve(m, nom):
     else:
         a = ((a.astype(np.int32) + 2) // 4 * 4).clip(0, 255).astype(np.uint8)
         Image.fromarray(np.dstack([np.full_like(a, 255)] * 3 + [a]), 'RGBA').save(p, lossless=True, quality=100, method=5)
+    petit(p)
     print(p.relative_to(ROOT), f'{p.stat().st_size // 1024} Ko')
 
 
@@ -1334,6 +1341,7 @@ def sauve_couleur(im, nom):
     d.mkdir(exist_ok=True)
     p = d / f'{CARTE}({RARETE}).{nom}.webp'
     Image.fromarray(im[..., ::-1]).save(p, quality=84, method=6)
+    petit(p)
     print(p.relative_to(ROOT), f'{p.stat().st_size // 1024} Ko')
 
 
@@ -1561,6 +1569,7 @@ def main():
     garde(cr, 'cristaux')
     for vieux in ('lignes', 'cristaux'):
         (ROOT / 'img' / CARTE.split('-')[0] / 'holo' / f'{CARTE}(4).{vieux}.webp').unlink(missing_ok=True)
+        (ROOT / 'img' / CARTE.split('-')[0] / 'holo' / 'petit' / f'{CARTE}(4).{vieux}.webp').unlink(missing_ok=True)
     # couleurs pour AMAZING (js/app.js) : jaune dominant de la carte, couleur des cristaux
     lum, teinte, chroma = lab(f)
     jaunes = (teinte > 70) & (teinte < 100) & (chroma > 35) & (libre > .5)

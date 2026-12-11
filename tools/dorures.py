@@ -331,7 +331,10 @@ def sauve(m, cid, g):
     d.mkdir(exist_ok=True)
     a = (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)
     a = ((a.astype(np.int32) + 2) // 4 * 4).clip(0, 255).astype(np.uint8)
-    Image.fromarray(np.dstack([np.full_like(a, 255)] * 3 + [a]), 'RGBA').save(d / f'{cid}({g}).dorure.webp', lossless=True, quality=100, method=4)
+    p = d / f'{cid}({g}).dorure.webp'
+    Image.fromarray(np.dstack([np.full_like(a, 255)] * 3 + [a]), 'RGBA').save(p, lossless=True, quality=100, method=4)
+    import holo_petits  # la copie en demi-taille, pour les téléphones
+    holo_petits.petit(p)
 
 
 def vignette(f, m):

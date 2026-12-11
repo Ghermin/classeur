@@ -161,7 +161,12 @@ const AMAZING = new Map([
 // le calque .am-do de la carte en grand (classe .dor) : en R4 le cadre du nom, ses lettres, le chiffre des PV et
 // l'hexagone de la rareté ; en R3 les lettres du nom (pas la bordure), le chiffre des PV (ou du coût) et l'hexagone.
 const hasDorure = (id, g) => (g === '3' || g === '4') && IMAGES.has(`${id}#${g}`);
-const holoUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/holo/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
+// Sur téléphone (la mise en page mobile, ou l'économiseur de données), les masques du holo en demi-taille, 688 × 960,
+// la taille de la photo de la carte (img/<série>/holo/petit/, tools/holo_petits.py ; demandé le 2026-12-11) : ~0,55 Mo
+// par carte au lieu de ~1,5 Mo, quatre fois moins de mémoire, la gravure fine un peu moins nette.
+const TEL = matchMedia('(max-width: 640px)');
+const holoPetit = () => TEL.matches || !!(navigator.connection && navigator.connection.saveData);
+const holoUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/holo/${holoPetit() ? 'petit/' : ''}${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
 // Vignettes de la grille (lazy) : hors R2 (leur ciel reste un peu visible au repos), leurs effets sont nuls au repos et elles ne s'inclinent qu'à la souris ; leur
 // masque n'est donc chargé qu'au premier survol (data-fm, posé par le survol de la grille) : rien au doigt.
 function shineAttrs(id, g, { lazy = false } = {}) {

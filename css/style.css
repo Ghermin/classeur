@@ -983,6 +983,9 @@ dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
    pointeur sans transition (30 mises à jour par seconde), pas de flou derrière la carte */
 .leger .zoom-card > .cf.active:not(.enter, .leave) { transition-duration: 0s, 0s, 0s, 0s, 0s, 0s, 0s, .3s, .3s, .42s, .42s, .42s; }
 .leger .cf.active { transition: box-shadow .3s; }
+/* et trois calques discrets du holo en moins (demandé le 2026-12-11 ; mesuré sur un Pixel 8a : un quart d'images par
+   seconde en plus) : le tissu du personnage, la texture du décor, le courant qui le parcourt */
+.leger .cf.big.am :is(.am-gp, .am-db, .am-vg) { display: none; }
 .leger dialog.zoom::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(5, 10, 12, .92); }
 /* Image encore en route : une carte vide aux couleurs du projet, parcourue d'un reflet */
 .zoom-card::before {

@@ -128,13 +128,13 @@ VISAGES = {
                         peau=[(670, 670, 810, 900)], cheveux=(440, 205, 940, 660), passepoil=False,
                         dorure_zones=[(460, 620, 620, 780), (380, 880, 760, 1310), (1060, 480, 1210, 870), (1000, 1030, 1170, 1320)],
                         glace=('c2',), petits=dict(aire=7000, rond=.4, boules=900, force=.55),
-                        maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4}),
+                        gravure=dict(style='glace'), contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4}),
     'GCG01B-C001#4': dict(visage=(680, 430, 890, 610), sourcils=(690, 440, 880, 470),
                           visage_poly=[(690, 470), (760, 440), (860, 440), (885, 480), (880, 540), (850, 580), (800, 605), (770, 600), (725, 570), (700, 530)],
                           peau=[(860, 630, 965, 780)], cheveux=(590, 215, 1040, 640), passepoil=False,
                           dorure_zones=[(560, 620, 830, 720), (480, 760, 830, 1330), (1090, 1200, 1270, 1420)],
                           glace=('c2',), petits=dict(aire=7000, rond=.4, boules=900, force=.55),
-                          maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4}),
+                          gravure=dict(style='glace'), contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4}),
     # Keqing R4 et R3 (2026-12-11 : calques relevés d'office, premier jet ; le thème est la foudre) : `foudre`, les
     # calques de décor en foudre (« Décor front » c1 : les éclairs ; « Decor back » c2 : les arcs d'énergie) : texturés
     # en lignes brisées et filaments, parcourus par le courant (« v ») ; fond en maille d'éclairs ; la lame de la R4 en
@@ -143,12 +143,12 @@ VISAGES = {
                         visage_poly=[(655, 470), (700, 440), (790, 440), (850, 470), (845, 530), (800, 585), (760, 605), (720, 590), (670, 540)],
                         peau=[(750, 690, 900, 870), (940, 640, 1040, 720)], cheveux=(500, 240, 880, 640), passepoil=False,
                         dorure_zones=[(690, 230, 790, 340), (530, 330, 610, 410), (585, 670, 740, 770), (540, 1030, 640, 1110), (1050, 850, 1130, 970), (640, 900, 1040, 1440)],
-                        foudre=('c1', 'c2'), maille_eclairs=dict(pas=210)),
+                        foudre=('c1', 'c2'), gravure_scan=True),
     'GCG01B-C008#3': dict(visage=(720, 400, 950, 615), sourcils=(730, 420, 940, 460),
                           visage_poly=[(735, 460), (790, 425), (900, 430), (945, 470), (940, 530), (890, 585), (835, 610), (790, 590), (745, 535)],
                           peau=[(640, 600, 760, 720), (500, 880, 700, 1200), (1020, 620, 1150, 1030), (760, 560, 850, 620)], cheveux=(590, 210, 1000, 640), passepoil=False,
                           dorure_zones=[(880, 250, 990, 420), (630, 290, 700, 350), (570, 640, 680, 760), (900, 620, 1000, 720), (700, 820, 930, 1000), (780, 1000, 1100, 1420), (60, 1130, 300, 1400)],
-                          foudre=('c1', 'c2'), maille_eclairs=dict(pas=210)),
+                          foudre=('c1', 'c2'), gravure=dict(style='foudre')),
     'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462), peau=[(670, 430, 765, 640)], plis=570, sol=1420,
                         # pas de tissu (TISSAGE) : les cheveux (le bleu sombre dans ce rectangle), le livre, la main
                         cheveux=(590, 220, 1010, 580), livre=[(860, 520), (1080, 455), (1140, 600), (1120, 700), (960, 770), (870, 640)],
@@ -208,6 +208,47 @@ CARTES = {
     'GCG01B-C001': dict(r=3, depuis='GCG01B-C002', periode=5.8),
     'GCG01B-C001#4': dict(r=4, depuis='GCG01B-C002', periode=5.8),
 }
+
+
+# Les cartes relevées d'office (demandé le 2026-12-11 : « passe un peu sur tous les personnages R3 et R4 et essaye de
+# faire correctement des layers calques […] et tu peux déjà leur appliquer des textures et effets shiny ») : leurs
+# calques sont un premier jet de tools/calques_auto.py, qui écrit aussi leurs réglages dans tools/amazing_auto.json
+# (clé « <carte>#<r> » : visage, sourcils, texture du décor et maille du fond d'après l'élément de la carte). Ni scan
+# ni relevé : fond et tissu dessinés (`periode`), comme Chongyun R4. Une carte réglée à la main (dans VISAGES) garde
+# ses réglages ; une carte faite avant d'après ses scans, sans calques, passe aux calques (ses anciens masques restent
+# dans l'historique git).
+AUTO = {}
+
+
+def charge_auto():
+    p = Path(__file__).with_name('amazing_auto.json')
+    if not p.exists():
+        return
+    for k, v in json.loads(p.read_text(encoding='utf-8')).items():
+        carte, r = k.split('#')[0], int(v['r'])
+        deja = [c for c, e in CARTES.items() if c.split('#')[0] == carte and e['r'] == r]
+        if any(c in VISAGES for c in deja) or not (am.ROOT / 'tools' / '.cache' / 'masques' / 'dessin' / f'{carte}({r}).json').exists():
+            continue
+        for c in deja:
+            del CARTES[c]
+        CARTES[k] = dict(r=r, depuis=carte, periode=v.get('periode', 5.8))
+        VISAGES[k] = {a: (tuple(b) if a in ('visage', 'sourcils', 'cheveux') else b) for a, b in v.items() if a not in ('r', 'periode')}
+        TISSAGE.add(k)
+        AUTO[k] = v
+
+
+charge_auto()
+
+
+def style_decor():
+    """La texture du décor texturé de la carte : glace, foudre, eau (les épées d'eau de Xingqiu, par défaut), ou le
+    style de l'élément d'une carte relevée d'office (`texture` de VISAGES : feu, vent, cristal, feuille)."""
+    v = VISAGES.get(CLE, {})
+    if v.get('glace'):
+        return 'glace'
+    if v.get('foudre'):
+        return 'foudre'
+    return (v.get('texture') or {}).get('style', 'eau')
 
 
 CLE = None
@@ -447,6 +488,8 @@ def calques_dessin():
     textur |= set(VISAGES.get(CLE, {}).get('glace', ())) & {c['id'] for c in calques}
     # (et ceux en foudre : Keqing, 2026-12-11)
     textur |= set(VISAGES.get(CLE, {}).get('foudre', ())) & {c['id'] for c in calques}
+    # (et ceux d'une carte relevée d'office, dans le style de son élément : `texture` de VISAGES)
+    textur |= set((VISAGES.get(CLE, {}).get('texture') or {}).get('calques', ())) & {c['id'] for c in calques}
     # (les calques de traits « Contour… » et « Gravure… » ne sont pas du décor : lus à part, par traces_dessines)
     traits_d = {c['id'] for c in calques if plat(c).startswith(('contour', 'gravure'))}
     ids = [c['id'] for c in calques if c['id'] not in brille | sans | sans_tex | scint | traits_d]
@@ -521,7 +564,12 @@ def calques_dessin():
                             boules[m] = 1
         texture_decor = (texture_decor & (1 - petit)) | fant
         print(f"  décor : {cv2.connectedComponents(fant, connectivity=8)[0] - 1} talisman(s), {cv2.connectedComponents(petit & (1 - boules), connectivity=8)[0] - 1} flocon(s), {cv2.connectedComponents(boules, connectivity=8)[0] - 1} boule(s) de neige")
-    DECOR_PLUS[(am.CARTE, am.RARETE)] = dict(fantome=fant, petits=petit, boules=boules)
+    # (les cheveux, « Sans texture (cheveux…) » : sans tissu comme la peau, mais ils gardent leurs traits)
+    cheveux_st = np.zeros_like(perso)
+    for c in calques:
+        if c['id'] in sans_tex and 'cheveux' in nom(c):
+            cheveux_st |= lit(c['id'])
+    DECOR_PLUS[(am.CARTE, am.RARETE)] = dict(fantome=fant, petits=petit, boules=boules, cheveux=cheveux_st)
     return perso, dessus, dessous & (perso == 0), brillance, sans_traits, sans_texture, scintille, texture_decor
 
 
@@ -1262,6 +1310,115 @@ def maille_eclairs(lam, pas=210):
     return lignes.astype(np.float32), niveau.astype(np.float32)
 
 
+def flux(zone, lam, style, graine=19):
+    """La texture d'un décor de flammes, de vent ou de feuilles (cartes relevées d'office, 2026-12-11 : le style de
+    l'élément de la carte), comme `eau` et `foudre` : dans chaque forme, des lignes fines le long de sa longueur, au
+    pas de la gravure. feu : des langues qui ondulent de plus en plus serré, une sur cinq plus vive ; vent : de longues
+    stries souples, espacées, avec des rafales plus claires ; feuille : des nervures en chevrons de part et d'autre de
+    la nervure du milieu. Rend 0 à 1."""
+    rng = np.random.default_rng(graine)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    out = np.zeros((H, W), np.float32)
+    trait = lambda d: np.clip((np.cos(2 * np.pi * d) - .5) / .5, 0, 1)
+    n, lbl, st, cen = cv2.connectedComponentsWithStats(zone.astype(np.uint8), 8)
+    for i in range(1, n):
+        if st[i][4] < 50:
+            continue
+        x0, y0, w, h = st[i][:4]
+        sl = (slice(y0, y0 + h), slice(x0, x0 + w))
+        m = lbl[sl] == i
+        yi, xi = np.nonzero(m)
+        _, vecs = cv2.PCACompute(np.stack([xi, yi], 1).astype(np.float32), mean=None)
+        ax = vecs[0]
+        u = (xx[sl] - cen[i][0]) * ax[0] + (yy[sl] - cen[i][1]) * ax[1]
+        v = -(xx[sl] - cen[i][0]) * ax[1] + (yy[sl] - cen[i][1]) * ax[0]
+        p1, p2, p3 = rng.random(3) * 2 * np.pi
+        if style == 'feu':
+            w_ = 4.0 * np.sin(2 * np.pi * u / 61 + p1) + 2.2 * np.sin(2 * np.pi * u / 27 + p2) + 1.1 * np.sin(2 * np.pi * u / 13 + p3)
+            l = trait((v + w_) / lam) * (.7 + .3 * (np.sin(2 * np.pi * (v + w_) / (5 * lam) + p3) > .3))
+        elif style == 'vent':
+            w_ = 5.0 * np.sin(2 * np.pi * u / 170 + p1) + 2.0 * np.sin(2 * np.pi * u / 75 + p2)
+            rafale = np.clip(np.sin(2 * np.pi * (v + w_) / (7 * lam) + p3), 0, 1) ** 3
+            l = np.maximum(.7 * trait((v + w_) / (1.3 * lam)), rafale)
+        else:  # feuille
+            l = np.maximum(trait((.57 * u - .82 * np.abs(v)) / lam), (np.abs(v) < 1.3).astype(np.float32))
+        out[sl] = np.where(m, l, out[sl])
+    return (out * (zone > 0)).astype(np.float32)
+
+
+GLYPHES = {
+    'goutte': [(0, -1), (.28, -.45), (.5, .05), (.55, .4), (.42, .75), (.2, .95), (0, 1), (-.2, .95), (-.42, .75), (-.55, .4), (-.5, .05), (-.28, -.45)],
+    'flamme': [(.05, -1), (.3, -.5), (.25, -.2), (.5, -.45), (.6, .1), (.5, .6), (.25, .95), (0, 1), (-.3, .92), (-.55, .55), (-.6, .1), (-.4, -.3), (-.2, -.05), (-.15, -.5)],
+    'feuille': [(0, -1), (.33, -.62), (.5, -.1), (.43, .4), (.2, .82), (0, 1), (-.2, .82), (-.43, .4), (-.5, -.1), (-.33, -.62)],
+    'cristal': [(0, -1), (.5, -.5), (.5, .45), (0, 1), (-.5, .45), (-.5, -.5)],
+}
+
+
+def maille_glyphe(lam, pas=210, glyphe='goutte'):
+    """Le fond gravé d'une carte relevée d'office (2026-12-11) : la maille d'hexagones de Chongyun et de Keqing, avec
+    au centre de chaque hexagone le motif de l'élément de la carte : flocon (maille_flocons), éclair (maille_eclairs),
+    goutte, flamme, feuille, cristal ou tourbillon ; le motif est rayé de lignes qui suivent son bord (la feuille : de
+    nervures en chevrons ; le cristal : de deux facettes), cerné d'un filet sombre, retourné d'un hexagone au suivant,
+    et il a son niveau de foil à lui : il s'allume à part des secteurs. Rend (lignes 0 à 1, foil 0 à 1)."""
+    if glyphe == 'flocon':
+        return maille_flocons(lam, pas)
+    if glyphe == 'eclair':
+        return maille_eclairs(lam, pas)
+    a = pas / 2.0
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    X, Y = xx - W / 2.0, yy - .35 * a
+    lx = a * np.sqrt(3.0)
+    fi = X / lx
+    fj = (Y - fi * a) / (2 * a)
+    i0, j0 = np.floor(fi), np.floor(fj)
+    dx = np.zeros((H, W), np.float32)
+    dy = np.zeros((H, W), np.float32)
+    d2 = np.full((H, W), np.inf, np.float32)
+    pair = np.zeros((H, W), bool)
+    for di in (0, 1):
+        for dj in (0, 1):
+            cx, cy = (i0 + di) * lx, (i0 + di) * a + (j0 + dj) * 2 * a
+            e2 = (X - cx) ** 2 + (Y - cy) ** 2
+            pres = e2 < d2
+            dx, dy, d2 = np.where(pres, X - cx, dx), np.where(pres, Y - cy, dy), np.where(pres, e2, d2)
+            pair = np.where(pres, np.mod(i0 + di + j0 + dj, 2) == 0, pair)
+    k = np.round((np.arctan2(dy, dx) - np.pi / 2) / (np.pi / 3)).astype(np.int32)
+    tk = np.pi / 2 + k * (np.pi / 3)
+    p = dx * np.cos(tk) + dy * np.sin(tk)
+    trait = lambda d: np.clip((np.cos(2 * np.pi * d) - .5) / .5 * 1.6, 0, 1)
+    lignes = trait(p / lam)
+    niveau = (((90 + 60 * k + 90) % 180 + 30) % 180) / 180.0
+    # le motif : dessiné une fois dans une tuile, lu dans chaque hexagone
+    R = .64 * a
+    c = int(np.ceil(a)) + 2
+    ty, tx = np.mgrid[-c:c + 1, -c:c + 1].astype(np.float32)
+    tuile = np.zeros((2 * c + 1, 2 * c + 1), np.uint8)
+    if glyphe == 'tourbillon':
+        # trois bras en virgule autour du centre
+        for j in range(3):
+            for t in np.linspace(0, 1, 60):
+                r_, th = R * (.1 + .85 * t), j * 2 * np.pi / 3 + 2.0 * t
+                cv2.circle(tuile, (int(round(c + r_ * np.cos(th))), int(round(c + r_ * np.sin(th)))), int(round(R * .2 * (1 - .7 * t) + 2)), 1, -1)
+    else:
+        cv2.fillPoly(tuile, [np.round(np.array(GLYPHES[glyphe], np.float32) * R + c).astype(np.int32)], 1)
+    coord = cv2.distanceTransform(tuile, cv2.DIST_L2, 5)          # des lignes qui suivent le bord du motif
+    niv_t = np.full(tuile.shape, .33, np.float32)
+    if glyphe == 'feuille':
+        coord = np.where(np.abs(tx) < 1.5, 0, .57 * ty - .82 * np.abs(tx) + lam / 2)
+    elif glyphe == 'cristal':
+        coord = np.where(tx < 0, .87 * tx + .5 * ty, .87 * tx - .5 * ty)
+        niv_t = np.where(tx < 0, .12, .62).astype(np.float32)
+    sx = np.where(pair, dx, -dx)
+    ix, iy = np.clip(np.round(sx).astype(np.int32) + c, 0, 2 * c), np.clip(np.round(dy).astype(np.int32) + c, 0, 2 * c)
+    dedans = tuile[iy, ix] > 0
+    filet = cv2.dilate(tuile, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))[iy, ix] > 0
+    lignes = np.where(filet, 0, lignes)
+    lignes = np.where(dedans, trait(coord[iy, ix] / lam), lignes)
+    niveau = np.where(dedans, niv_t[iy, ix], niveau)
+    print(f"  fond : maille de {glyphe}s, hexagones de {pas} px, traits de {lam:.1f} px")
+    return lignes.astype(np.float32), niveau.astype(np.float32)
+
+
 def calques_au_dessus(i):
     """Les calques de décor et le personnage rangés au-dessus du calque i dans l'outil des masques, réunis (0 / 1)."""
     j = am.ROOT / 'tools' / '.cache' / 'masques' / 'dessin' / f'{am.CARTE}({am.RARETE}).json'
@@ -1770,6 +1927,247 @@ def lineart_pose(f, ct, tr, perso, vis, lam, libre, cc, **kw):
     return np.maximum(ct, lt), tr, cc, bande_l
 
 
+def _trait(d):
+    return np.clip((np.cos(2 * np.pi * d) - .5) / .5 * 1.6, 0, 1)
+
+
+def _pavage(pas, angle, etire, rng):
+    """Les cellules d'un pavage de Voronoï d'environ `pas` px, allongées `etire` fois dans le sens `angle` : un pavage
+    ordinaire dans un repère tourné et comprimé, où chaque pixel de la carte lit sa cellule."""
+    c, s_ = np.cos(angle), np.sin(angle)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = (xx * c + yy * s_) / etire
+    v = -xx * s_ + yy * c
+    u -= u.min()
+    v -= v.min()
+    wu, hv = int(u.max()) + 2, int(v.max()) + 2
+    gx, gy = np.meshgrid(np.arange(pas / 2, wu, pas), np.arange(pas / 2, hv, pas))
+    gx = np.clip(gx + rng.uniform(-.45, .45, gx.shape) * pas, 0, wu - 1).astype(np.int32)
+    gy = np.clip(gy + rng.uniform(-.45, .45, gy.shape) * pas, 0, hv - 1).astype(np.int32)
+    graines = np.ones((hv, wu), np.uint8)
+    graines[gy, gx] = 0
+    lbl = cv2.distanceTransformWithLabels(graines, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)[1]
+    return lbl[v.astype(np.int32), u.astype(np.int32)]
+
+
+def motif_element(style, lam, centre, axe, rng):
+    """Le motif gravé du fond libre, au thème de l'élément, organisé d'après la carte (`centre` : le milieu du
+    personnage ; `axe` : le sens des formes de son décor). Comme sur les vraies cartes (gravures relevées sur les
+    scans : labyrinthe de petits morceaux, losanges concentriques, colonnes de chevrons, arcs), des secteurs rayés
+    chacun dans un sens, qui s'allument tour à tour. Rend (u, secteur) : les traits sont les lignes de niveau de u,
+    tous les `lam` px ; u est continu dans un secteur.
+      glace    des éclats de givre : des cellules allongées dans le sens du décor, rayées chacune dans un sens
+      cristal  des losanges concentriques, un sur deux rayé droit (le pavage relevé sur Xiangling et Diona R3)
+      foudre   des colonnes en zigzag qui tombent d'un point au-dessus de la carte, rayées en chevrons
+      feu      des langues qui montent d'un point sous la carte, en ondulant, rayées en pointe vers le haut
+      feuille  des tiges qui montent, portant des feuilles aux nervures en V
+      eau      des ondes : des anneaux autour de quelques centres, rayés en spirale dans un sens puis dans l'autre
+      vent     un tourbillon : les bras d'une spirale autour du personnage, coupés en rafales"""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    tri = lambda t: 2 * np.abs(t - np.floor(t + .5))
+    ech = float(rng.uniform(.9, 1.2))
+    if style == 'cristal':
+        cote = 132.0 * ech
+        X, Y = xx - centre[0], yy - centre[1]
+        ca, sa = np.cos(axe), np.sin(axe)            # le pavage tourné dans le sens du décor
+        X, Y = X * ca + Y * sa, -X * sa + Y * ca
+        p_, q_ = (X + Y) / np.sqrt(2), (-X + Y) / np.sqrt(2)
+        i, j = np.floor(p_ / cote), np.floor(q_ / cote)
+        lp, lq = p_ - (i + .5) * cote, q_ - (j + .5) * cote
+        plein = ((i + j) % 2) != 0
+        droit = np.where((i % 2) != 0, X, Y)
+        u = np.where(plein, droit, np.maximum(np.abs(lp), np.abs(lq)))
+        return u.astype(np.float32), (i * 1000 + j).astype(np.int32)
+    if style in ('foudre', 'feu', 'feuille'):
+        haut = style == 'foudre'
+        # les colonnes tombent (foudre) ou montent (feu, feuilles) dans le sens du décor et de la pose du personnage,
+        # à 40° au plus de la verticale : leur point de fuite est de ce côté, hors de la carte
+        dx_, dy_ = np.cos(axe), np.sin(axe)
+        if dy_ < 0:
+            dx_, dy_ = -dx_, -dy_
+        pente = float(np.clip(np.arctan2(dx_, dy_), -np.radians(40), np.radians(40)))
+        mx = float(np.clip(.5 * W + .5 * (centre[0] - .5 * W) + rng.uniform(-.2, .2) * W, .15 * W, .85 * W))
+        loin = (1.0 if haut else 1.05) * H * (-1 if haut else 1)
+        vx, vy = mx + np.sin(pente) * loin, .5 * H + np.cos(pente) * loin
+        X, Y = xx - vx, yy - vy
+        r = np.hypot(X, Y)
+        phi = np.arctan2(X, Y)
+        phi = np.arctan2(np.sin(phi - np.arctan2(mx - vx, .5 * H - vy)), np.cos(phi - np.arctan2(mx - vx, .5 * H - vy)))
+        r0 = np.hypot(W / 2 - vx, H / 2 - vy)
+        large = {'foudre': 92.0, 'feu': 74.0, 'feuille': 104.0}[style] * ech
+        dphi = large / r0
+        if style == 'foudre':
+            phi2 = phi + 44.0 * (tri(r / 190.0) - .5) / r
+        elif style == 'feu':
+            phi2 = phi + 13.0 * np.sin(2 * np.pi * r / 330.0 + phi * 2 * np.pi / (3 * dphi)) / r
+        else:
+            phi2 = phi + 34.0 * np.sin(2 * np.pi * r / 700.0 + phi * 2 * np.pi / (5 * dphi)) / r
+        col = np.floor(phi2 / dphi)
+        t = (phi2 - (col + .5) * dphi) * r          # l'écart au milieu de la colonne, en px
+        icol = (col - col.min()).astype(np.int32)
+        if style == 'foudre':
+            th = np.radians(24.0)                    # des chevrons : presque en travers de la colonne, penchés
+            u = r * np.cos(th) + np.where(icol % 2 == 0, 1, -1) * t * np.sin(th)
+            return u.astype(np.float32), icol
+        if style == 'feu':
+            th = np.radians(38.0)                    # en pointe vers le haut (r croît vers le haut)
+            u = r * np.cos(th) + np.abs(t) * np.sin(th)
+            return u.astype(np.float32), icol
+        # feuilles : le long de la tige, des feuilles en amande ; dedans, des nervures en V ; dehors, des traits le
+        # long de la tige
+        lf = 250.0 * ech
+        dec = rng.random(int(icol.max()) + 1).astype(np.float32)[icol]
+        a = r / lf + dec
+        ia, fa = np.floor(a), a - np.floor(a)
+        dedans = np.abs(t) < .46 * large * np.sin(np.pi * fa) ** .7
+        th = np.radians(42.0)
+        u = np.where(dedans, r * np.cos(th) - np.abs(t) * np.sin(th), t)
+        sect = icol * 4000 + (ia - ia.min()).astype(np.int32) * 2 + dedans
+        return u.astype(np.float32), sect.astype(np.int32)
+    if style == 'eau':
+        pts = [(centre[0] + rng.uniform(-.1, .1) * W, min(centre[1] + rng.uniform(.25, .4) * H, .9 * H))]
+        pts += [(rng.uniform(.0, .35) * W, rng.uniform(.1, .5) * H), (rng.uniform(.65, 1.) * W, rng.uniform(.15, .6) * H),
+                (rng.uniform(.2, .8) * W, rng.uniform(-.1, .12) * H)]
+        d = np.stack([np.hypot(xx - x, yy - y) for x, y in pts])
+        k = np.argmin(d, 0)
+        r = np.take_along_axis(d, k[None], 0)[0]
+        px, py = np.float32([p_[0] for p_ in pts])[k], np.float32([p_[1] for p_ in pts])[k]
+        phi = np.arctan2(yy - py, xx - px)
+        bande_l = 7.0 * lam * ech
+        b = np.floor(r / bande_l)
+        rb = (b + .5) * bande_l
+        # un anneau sur deux en cercles ; les autres rayés en spirale, dans un sens puis dans l'autre
+        al = np.where(b % 2 == 0, 0.0, np.radians(34.0)).astype(np.float32)
+        n = np.round(np.sin(al) * 2 * np.pi * rb / lam)
+        u = r * np.cos(al) + np.where((b // 2 + k) % 2 == 0, 1, -1) * n * lam * phi / (2 * np.pi)
+        return u.astype(np.float32), (k * 1000 + b).astype(np.int32)
+    if style == 'vent':
+        cx, cy = centre[0] + rng.uniform(-.08, .08) * W, centre[1] + rng.uniform(-.12, .02) * H
+        X, Y = xx - cx, yy - cy
+        r = np.maximum(np.hypot(X, Y), 1.0)
+        phi = np.arctan2(Y, X) * (1 if rng.random() < .5 else -1)
+        pas_s, nb = 1.1, 8
+        norme = np.sqrt(1 + pas_s ** 2)
+        a = (phi + pas_s * np.log(r / 40.0)) * nb / (2 * np.pi)
+        bras = np.mod(np.floor(a), nb).astype(np.int32)
+        delta = (a - np.floor(a) - .5) * 2 * np.pi / nb          # l'écart au milieu du bras (angle)
+        raf = np.floor(np.log(r / 40.0) * 2.2 + bras * .37).astype(np.int32)   # les rafales : le bras coupé en tronçons
+        r_mil = 40.0 * np.exp((raf + .5 - bras * .37) / 2.2)     # le rayon au milieu du tronçon
+        le_long = delta * r / norme                              # traits le long de la spirale
+        travers = (pas_s * delta - norme ** 2 * np.log(r / r_mil)) * r_mil / norme   # traits de la spirale croisée
+        u = np.where((bras + raf) % 2 == 0, le_long, travers)
+        return u.astype(np.float32), (bras * 100 + (raf - raf.min())).astype(np.int32)
+    # glace (et par défaut) : des éclats
+    sect = _pavage(62.0 * ech, axe, 2.6, rng).astype(np.int32)
+    n = int(sect.max()) + 1
+    ang = (axe + np.radians(rng.choice([-60, -30, 0, 0, 30, 60, 90], n)))[sect].astype(np.float32)
+    u = -xx * np.sin(ang) + yy * np.cos(ang) + (rng.random(n).astype(np.float32) * lam)[sect]
+    return u.astype(np.float32), sect
+
+
+def gravure_decor(f, perso, decor, lam, style='glace', graine=None):
+    """Le fond gravé d'une carte dont on n'a pas le scan (demandé le 2026-12-11 : « pour ce qui est des gravures, on
+    veut pas des hexagones partout, mais une gravure qui fait sens avec le décor et la carte en général » ; à la place
+    de la maille d'hexagones au motif de l'élément, `maille_glyphe`). Comme sur les vraies cartes (gravures relevées
+    sur les scans : chaque face d'un cube, chaque cadre du décor est un secteur rayé dans son sens ; entre eux, un
+    pavage) :
+      les formes de l'illustration du fond (les grosses zones de l'outil des masques hors du personnage et du décor
+      dessiné : une lune, un bâtiment, un nuage, un rocher) sont chacune un secteur : rayé le long de sa longueur s'il
+      est allongé, en anneaux s'il est rond, sinon dans un sens à lui ;
+      le reste du fond porte le motif de l'élément (`motif_element`), posé d'après la carte : autour du personnage,
+      dans le sens de son décor, d'un tirage propre à la carte.
+    Un filet sombre aux joints. Rend (lignes 0 à 1, le foil : un niveau par sens des lignes, comme am.foil)."""
+    import zlib
+    rng = np.random.default_rng(zlib.crc32(CLE.encode()) if graine is None else graine)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    ys, xs = np.nonzero(perso)
+    centre = (float(xs.mean()), float(ys.mean())) if len(xs) else (W / 2.0, H / 2.0)
+    # le sens de la carte : celui des formes de son décor ; sans décor qui ait un sens, la pose du personnage
+    axe = np.radians(60.0)
+    if len(xs) > 5000:
+        pts = np.stack([xs[::7], ys[::7]], 1).astype(np.float32)
+        _, vecs, vals = cv2.PCACompute2(pts, mean=None)
+        if vals[0, 0] > 1.25 * vals[1, 0]:
+            axe = float(np.arctan2(vecs[0][1], vecs[0][0]))
+    yd, xd = np.nonzero(decor)
+    if len(xd) > 3000:
+        # le sens des formes du décor : la moyenne de leurs grands axes, pondérée par leur taille et leur allongement
+        n, lbl, st, _ = cv2.connectedComponentsWithStats((decor > 0).astype(np.uint8), 8)
+        c2 = s2 = 0.0
+        for i in range(1, n):
+            if st[i][4] < 400:
+                continue
+            x0, y0, w, h = st[i][:4]
+            yi, xi = np.nonzero(lbl[y0:y0 + h, x0:x0 + w] == i)
+            _, vecs, vals = cv2.PCACompute2(np.stack([xi, yi], 1).astype(np.float32), mean=None)
+            poids = st[i][4] * (1 - np.sqrt(vals[1, 0] / (vals[0, 0] + 1e-6)))
+            a = np.arctan2(vecs[0][1], vecs[0][0])
+            c2, s2 = c2 + poids * np.cos(2 * a), s2 + poids * np.sin(2 * a)
+        if np.hypot(c2, s2) > 6000:
+            axe = .5 * np.arctan2(s2, c2)
+    print(f'  fond : sens de la carte {np.degrees(axe) % 180:.0f}°')
+    u, sect = motif_element(style, lam, centre, axe, rng)
+    base = int(sect.max()) + 1
+    # les formes de l'illustration du fond
+    zp = am.ROOT / 'tools' / '.cache' / 'zones' / f'{am.CARTE}({am.RARETE}).gros.png'
+    nz = 0
+    if zp.exists():
+        zi = cv2.imread(str(zp))
+        zones = zi[..., 2].astype(np.int32) + 256 * zi[..., 1].astype(np.int32)
+        fond = (perso == 0) & (decor == 0)
+        ids, compte = np.unique(zones[fond], return_counts=True)
+        for z, c in zip(ids, compte):
+            if not (4000 <= c <= .045 * H * W):
+                continue
+            m = (zones == z) & fond
+            n, lbl, st, cen = cv2.connectedComponentsWithStats(m.astype(np.uint8), 8)
+            for i in range(1, n):
+                x0, y0, w, h, a = st[i]
+                if a < 4000:
+                    continue
+                sl = (slice(y0, y0 + h), slice(x0, x0 + w))
+                mi = lbl[sl] == i
+                yi, xi = np.nonzero(mi)
+                _, vecs, vals = cv2.PCACompute2(np.stack([xi, yi], 1).astype(np.float32), mean=None)
+                allonge = np.sqrt(vals[0, 0] / (vals[1, 0] + 1e-6))
+                rond_ = a / (np.pi * (max(w, h) / 2.0) ** 2) > .72 and min(w, h) / max(w, h) > .75
+                if rond_:
+                    ui = np.hypot(xx[sl] - cen[i][0], yy[sl] - cen[i][1])
+                else:
+                    if allonge > 1.9:
+                        ang = np.arctan2(vecs[0][1], vecs[0][0])
+                    else:
+                        ang = np.radians(float(rng.choice([0, 30, 60, 90, 120, 150])))
+                    ui = -xx[sl] * np.sin(ang) + yy[sl] * np.cos(ang) + rng.random() * lam
+                u[sl] = np.where(mi, ui, u[sl])
+                nz += 1
+                sect[sl] = np.where(mi, base + nz, sect[sl])
+    lignes = _trait(u / lam)
+    # le sens des lignes (perpendiculaire à la pente de u), par pas de 15° : un niveau de foil par sens
+    gy, gx = np.gradient(u)
+    sens = (np.degrees(np.arctan2(gy, gx)) + 90) % 180
+    niveau = ((np.round(sens / 15) * 15 + 30) % 180) / 180
+    niveau = cv2.medianBlur((niveau * 255).astype(np.uint8), 5).astype(np.float32) / 255
+    # un filet sombre aux joints des secteurs
+    sf = sect.astype(np.float32)
+    joint = cv2.morphologyEx(sf, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+    lignes = np.where(joint, 0, lignes)
+    print(f"  fond : gravure d'après le décor, motif « {style} », {nz} formes de l'illustration en secteurs, traits de {lam:.1f} px")
+    return lignes.astype(np.float32), niveau.astype(np.float32)
+
+
+def gravure_gardee():
+    """La gravure du fond relevée sur le scan de la carte à un passage d'avant, gardée sans perte dans le cache privé
+    (tools/.cache/masques/<carte>(<r>).scan.gravure.png), pour une carte passée depuis aux calques (demandé le
+    2026-12-11 : « ceux dont on avait déjà le motif de la gravure via scan, on adapte la gravure aux nouveaux
+    calques »). Rend (gravure, où elle est relevée) ou None."""
+    q = am.ROOT / 'tools' / '.cache' / 'masques' / f'{am.CARTE}({am.RARETE}).scan.gravure.png'
+    if not q.exists():
+        return None
+    g = cv2.resize(cv2.imread(str(q), 0), (W, H), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255
+    return g, cv2.GaussianBlur((g > .05).astype(np.float32), (0, 0), 6) > .3
+
+
 def ciel_source(src):
     """Le ciel en chevrons et la période de la gravure de la carte `src` (sa clé de CARTES : une carte scannée), pour
     une carte sans scan (Xingqiu R4, 2026-12-10 : « base-toi sur la R3 pour les textures ») : les colonnes relevées sur
@@ -2080,7 +2478,7 @@ def fais(carte, refaire):
     # bleu de l'eau : b* au-dessus de −6, près du calque Scintille), le contour et la brillance de la lame continuent
     td_devant = (dessus & texture_decor) if dessin is not None else vide
     pas_eau = vide
-    if dessin is not None and td_devant.any() and lame_lt.any() and not VISAGES.get(CLE, {}).get('foudre'):
+    if dessin is not None and td_devant.any() and lame_lt.any() and style_decor() == 'eau':
         lab_td = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .7), cv2.COLOR_BGR2LAB).astype(np.float32)
         pas_eau = td_devant & (lab_td[..., 2] - 128 > -6).astype(np.uint8) & cv2.dilate(lame_lt, np.ones((15, 15), np.uint8))
         pas_eau = cv2.morphologyEx(pas_eau, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
@@ -2093,6 +2491,9 @@ def fais(carte, refaire):
         # (le contour entre de 2 px sous l'eau : il la touche sans jour ; la texture de l'eau passe par-dessus)
         sous_decor = np.maximum(sous_decor, cv2.GaussianBlur(cv2.erode(td_devant, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .6))
         ct = am.contour_dessine(perso) * (1 - sous_decor)
+        if VISAGES.get(CLE, {}).get('contour_hors_bloc'):
+            # (une carte relevée d'office : sous le texte, son détourage automatique est incertain ; pas de contour là)
+            ct = ct * hors_bloc
         if cont_d.any():
             # le contour tracé à la main remplace celui trouvé tout près (6 px)
             pres_c = cv2.GaussianBlur(cv2.dilate((cont_d > .2).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))).astype(np.float32), (0, 0), 1.5)
@@ -2119,9 +2520,12 @@ def fais(carte, refaire):
         # l'externe ») : les morceaux des calques « Sans texture… » couleur peau (b* médian > 4 : les jambes de Xingqiu,
         # pas ses manchettes blanches), rognés de 4 px (le trait de l'ourlet du short reste)
         lab_f = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), 1.2), cv2.COLOR_BGR2LAB).astype(np.float32)
-        n_st, lbl_st = cv2.connectedComponents(sans_texture.astype(np.uint8), 8)
+        # (pas les cheveux ; et pas sur une carte relevée d'office : sa « peau », relevée par sa couleur, peut prendre
+        # un vêtement crème, qui garde ainsi ses traits)
+        st_peau = sans_texture.astype(np.uint8) & (1 - DECOR_PLUS[(am.CARTE, am.RARETE)]['cheveux'])
+        n_st, lbl_st = cv2.connectedComponents(st_peau, 8)
         peau_st = np.zeros((H, W), np.uint8)
-        for i in range(1, n_st):
+        for i in range(1, n_st if not VISAGES.get(CLE, {}).get('peau_traits') else 1):
             m = lbl_st == i
             if np.median(lab_f[..., 2][m]) - 128 > 4:
                 peau_st[m] = 1
@@ -2228,7 +2632,9 @@ def fais(carte, refaire):
         # texture le couvre aussi, sinon il restait une bande sombre entre la lame et l'épée d'eau (relevé le
         # 2026-12-10 : « l'intérieur du lineart de l'épée ou sa texture ne colle pas l'épée d'eau »)
         td_ext = texture_decor.copy()
-        en_foudre = bool(VISAGES.get(CLE, {}).get('foudre'))
+        st_d = style_decor()
+        en_foudre = st_d == 'foudre'
+        en_glace = st_d in ('glace', 'cristal')  # (les cristaux de roche : des facettes, comme la glace)
         if dessin is not None and not en_foudre:
             td_ext |= cv2.dilate(dessus & texture_decor, np.ones((7, 7), np.uint8)) & (lab_d[..., 0] < 150).astype(np.uint8)
         tds = cv2.GaussianBlur(td_ext.astype(np.float32), (0, 0), .9)
@@ -2239,11 +2645,13 @@ def fais(carte, refaire):
         # (de la glace plutôt que de l'eau pour les calques `glace` de VISAGES : Chongyun R3, 2026-12-11 ; la glace de
         # devant et celle de derrière fendues chacune à part : elles se croisent ; pas les talismans)
         fant_d = DECOR_PLUS.get((am.CARTE, am.RARETE), {}).get('fantome', vide).astype(np.uint8) if dessin is not None else vide.astype(np.uint8)
-        if VISAGES.get(CLE, {}).get('glace'):
+        if en_glace:
             gl_devant = texture_decor & dessus & (1 - fant_d)
             lp = np.where(gl_devant > 0, glace(gl_devant, lam, graine=29), glace(texture_decor & (1 - gl_devant) & (1 - fant_d), lam))
         elif en_foudre:
             lp = foudre(texture_decor, lam)
+        elif st_d in ('feu', 'vent', 'feuille'):
+            lp = flux(texture_decor, lam, st_d)
         else:
             lp = eau(texture_decor, lam)
         q = np.percentile(lab_d[..., 0][texture_decor > 0], [30, 99])
@@ -2252,7 +2660,7 @@ def fais(carte, refaire):
         # le clair à plein, et un voile de fond sur toute la forme (l'eau brille d'un bloc, pas seulement ses lignes)
         # (le sombre imprimé dedans, traits et bords, brille plus que le voile : jusqu'à 0,85 sous une clarté de 90)
         sombre_d = np.clip((150 - lab_d[..., 0]) / 60, 0, 1)
-        if VISAGES.get(CLE, {}).get('glace'):
+        if en_glace:
             # la glace : ses facettes et leurs lignes d'abord ; le clair imprimé en voile (à plein, il aplatissait tout)
             tex_decor = tds * np.maximum.reduce([lp * (.6 + .4 * clair_d), .3 * clair_d ** 1.4, .2 + .35 * sombre_d]) * (1 - autres)
         elif en_foudre:
@@ -2264,6 +2672,11 @@ def fais(carte, refaire):
             vague_z = vague_z | texture_decor
         else:
             tex_decor = tds * np.maximum.reduce([lp * (.75 + .25 * clair_d), clair_d ** 1.4, .35 + .5 * sombre_d]) * (1 - autres)
+        if VISAGES.get(CLE, {}).get('courant') and not en_foudre:
+            # le courant qui parcourt le décor d'une carte relevée d'office (l'eau qui coule, la flamme qui monte, le
+            # vent qui file), comme celui de la foudre : sur ses lignes et sur son clair imprimé
+            vague_m = tds * np.maximum(lp, clair_d ** 1.2) * (1 - autres)
+            vague_z = vague_z | texture_decor
         if fant_d.any():
             # les talismans : pas de texture dedans, la lueur de leur bord et leurs signes clairs imprimés en voile ;
             # la lumière qui les parcourt (calque .am-vg de l'appli) se voit à travers le masque « vague »
@@ -2362,6 +2775,36 @@ def fais(carte, refaire):
         # le fond en maille d'éclairs (Keqing, 2026-12-11 : la foudre) : dessinée, comme la maille de flocons
         l_m, foil_mos = maille_eclairs(lam, **VISAGES[CLE]['maille_eclairs'])
         g_fond = l_m * libre * (1 - dans_perso) * sans_decor
+    if VISAGES.get(CLE, {}).get('maille'):
+        # le fond d'une carte relevée d'office : la même maille d'hexagones, avec le motif de son élément au centre
+        l_m, foil_mos = maille_glyphe(lam, **VISAGES[CLE]['maille'])
+        g_fond = l_m * libre * (1 - dans_perso) * sans_decor
+    if VISAGES.get(CLE, {}).get('gravure'):
+        # le fond d'après le décor (2026-12-11 : « on veut pas des hexagones partout, mais une gravure qui fait sens
+        # avec le décor et la carte ») : les formes de l'illustration en secteurs, le motif de l'élément entre elles
+        l_m, foil_mos = gravure_decor(f, perso, decor, lam, **VISAGES[CLE]['gravure'])
+        g_fond = l_m * libre * (1 - dans_perso) * sans_decor
+    gardee = gravure_gardee() if VISAGES.get(CLE, {}).get('gravure_scan') and du_scan is None else None
+    if gardee is not None:
+        # la gravure relevée sur le scan de la carte, adaptée à ses nouveaux calques (2026-12-11) : comblée par la
+        # texture voisine là où elle manque (l'ancien personnage, les anciens traits du décor), retirée sous le
+        # personnage et le décor d'aujourd'hui
+        g_s, val_g = gardee
+        cols, rows = np.flatnonzero(val_g.mean(0) > .2), np.flatnonzero(val_g.mean(1) > .2)
+        cadre_s = np.zeros((H, W), bool)
+        cadre_s[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1] = True
+        a_combler = cadre_s & (perso == 0) & (libre > .5) & ~val_g
+        g_scan = comble_texture(g_s, val_g, a_combler)
+        foil_mos = None
+        if VISAGES[CLE].get('mosaique'):
+            g_scan, foil_mos = mosaique_nette(g_scan, lam)
+        else:
+            # à force égale partout (le relevé du scan, plus ou moins net d'un endroit à l'autre, faisait des plaques
+            # sombres) : la gravure rapportée à sa force locale
+            force_s = np.sqrt(cv2.GaussianBlur(g_scan * g_scan, (0, 0), 10))
+            g_scan = np.clip(g_scan / (2.0 * force_s + .03), 0, 1)
+        g_fond = g_scan * libre * (1 - dans_perso) * sans_decor
+        print(f'  fond : gravure du scan gardée, {int(a_combler.sum())} px comblés par la texture voisine')
     if CLE in CHEVRONS:
         # un fond en chevrons (Xingqiu R3 : son ciel, relevé le 2026-12-09 : « ça fait comme des taches au lieu des
         # lignes droites qui sont censées faire comme si ça tombait du ciel ») : la face le montre net, des colonnes
@@ -2583,7 +3026,7 @@ def fais(carte, refaire):
         # (des lignes fines le long de chaque talisman, comme la gravure du ciel de Xingqiu, plus fortes sur son
         # dessin imprimé : ses signes et ses traînées claires ; demandé le 2026-12-11 : « elle doit juste suivre la
         # texture du talisman », « la lumière qui se balade discrètement »)
-        if VISAGES.get(CLE, {}).get('foudre'):
+        if style_decor() == 'foudre' or VISAGES.get(CLE, {}).get('courant'):
             # la foudre : le courant suit chaque éclair de bout en bout (phase_de_la_foudre)
             ph_v = phase_de_la_foudre(vague_z)
         else:
@@ -2596,7 +3039,39 @@ def fais(carte, refaire):
     clair = cv2.cvtColor(f, cv2.COLOR_BGR2LAB)[..., 0][fond > 0].astype(np.float32) * 100 / 255
     plus = f"c{'s' if np.median(clair) < 58 else ''}{'p' if CLE in CHEVRONS else ''}t{'b' if couleur_decor else ''}{'v' if vague_m is not None else ''}"
     vp = f",{100 * vp_c[0] / W:.1f}% {100 * vp_c[1] / H:.1f}%" if CLE in CHEVRONS else (',' if couleur_decor else '')
-    print(f"AMAZING : ['{am.CARTE}#{am.RARETE}', '{j},{c},{plus}{vp}{',' + couleur_decor if couleur_decor else ''}']")
+    valeur = f"{j},{c},{plus}{vp}{',' + couleur_decor if couleur_decor else ''}"
+    print(f"AMAZING : ['{am.CARTE}#{am.RARETE}', '{valeur}']")
+    if CLE in AUTO:
+        note_amazing(f'{am.CARTE}#{am.RARETE}', valeur)
+
+
+def note_amazing(carte, valeur):
+    """La ligne d'AMAZING d'une carte relevée d'office, dans js/amazing.js (AMAZING_AUTO, lu par js/app.js avant ses
+    propres lignes) : elles sont trop nombreuses pour être reportées à la main. Sous verrou : plusieurs cartes se font
+    en même temps."""
+    import time
+    p = am.ROOT / 'js' / 'amazing.js'
+    verrou = p.with_suffix('.verrou')
+    for _ in range(600):
+        try:
+            os.close(os.open(str(verrou), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            time.sleep(.1)
+    try:
+        d = dict(re.findall(r"\['([^']+)', '([^']*)'\]", p.read_text(encoding='utf-8'))) if p.exists() else {}
+        d[carte] = valeur
+        txt = ("// Généré par tools/amazing_faces.py : ne pas modifier à la main.\n// Holo « amazing » des cartes dont les calques sont relevés d'office (tools/calques_auto.py) : "
+               "« carte#rareté » → couleur, couleur claire, lettres, point de fuite, couleur du décor (voir AMAZING dans js/app.js).\n'use strict';\n\nconst AMAZING_AUTO = [\n"
+               + ''.join(f"  ['{k}', '{v}'],\n" for k, v in sorted(d.items())) + '];\n')
+        tmp = p.with_suffix('.tmp')
+        tmp.write_text(txt, encoding='utf-8', newline='\n')
+        os.replace(tmp, p)
+    finally:
+        try:
+            os.unlink(verrou)
+        except OSError:
+            pass
 
 
 def main():
@@ -2606,7 +3081,17 @@ def main():
     args = ap.parse_args()
     am.doux()
     for c in args.cartes or CARTES:
-        fais(cle(c), args.refaire)
+        if len(args.cartes) > 1:
+            # (en lot : une carte qui échoue n'arrête pas les autres)
+            try:
+                fais(cle(c), args.refaire)
+            except Exception:
+                import traceback
+                print(f'ERREUR {c}')
+                traceback.print_exc()
+            sys.stdout.flush()
+        else:
+            fais(cle(c), args.refaire)
 
 
 def cle(c):

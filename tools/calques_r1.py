@@ -133,6 +133,13 @@ def dessine_r3(cid):
     f = P.MASQUES / 'dessin' / f'{cid}(3).perso.png'
     if not f.exists() or not P.card(cid, 3).exists():
         return None
+    # pas un brouillon (2026-12-11 : les calques relevés d'office par tools/calques_auto.py, ou faits d'un premier jet
+    # par Claude, portent la marque « brouillon » ; l'outil des masques la retire quand on les enregistre) : un
+    # premier jet ne remplace pas le personnage commun des R1 et R2
+    import json
+    j = f.with_name(f'{cid}(3).json')
+    if j.exists() and json.loads(j.read_text(encoding='utf-8')).get('brouillon'):
+        return None
     m = P.load_l(f, P.CARD)
     return m if (m > .5).mean() > .01 else None
 

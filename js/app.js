@@ -134,6 +134,10 @@ const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // texte est reposé par-dessus le holo (.am-tx : l'image de la carte, découpée par le calque du texte, --am-tx) : la
 // gravure et les traits passent dessous sans s'interrompre ; affichées par les deux outils. Carte en grand seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
 const AMAZING = new Map([
+  // premier jet de toutes les R3 et R4 de personnage (2026-12-11) : calques relevés d'office (tools/calques_auto.py),
+  // textures et fond au thème de l'élément ; liste js/amazing.js, écrite par tools/amazing_faces.py. Les cartes
+  // faites à la main, ci-dessous, passent avant.
+  ...AMAZING_AUTO,
   ['GCG01B-C014#4', '#b7894f,#e7c885,cmt'],
   // R3 sans scan, d'après la R4 du même personnage (tools/amazing_r3.py ; demandé le 2026-12-09) : à la place du holo de
   // base des R3
@@ -142,29 +146,15 @@ const AMAZING = new Map([
   // d'énergie texturés, parcourus par le courant ; fond en maille d'éclairs)
   ['GCG01B-C008#4', '#857cbc,#b9a9e4,cstbv,,#a2a0ec'],
   ['GCG01B-C008#3', '#8278b6,#bface6,cstbv,,#aa9cf3'],
-  ['GCG01B-C018#4', '#bac971,#cfe986,cst'],
-  ['GCG02B-C023#4', '#808dd8,#bfb5f1,cst'],
-  ['GCG02B-C035#4', '#945ea9,#e8befd,cst'],
   // sans scan (2026-12-10) : textures de sa R3, épées d'eau en décor texturé bleu
   ['GCG02B-C022#4', '#98d8b6,#aadcc0,cptb,100.3% -53.1%,#7bdafb'],
-  // R3 scannées de face (2026-12-09 : comme Noëlle ; masques et calques à compléter à la main)
   ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cstbv,,#96c7f1'],
   // sans scan ni calques de l'utilisateur (2026-12-11) : les effets de sa R3, sur des calques relevés d'office (premier jet)
   ['GCG01B-C002#4', '#91b9ef,#a9ccfa,cstbv,,#a5d1f7'],
   // Ganyu R3 et R4 (2026-12-11) : de même, calques relevés d'office (premier jet)
   ['GCG01B-C001#3', '#6ecddb,#8edee3,ctb,,#9cd9dd'],
   ['GCG01B-C001#4', '#899edc,#b2c0f1,ctb,,#b4d1f9'],
-  ['GCG01B-C006#3', '#c46756,#ef9b80,cst'],
-  ['GCG01B-C013#3', '#ab8947,#e8c993,cst'],
-  ['GCG01B-C015#3', '#d1d279,#f4e89e,ct'],
-  ['GCG01B-C018#3', '#adc46d,#cdea8d,cst'],
-  ['GCG02B-C019#3', '#e3b98c,#facf90,ct'],
   ['GCG02B-C022#3', '#90d4af,#abd7b1,cpt,100.3% -53.1%'],
-  ['GCG02B-C023#3', '#6d80d0,#c0b5f3,cst'],
-  ['GCG02B-C024#3', '#685eae,#a684d0,cst'],
-  ['GCG02B-C025#3', '#b4cc7e,#c7d69d,ct'],
-  ['GCG02B-C031#3', '#e0b982,#fad6a0,cst'],
-  ['GCG02B-C033#3', '#97c897,#b6eec1,ct'],
 ]);
 // Dorures (demandé le 2026-12-08 : l'or validé sur Noëlle R4, décliné sur toutes les R3 et R4) : un masque par carte
 // (img/<série>/holo/<carte>(<rareté>).dorure.webp ; tools/dorures.py, tools/amazing.py pour Noëlle R4), --am-do, pour

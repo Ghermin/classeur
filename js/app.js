@@ -143,7 +143,7 @@ const AMAZING = new Map([
   // sans scan (2026-12-10) : textures de sa R3, épées d'eau en décor texturé bleu
   ['GCG02B-C022#4', '#98d8b6,#aadcc0,cptb,100.3% -53.1%,#7bdafb'],
   // R3 scannées de face (2026-12-09 : comme Noëlle ; masques et calques à compléter à la main)
-  ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cst'],
+  ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cstb,,#91c6ec'],
   ['GCG01B-C006#3', '#c46756,#ef9b80,cst'],
   ['GCG01B-C013#3', '#ab8947,#e8c993,cst'],
   ['GCG01B-C015#3', '#d1d279,#f4e89e,ct'],

@@ -54,7 +54,7 @@ DECOR_TRACE = {}  # le décor tel que tracé (évidé), par carte : calques_dess
 # (ces réglages sont rangés par clé de CARTES : « <carte> » pour la rareté qu'elle y a, « <carte>#4 » pour l'autre)
 CHEVRONS = {'GCG02B-C022', 'GCG02B-C022#4'}  # fond en chevrons, relevé sur la face (le ciel de Xingqiu R3 ; R4 : le même)
 # tissu dessiné (sergé), pas relevé : vêtements sans gravure nette sur le scan ; Chongyun R3 : demandé le 2026-12-11
-TISSAGE = {'GCG02B-C022', 'GCG02B-C022#4', 'GCG01B-C002', 'GCG01B-C002#4'}
+TISSAGE = {'GCG02B-C022', 'GCG02B-C022#4', 'GCG01B-C002', 'GCG01B-C002#4', 'GCG01B-C001', 'GCG01B-C001#4', 'GCG01B-C008', 'GCG01B-C008#3'}
 FORCE_TISSU = .5  # la texture tissu du personnage, quand la carte a ses calques (« pas trop de brillance dessus »)
 # lineart par la texture (essai demandé le 2026-12-10 sur Xingqiu R3, comme son épée, puis le même jour sur toutes
 # les R3 et R4 « amazing ») : contour et traits intérieurs ne sont plus tracés dans leur couleur ; sur leur bande, la
@@ -118,6 +118,37 @@ VISAGES = {
                           glace=('c1', 'c2'), fantome=dict(c1=[(238, 530), (400, 830), (150, 1000), (1150, 850)], c4=[(322, 300), (1218, 515), (1012, 615)]),
                           petits=dict(aire=7000, rond=.4, boules=900, force=.55),
                           maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
+    # Ganyu R3 et R4 (2026-12-11 : calques relevés d'office, premier jet ; la logique de Chongyun) : « Nenuphars » (c3)
+    # comme ses arbres (contour léger, brillance atténuée) ; « Decor back » (c2), les volutes de givre et le lotus de
+    # glace, en glace ; « Décor front » (c1) : l'orbe (un rond : il brille en entier), les flocons, les lotus jaunes ;
+    # « Sans texture (cheveux, cornes) » ; visage en polygone (peau très claire) ; peau : l'épaule ; dorure_zones : le
+    # col ou la clochette, les ornements de la taille et des jambes, l'or de l'arc ; fond en maille de flocons
+    'GCG01B-C001': dict(visage=(510, 425, 725, 615), sourcils=(520, 430, 700, 480),
+                        visage_poly=[(515, 450), (560, 430), (640, 440), (710, 480), (720, 540), (690, 580), (640, 605), (590, 610), (555, 590), (525, 540)],
+                        peau=[(670, 670, 810, 900)], cheveux=(440, 205, 940, 660), passepoil=False,
+                        dorure_zones=[(460, 620, 620, 780), (380, 880, 760, 1310), (1060, 480, 1210, 870), (1000, 1030, 1170, 1320)],
+                        glace=('c2',), petits=dict(aire=7000, rond=.4, boules=900, force=.55),
+                        maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4}),
+    'GCG01B-C001#4': dict(visage=(680, 430, 890, 610), sourcils=(690, 440, 880, 470),
+                          visage_poly=[(690, 470), (760, 440), (860, 440), (885, 480), (880, 540), (850, 580), (800, 605), (770, 600), (725, 570), (700, 530)],
+                          peau=[(860, 630, 965, 780)], cheveux=(590, 215, 1040, 640), passepoil=False,
+                          dorure_zones=[(560, 620, 830, 720), (480, 760, 830, 1330), (1090, 1200, 1270, 1420)],
+                          glace=('c2',), petits=dict(aire=7000, rond=.4, boules=900, force=.55),
+                          maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4}),
+    # Keqing R4 et R3 (2026-12-11 : calques relevés d'office, premier jet ; le thème est la foudre) : `foudre`, les
+    # calques de décor en foudre (« Décor front » c1 : les éclairs ; « Decor back » c2 : les arcs d'énergie) : texturés
+    # en lignes brisées et filaments, parcourus par le courant (« v ») ; fond en maille d'éclairs ; la lame de la R4 en
+    # calque « Scintille » ; cheveux en calque « Sans texture » ; visage en polygone (peau très claire)
+    'GCG01B-C008': dict(visage=(640, 400, 860, 610), sourcils=(650, 430, 850, 470),
+                        visage_poly=[(655, 470), (700, 440), (790, 440), (850, 470), (845, 530), (800, 585), (760, 605), (720, 590), (670, 540)],
+                        peau=[(750, 690, 900, 870), (940, 640, 1040, 720)], cheveux=(500, 240, 880, 640), passepoil=False,
+                        dorure_zones=[(690, 230, 790, 340), (530, 330, 610, 410), (585, 670, 740, 770), (540, 1030, 640, 1110), (1050, 850, 1130, 970), (640, 900, 1040, 1440)],
+                        foudre=('c1', 'c2'), maille_eclairs=dict(pas=210)),
+    'GCG01B-C008#3': dict(visage=(720, 400, 950, 615), sourcils=(730, 420, 940, 460),
+                          visage_poly=[(735, 460), (790, 425), (900, 430), (945, 470), (940, 530), (890, 585), (835, 610), (790, 590), (745, 535)],
+                          peau=[(640, 600, 760, 720), (500, 880, 700, 1200), (1020, 620, 1150, 1030), (760, 560, 850, 620)], cheveux=(590, 210, 1000, 640), passepoil=False,
+                          dorure_zones=[(880, 250, 990, 420), (630, 290, 700, 350), (570, 640, 680, 760), (900, 620, 1000, 720), (700, 820, 930, 1000), (780, 1000, 1100, 1420), (60, 1130, 300, 1400)],
+                          foudre=('c1', 'c2'), maille_eclairs=dict(pas=210)),
     'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462), peau=[(670, 430, 765, 640)], plis=570, sol=1420,
                         # pas de tissu (TISSAGE) : les cheveux (le bleu sombre dans ce rectangle), le livre, la main
                         cheveux=(590, 220, 1010, 580), livre=[(860, 520), (1080, 455), (1140, 600), (1120, 700), (960, 770), (870, 640)],
@@ -139,7 +170,13 @@ VISAGES = {
 }
 
 CARTES = {
-    'GCG01B-C008': dict(r=4, face=(FACES, (3488, 5096, 6560, 9336)), dos=(DOS, (4920, 7256, 7960, 11472)), dos2=(DOS2_C, (4983, 6870, 9275, 9956))),
+    # Keqing R4 et R3 (demandé le 2026-12-11 : « essaye de faire Keqing R3 et 4, en te basant sur nos fonctionnements et
+    # en gardant en tête que le thème c'est la foudre ici, pour les effets et textures ») : sur des calques, fond et
+    # tissu dessinés, sans relire les scans (`periode` : 5,3 px, mesurée sur ses scans au premier passage ; ses scans,
+    # gardés ici pour mémoire : `scans`)
+    'GCG01B-C008': dict(r=4, depuis='GCG01B-C008', periode=5.3,
+                        scans=dict(face=(FACES, (3488, 5096, 6560, 9336)), dos=(DOS, (4920, 7256, 7960, 11472)), dos2=(DOS2_C, (4983, 6870, 9275, 9956)))),
+    'GCG01B-C008#3': dict(r=3, depuis='GCG01B-C008', periode=5.3),
     'GCG01B-C018': dict(r=4, face=(FACES, (3432, 568, 6488, 4800)), dos=(DOS, (4800, 1912, 7896, 6168)), dos2=(DOS2_C, (4894, 10135, 9165, 13206))),
     'GCG02B-C023': dict(r=4, face=(FACES, (3432, 9552, 6544, 13776)), dos=(DOS_C, (0, 827, 3094, 5089)), dos2=(DOS2_C, (393, 3500, 4662, 6586))),
     'GCG02B-C035': dict(r=4, face=(FACES, (192, 9528, 3304, 13720)), dos2=(DOS2_D, (4707, 591, 9058, 3737))),
@@ -165,6 +202,11 @@ CARTES = {
     # masques). `periode` : le pas de la gravure de sa R3, sans relire ses scans (absents de ce PC) ; fond et tissu
     # sont dessinés (maille_flocons, TISSAGE)
     'GCG01B-C002#4': dict(r=4, depuis='GCG01B-C002', periode=5.8),
+    # Ganyu R3 et R4 (demandé le 2026-12-11 : « essaye de faire Ganyu aussi dans ce cas, je te laisse gérer des
+    # calques selon la logique ») : ni scan ni calques de l'utilisateur, comme Chongyun R4 ; `periode` : le pas de la
+    # gravure des R3 du booster 1 (celui de Chongyun) ; fond et tissu dessinés
+    'GCG01B-C001': dict(r=3, depuis='GCG01B-C002', periode=5.8),
+    'GCG01B-C001#4': dict(r=4, depuis='GCG01B-C002', periode=5.8),
 }
 
 
@@ -403,6 +445,8 @@ def calques_dessin():
     textur = {c['id'] for c in calques if plat(c).startswith('decor textur') or re.match(r'epees? +eau', plat(c))}
     # (et les calques de décor en glace de VISAGES : texturés comme l'eau, mais en glace, demandé le 2026-12-11)
     textur |= set(VISAGES.get(CLE, {}).get('glace', ())) & {c['id'] for c in calques}
+    # (et ceux en foudre : Keqing, 2026-12-11)
+    textur |= set(VISAGES.get(CLE, {}).get('foudre', ())) & {c['id'] for c in calques}
     # (les calques de traits « Contour… » et « Gravure… » ne sont pas du décor : lus à part, par traces_dessines)
     traits_d = {c['id'] for c in calques if plat(c).startswith(('contour', 'gravure'))}
     ids = [c['id'] for c in calques if c['id'] not in brille | sans | sans_tex | scint | traits_d]
@@ -1081,6 +1125,140 @@ def maille_flocons(lam, pas=210):
     lignes = np.where(filet, 0, lignes)
     niveau = ((sens + 30) % 180) / 180.0
     print(f'  fond : maille de flocons, hexagones de {pas} px, traits de {lam:.1f} px')
+    return lignes.astype(np.float32), niveau.astype(np.float32)
+
+
+def foudre(zone, lam, graine=17):
+    """La texture de foudre d'un décor (Keqing, demandé le 2026-12-11 : « le thème c'est la foudre ici, pour les effets
+    et textures ») : dans chaque forme (un éclair, un arc d'énergie), des lignes fines en dents de scie le long de sa
+    longueur, au pas de la gravure (deux ondes triangulaires de périodes différentes : des brisures irrégulières), et
+    des filaments brillants, brisés, qui la parcourent (les arêtes d'un pavage de Voronoï, gardées par endroits
+    seulement : des décharges qui se ramifient). Rend 0 à 1."""
+    rng = np.random.default_rng(graine)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    out = np.zeros((H, W), np.float32)
+    ys, xs = np.nonzero(zone)
+    if not len(xs):
+        return out
+    tri = lambda t: 2 * np.abs(t - np.floor(t + .5))
+    n, lbl, st, _ = cv2.connectedComponentsWithStats(zone.astype(np.uint8), 8)
+    for i in range(1, n):
+        if st[i][4] < 50:
+            continue
+        x0, y0, w, h = st[i][:4]
+        sl = (slice(y0, y0 + h), slice(x0, x0 + w))
+        m = lbl[sl] == i
+        yi, xi = np.nonzero(m)
+        _, vecs = cv2.PCACompute(np.stack([xi, yi], 1).astype(np.float32), mean=None)
+        ax = vecs[0]
+        u = xx[sl] * ax[0] + yy[sl] * ax[1]
+        v = -xx[sl] * ax[1] + yy[sl] * ax[0]
+        zig = 1.7 * lam * tri(u / (7.0 * lam) + rng.random()) + .9 * lam * tri(u / (4.3 * lam) + rng.random())
+        l = np.clip((np.cos(2 * np.pi * (v + zig) / lam) - .5) / .5, 0, 1)
+        out[sl] = np.where(m, l, out[sl])
+
+    def pavage(pas):
+        gx, gy = np.meshgrid(np.arange(xs.min() - pas, xs.max() + pas, pas), np.arange(ys.min() - pas, ys.max() + pas, pas))
+        gx = np.clip(gx + rng.uniform(-.48, .48, gx.shape) * pas, 0, W - 1).astype(np.int32)
+        gy = np.clip(gy + rng.uniform(-.48, .48, gy.shape) * pas, 0, H - 1).astype(np.int32)
+        graines = np.ones((H, W), np.uint8)
+        graines[gy, gx] = 0
+        return cv2.distanceTransformWithLabels(graines, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)[1]
+    c1, c2 = pavage(64), pavage(120)
+    fil = (cv2.morphologyEx(c1.astype(np.float32), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0)
+    garde = (rng.random(int(c2.max()) + 1) < .6)[c2]          # par endroits seulement
+    fil = cv2.GaussianBlur((fil & garde).astype(np.float32), (0, 0), .8)
+    out = np.maximum(.7 * out, np.clip(fil * 1.5, 0, 1)) * (zone > 0)
+    return out.astype(np.float32)
+
+
+def phase_de_la_foudre(zone, periode=300.0, graine=6):
+    """Le courant qui parcourt la foudre (Keqing, 2026-12-11 ; le calque .am-vg de l'appli, comme la lumière des
+    talismans de Chongyun) : où en est chaque pixel le long de son éclair, la distance parcourue dans la forme depuis
+    son bout du haut (de proche en proche : elle suit les zigzags et les courbes), rapportée à `periode` (px, repère
+    1376 × 1920), plus un décalage tiré au hasard par éclair. Rend la phase, 0 à 1."""
+    rng = np.random.default_rng(graine)
+    z = cv2.resize(zone.astype(np.uint8), (W // 2, H // 2), interpolation=cv2.INTER_NEAREST)
+    n, lbl, st, _ = cv2.connectedComponentsWithStats(z, 8)
+    atteint = np.zeros_like(z)
+    for i in range(1, n):
+        yi, xi = np.nonzero(lbl == i)
+        if len(xi) < 2:
+            atteint[yi, xi] = 1
+            continue
+        _, vecs = cv2.PCACompute(np.stack([xi, yi], 1).astype(np.float32), mean=None)
+        ax = vecs[0] if vecs[0][1] > 0 else -vecs[0]
+        k = int(np.argmin(xi * ax[0] + yi * ax[1]))            # le bout du haut
+        atteint[yi[k], xi[k]] = 1
+    dist = np.zeros(z.shape, np.float32)
+    noyau = np.ones((3, 3), np.uint8)
+    k = 0
+    while True:
+        k += 1
+        nouveau = cv2.dilate(atteint, noyau) & z & (1 - atteint)
+        if not nouveau.any():
+            break
+        dist[nouveau > 0] = k
+        atteint |= nouveau
+    ph = np.mod(dist * 2 / periode + rng.random(n).astype(np.float32)[lbl], 1)
+    # autour des formes (leur bord adouci) : la phase du pixel de la forme le plus proche
+    _, proche = cv2.distanceTransformWithLabels(1 - z, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.nonzero(z)
+    table = np.zeros(int(proche.max()) + 1, np.float32)
+    table[proche[ys, xs]] = ph[ys, xs]
+    ph = table[proche]
+    return cv2.resize(ph, (W, H), interpolation=cv2.INTER_NEAREST).astype(np.float32)
+
+
+def maille_eclairs(lam, pas=210):
+    """Un fond gravé comme les hexagones de Noëlle, en éclairs (Keqing, 2026-12-11 : la maille de flocons de Chongyun,
+    au thème de la foudre) : la même maille régulière d'hexagones à plat, chacun en six secteurs rayés d'hexagones
+    concentriques ; au centre, un éclair (le zigzag classique, penché d'un côté ou de l'autre d'un hexagone au
+    suivant), rayé dans sa longueur, cerné d'un filet sombre. Le foil : un niveau par sens pour les secteurs, un autre
+    pour l'éclair, qui s'allume à part. Rend (lignes 0 à 1, foil 0 à 1)."""
+    a = pas / 2.0
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    X, Y = xx - W / 2.0, yy - .35 * a
+    lx = a * np.sqrt(3.0)
+    fi = X / lx
+    fj = (Y - fi * a) / (2 * a)
+    i0, j0 = np.floor(fi), np.floor(fj)
+    dx = np.zeros((H, W), np.float32)
+    dy = np.zeros((H, W), np.float32)
+    d2 = np.full((H, W), np.inf, np.float32)
+    pair = np.zeros((H, W), bool)
+    for di in (0, 1):
+        for dj in (0, 1):
+            cx, cy = (i0 + di) * lx, (i0 + di) * a + (j0 + dj) * 2 * a
+            e2 = (X - cx) ** 2 + (Y - cy) ** 2
+            pres = e2 < d2
+            dx, dy, d2 = np.where(pres, X - cx, dx), np.where(pres, Y - cy, dy), np.where(pres, e2, d2)
+            pair = np.where(pres, np.mod(i0 + di + j0 + dj, 2) == 0, pair)
+    k = np.round((np.arctan2(dy, dx) - np.pi / 2) / (np.pi / 3)).astype(np.int32)
+    tk = np.pi / 2 + k * (np.pi / 3)
+    p = dx * np.cos(tk) + dy * np.sin(tk)
+    trait = lambda d: np.clip((np.cos(2 * np.pi * d) - .5) / .5 * 1.6, 0, 1)
+    sens = (90 + 60 * k + 90) % 180
+    lignes = trait(p / lam)
+    niveau = ((sens + 30) % 180) / 180.0
+    # l'éclair : dessiné une fois, lu dans chaque hexagone (retourné dans un hexagone sur deux)
+    R = .66 * a
+    c = int(np.ceil(a)) + 2
+    forme_e = np.array([(.40, -1.0), (.18, -1.0), (-.42, .10), (-.05, .10), (-.22, 1.0), (.45, -.22), (.06, -.22)], np.float32)
+    tuile = np.zeros((2 * c + 1, 2 * c + 1), np.uint8)
+    cv2.fillPoly(tuile, [np.round(forme_e * R + c).astype(np.int32)], 1)
+    sx = np.where(pair, dx, -dx)
+    ix, iy = np.clip(np.round(sx).astype(np.int32) + c, 0, 2 * c), np.clip(np.round(dy).astype(np.int32) + c, 0, 2 * c)
+    eclair = tuile[iy, ix] > 0
+    filet = cv2.dilate(tuile, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))[iy, ix] > 0
+    # ses rayures : dans sa longueur (de sa pointe du haut à celle du bas)
+    ux, uy = -.51, 2.0
+    nrm = float(np.hypot(ux, uy))
+    travers = (sx * uy - dy * ux) / nrm
+    lignes = np.where(filet, 0, lignes)
+    lignes = np.where(eclair, trait(travers / lam), lignes)
+    niveau = np.where(eclair, .33, niveau)
+    print(f"  fond : maille d'éclairs, hexagones de {pas} px, traits de {lam:.1f} px")
     return lignes.astype(np.float32), niveau.astype(np.float32)
 
 
@@ -1902,7 +2080,7 @@ def fais(carte, refaire):
     # bleu de l'eau : b* au-dessus de −6, près du calque Scintille), le contour et la brillance de la lame continuent
     td_devant = (dessus & texture_decor) if dessin is not None else vide
     pas_eau = vide
-    if dessin is not None and td_devant.any() and lame_lt.any():
+    if dessin is not None and td_devant.any() and lame_lt.any() and not VISAGES.get(CLE, {}).get('foudre'):
         lab_td = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .7), cv2.COLOR_BGR2LAB).astype(np.float32)
         pas_eau = td_devant & (lab_td[..., 2] - 128 > -6).astype(np.uint8) & cv2.dilate(lame_lt, np.ones((15, 15), np.uint8))
         pas_eau = cv2.morphologyEx(pas_eau, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
@@ -2050,7 +2228,8 @@ def fais(carte, refaire):
         # texture le couvre aussi, sinon il restait une bande sombre entre la lame et l'épée d'eau (relevé le
         # 2026-12-10 : « l'intérieur du lineart de l'épée ou sa texture ne colle pas l'épée d'eau »)
         td_ext = texture_decor.copy()
-        if dessin is not None:
+        en_foudre = bool(VISAGES.get(CLE, {}).get('foudre'))
+        if dessin is not None and not en_foudre:
             td_ext |= cv2.dilate(dessus & texture_decor, np.ones((7, 7), np.uint8)) & (lab_d[..., 0] < 150).astype(np.uint8)
         tds = cv2.GaussianBlur(td_ext.astype(np.float32), (0, 0), .9)
         # celles de derrière s'arrêtent au bord du personnage, celles de devant passent sur lui
@@ -2063,6 +2242,8 @@ def fais(carte, refaire):
         if VISAGES.get(CLE, {}).get('glace'):
             gl_devant = texture_decor & dessus & (1 - fant_d)
             lp = np.where(gl_devant > 0, glace(gl_devant, lam, graine=29), glace(texture_decor & (1 - gl_devant) & (1 - fant_d), lam))
+        elif en_foudre:
+            lp = foudre(texture_decor, lam)
         else:
             lp = eau(texture_decor, lam)
         q = np.percentile(lab_d[..., 0][texture_decor > 0], [30, 99])
@@ -2074,6 +2255,13 @@ def fais(carte, refaire):
         if VISAGES.get(CLE, {}).get('glace'):
             # la glace : ses facettes et leurs lignes d'abord ; le clair imprimé en voile (à plein, il aplatissait tout)
             tex_decor = tds * np.maximum.reduce([lp * (.6 + .4 * clair_d), .3 * clair_d ** 1.4, .2 + .35 * sombre_d]) * (1 - autres)
+        elif en_foudre:
+            # la foudre (Keqing, 2026-12-11) : ses lignes brisées et ses filaments ; le blanc des éclairs imprimés brille
+            # à plein, les arcs d'énergie, plus sombres, par leur texture ; un voile léger sur toute la forme
+            tex_decor = tds * np.maximum.reduce([lp * (.55 + .45 * clair_d), clair_d ** 1.3, np.full((H, W), .14, np.float32)]) * (1 - autres)
+            # le courant qui la parcourt (calque .am-vg) : sur ses filaments et sur son blanc imprimé
+            vague_m = tds * np.maximum(lp, clair_d ** 1.2) * (1 - autres)
+            vague_z = vague_z | texture_decor
         else:
             tex_decor = tds * np.maximum.reduce([lp * (.75 + .25 * clair_d), clair_d ** 1.4, .35 + .5 * sombre_d]) * (1 - autres)
         if fant_d.any():
@@ -2119,6 +2307,12 @@ def fais(carte, refaire):
         chroma_d = np.hypot(lab_d[..., 1] - 128, lab_d[..., 2] - 128)
         sel = (texture_decor > 0) & (chroma_d > 20)
         bgr = np.median(f[sel], 0) if sel.sum() > 100 else np.median(f[texture_decor > 0], 0)
+        if en_foudre:
+            # la foudre : un violet électrique clair (la teinte du décor imprimé, souvent sombre : les arcs d'énergie sur
+            # le ciel de nuit ; clarté portée à 175 au moins, un peu plus saturée)
+            lab_c = cv2.cvtColor(np.uint8([[bgr]]), cv2.COLOR_BGR2LAB)[0, 0].astype(np.float32)
+            lab_c = np.array([max(lab_c[0], 175), 128 + (lab_c[1] - 128) * 1.2, 128 + (lab_c[2] - 128) * 1.2])
+            bgr = cv2.cvtColor(np.uint8([[np.clip(lab_c, 0, 255)]]), cv2.COLOR_LAB2BGR)[0, 0]
         couleur_decor = '#%02x%02x%02x' % tuple(int(v) for v in bgr[::-1])
         print(f'  décor texturé : {int(texture_decor.sum())} px, lignes de {lam:.1f} px, couleur {couleur_decor}')
 
@@ -2163,6 +2357,10 @@ def fais(carte, refaire):
         # le fond en maille de flocons (demandé le 2026-12-11 sur Chongyun R3 : « une gravure comme Noëlle mais avec des
         # flocons ») : dessinée, à la place de la gravure relevée ; son foil, un niveau net par sens
         l_m, foil_mos = maille_flocons(lam, **VISAGES[CLE]['maille_flocons'])
+        g_fond = l_m * libre * (1 - dans_perso) * sans_decor
+    if VISAGES.get(CLE, {}).get('maille_eclairs'):
+        # le fond en maille d'éclairs (Keqing, 2026-12-11 : la foudre) : dessinée, comme la maille de flocons
+        l_m, foil_mos = maille_eclairs(lam, **VISAGES[CLE]['maille_eclairs'])
         g_fond = l_m * libre * (1 - dans_perso) * sans_decor
     if CLE in CHEVRONS:
         # un fond en chevrons (Xingqiu R3 : son ciel, relevé le 2026-12-09 : « ça fait comme des taches au lieu des
@@ -2385,8 +2583,12 @@ def fais(carte, refaire):
         # (des lignes fines le long de chaque talisman, comme la gravure du ciel de Xingqiu, plus fortes sur son
         # dessin imprimé : ses signes et ses traînées claires ; demandé le 2026-12-11 : « elle doit juste suivre la
         # texture du talisman », « la lumière qui se balade discrètement »)
-        ph_v, lignes_v = phase_des_talismans(vague_z, lam)
-        vague_m = vague_m * lignes_v * (.35 + .65 * cv2.GaussianBlur(dessin_imprime(f, vague_z), (0, 0), .6) ** 1.3)
+        if VISAGES.get(CLE, {}).get('foudre'):
+            # la foudre : le courant suit chaque éclair de bout en bout (phase_de_la_foudre)
+            ph_v = phase_de_la_foudre(vague_z)
+        else:
+            ph_v, lignes_v = phase_des_talismans(vague_z, lam)
+            vague_m = vague_m * lignes_v * (.35 + .65 * cv2.GaussianBlur(dessin_imprime(f, vague_z), (0, 0), .6) ** 1.3)
         am.sauve(vague_m * garde_e, 'vague')
         sauve_phase(ph_v, 'vague-phase')
     j, c = couleurs(f, libre)

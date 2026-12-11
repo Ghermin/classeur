@@ -138,7 +138,10 @@ const AMAZING = new Map([
   // R3 sans scan, d'après la R4 du même personnage (tools/amazing_r3.py ; demandé le 2026-12-09) : à la place du holo de
   // base des R3
   ['GCG01B-C014#3', '#d6b86d,#e6cc7e,cmt'],
-  ['GCG01B-C008#4', '#857cbc,#b9a9e4,cst'],
+  // Keqing R4 et R3 (2026-12-11) : sur des calques relevés d'office, au thème de la foudre (éclairs et arcs
+  // d'énergie texturés, parcourus par le courant ; fond en maille d'éclairs)
+  ['GCG01B-C008#4', '#857cbc,#b9a9e4,cstbv,,#a2a0ec'],
+  ['GCG01B-C008#3', '#8278b6,#bface6,cstbv,,#aa9cf3'],
   ['GCG01B-C018#4', '#bac971,#cfe986,cst'],
   ['GCG02B-C023#4', '#808dd8,#bfb5f1,cst'],
   ['GCG02B-C035#4', '#945ea9,#e8befd,cst'],
@@ -148,6 +151,9 @@ const AMAZING = new Map([
   ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cstbv,,#96c7f1'],
   // sans scan ni calques de l'utilisateur (2026-12-11) : les effets de sa R3, sur des calques relevés d'office (premier jet)
   ['GCG01B-C002#4', '#91b9ef,#a9ccfa,cstbv,,#a5d1f7'],
+  // Ganyu R3 et R4 (2026-12-11) : de même, calques relevés d'office (premier jet)
+  ['GCG01B-C001#3', '#6ecddb,#8edee3,ctb,,#9cd9dd'],
+  ['GCG01B-C001#4', '#899edc,#b2c0f1,ctb,,#b4d1f9'],
   ['GCG01B-C006#3', '#c46756,#ef9b80,cst'],
   ['GCG01B-C013#3', '#ab8947,#e8c993,cst'],
   ['GCG01B-C015#3', '#d1d279,#f4e89e,ct'],

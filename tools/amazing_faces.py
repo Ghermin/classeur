@@ -60,6 +60,9 @@ FORCE_TISSU = .5  # la texture tissu du personnage, quand la carte a ses calques
 # les R3 et R4 « amazing ») : contour et traits intérieurs ne sont plus tracés dans leur couleur ; sur leur bande, la
 # texture de dessous brille à plein ; LINEART_CREUX : le niveau entre ses lignes (l'épée : ,75)
 LINEART_CREUX = .55
+# fond en mosaïque de petits secteurs rayés, redessiné au propre (Chongyun R3, demandé le 2026-12-11 : « base-toi sur
+# ce qu'on a fait sur Xingqiu et Noëlle ») : mosaique_nette
+MOSAIQUE = {'GCG01B-C002'}
 BRILLANCE_DOREE = {'GCG02B-C022', 'GCG02B-C022#4'}  # un calque « Brillance… » ne brille que sur son or (le nœud de Xingqiu R3)
 VISAGES = {
     # Chongyun R3 (2026-12-11) : visage sous la frange, cou à peine visible ; cheveux bleu pâle ; plis : le manteau
@@ -67,8 +70,17 @@ VISAGES = {
     # background, contour léger sur les contours d'arbres ») livre : pas de tissu sur la carte de glace qu'il tient ;
     # main : sa main levée et son bandage ; glace : les calques de décor en texture de glace ; flocons : gravés dans le
     # fond ; contour_decor : un contour léger au bord de ces calques (force)
-    'GCG01B-C002': dict(visage=(620, 420, 850, 600), sourcils=(640, 435, 845, 470), peau=[(645, 545, 760, 615)], plis=700,
-                        cheveux=(540, 260, 900, 560), main=(930, 540, 1045, 660),
+    # (le même jour, « base-toi sur ce qu'on a fait sur Xingqiu et Noëlle » : peau, comme les calques « Sans texture »
+    # de Xingqiu : le cou, le poing à la ceinture, la jambe sous le short, le doigt et le pouce de la main levée, sans
+    # tissu ni traits ; dorure_zones : le bracelet et l'ornement doré du tablier, de l'or clair en plaques, remplis
+    # comme les dorures ; sans_dorure : le short et le pan beige de gauche, du tissu ; cheveux_pleins : ses cheveux bleu
+    # pâle, presque blancs par endroits, n'ont de tissu nulle part dans leur rectangle ; passepoil : pas de passepoil
+    # bleu ciel, pris en tirets sur ce costume tout bordé de bleu pâle)
+    'GCG01B-C002': dict(visage=(620, 420, 850, 600), sourcils=(640, 435, 845, 470), plis=700,
+                        peau=[(645, 545, 760, 615), (548, 950, 645, 1090), (702, 1772, 848, 1872), (962, 410, 1002, 510), (920, 530, 962, 600)],
+                        dorure_zones=[(430, 905, 548, 1070), (700, 1005, 905, 1495)],
+                        sans_dorure=[(640, 1590, 960, 1790), (370, 1590, 520, 1700)],
+                        cheveux=(500, 200, 900, 560), cheveux_pleins=True, passepoil=False, main=(930, 540, 1045, 660),
                         livre=[(970, 265), (1000, 295), (1045, 350), (1040, 415), (1005, 520), (960, 520), (945, 415), (948, 340)],
                         glace=('c1',), flocons=dict(n=16, graine=2), contour_decor={'c3': .5}),
     'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462), peau=[(670, 430, 765, 640)], plis=570, sol=1420,
@@ -791,6 +803,8 @@ def tissage(f, perso, sans_texture, pas=6.0):
         z = np.zeros((H, W), np.uint8)
         z[y0:y1, x0:x1] = 1
         pas_tissu |= cv2.morphologyEx((z & ((lab_f[..., 2] - 128 < -6) | (lab_f[..., 0] < 90))).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+        if v.get('cheveux_pleins'):  # (des cheveux très clairs, presque blancs par endroits : tout le rectangle)
+            pas_tissu |= z
     if 'livre' in v:
         cv2.fillPoly(pas_tissu, [np.array(v['livre'], np.int32)], 1)
     if 'main' in v:
@@ -1199,6 +1213,21 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     fin[0] = False
     print(f'  dorures foncées : {int((~fin[1:]).sum())} plaque(s) écartée(s)')
     dore = fin[lbl_d].astype(np.uint8)
+    if v.get('dorure_zones'):
+        # l'or clair en plaques d'une carte (Chongyun R3, 2026-12-11 : son bracelet et l'ornement de son tablier, un or
+        # pâle sur du tissu blanc, que les règles ci-dessus écartaient ou ne prenaient qu'en morceaux : clarté jusqu'à
+        # 235, b* de 11 à 27) : dans les rectangles `dorure_zones` de VISAGES, tout le jaune du personnage (b* > 9, pas
+        # rouge), rempli comme les dorures, à sa couleur ; refermé (les reflets clairs, les traits), sous le texte aussi
+        zo = np.zeros((H, W), np.uint8)
+        for r in v['dorure_zones']:
+            zo |= rect(r)
+        or_z = ((lab[..., 2] - 128 > 9) & (lab[..., 1] - 128 < .9 * (lab[..., 2] - 128)) & (lab[..., 0] > 90) & (perso > 0)).astype(np.uint8) & zo
+        or_z &= (cv2.dilate((vis > .3).astype(np.uint8), np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
+        or_z = cv2.morphologyEx(or_z, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+        or_z |= cv2.morphologyEx(or_z, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))) & lignes_tx & (perso > 0).astype(np.uint8) & zo
+        or_z = am.composantes(cv2.morphologyEx(or_z, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) & (1 - icones), lambda st: st[4] >= 150)
+        print(f"  or des zones (dorure_zones) : {int((or_z & (1 - dore)).sum())} px ajoutés")
+        dore = dore | or_z
     # le passepoil bleu ciel des bords du manteau (relevé le 2026-12-10 : « un trait bleu ciel coupé, il manque un peu
     # de remplissage ») : trop large pour un trait, rempli de texture comme les dorures, à sa couleur ; pas les cheveux
     ciel_p = ((lab[..., 2] - 128 < -22) & (lab[..., 0] > 140) & (perso > 0)).astype(np.uint8)
@@ -1227,6 +1256,11 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     # l'aplat bleu clair de la doublure) : ce qui reste large après une ouverture à 9 px n'en est pas
     ciel_p &= 1 - cv2.morphologyEx(ciel_p, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     ciel_p = am.composantes(ciel_p, lambda st: st[4] >= 60)
+    if not v.get('passepoil', True):
+        # (Chongyun R3, 2026-12-11 : tout son costume est bordé de bleu pâle, de teintes inégales ; le passepoil n'y
+        # était pris qu'en tirets, qui coupaient aussi les traits le long de lui : pas de passepoil, ses bords restent
+        # des traits)
+        ciel_p = np.zeros_like(ciel_p)
     print(f'  passepoil bleu ciel : {int(ciel_p.sum())} px remplis ; dorures foncées : {int(dore.sum())} px')
     dore = dore | ciel_p
     # pas de trait le long du passepoil (ses deux bords passaient pour deux traits : doubles traits)
@@ -1412,6 +1446,72 @@ def ciel_source(src):
         return chevrons(serre, pf * fond, lam_c, rayons=True), lam
     finally:
         CLE, am.CARTE, am.RARETE = garde
+
+
+def mosaique_nette(g, lam, K=8, mini=260):
+    """Le fond gravé en mosaïque de petits secteurs rayés, redessiné au propre (Chongyun R3, demandé le 2026-12-11 :
+    « base-toi sur ce qu'on a fait sur Xingqiu et Noëlle ») : la gravure relevée sur le scan des R3 du booster 1 est un
+    labyrinthe de petits morceaux d'une trentaine de px, rayés chacun dans un sens ; telle que relevée, sa force
+    variait par plaques, ses lignes ondulaient et se cassaient aux joints, et son foil était un semis de miettes (les
+    « taches » de Xingqiu et de Noëlle R3). Comme `chevrons` et `maille_nette` : le sens des lignes (tenseur de
+    structure) rangé en K sens, chaque pixel au sens majoritaire autour de lui, les morceaux de moins de `mini` px
+    rendus à leurs voisins ; dans chaque morceau, des lignes droites, au sens, au pas et à la phase ajustés sur le
+    relevé, d'une épaisseur et d'une force égales ; le foil, un niveau par morceau d'après son sens. Rend (lignes,
+    foil), sur toute la carte."""
+    t = cv2.GaussianBlur(g.astype(np.float32), (0, 0), .8)
+    gx, gy = cv2.Sobel(t, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(t, cv2.CV_32F, 0, 1, ksize=3)
+    jxx, jyy, jxy = (cv2.GaussianBlur(a, (0, 0), 3.5) for a in (gx * gx, gy * gy, gx * gy))
+    ligne = (np.degrees(.5 * np.arctan2(2 * jxy, jxx - jyy)) + 90) % 180  # le sens des lignes
+    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-6)
+    q = np.round(ligne / (180 / K)).astype(np.int32) % K
+    votes = np.stack([cv2.GaussianBlur((q == k).astype(np.float32) * coh, (0, 0), 3.5) for k in range(K)], 2)
+    lab = np.argmax(votes, 2).astype(np.int32)
+    for _ in range(3):  # les miettes : au sens du voisinage, sans le leur
+        for k in range(K):
+            _, cc, st, _ = cv2.connectedComponentsWithStats((lab == k).astype(np.uint8), 4)
+            petits = np.isin(cc, np.nonzero(st[:, 4] < mini)[0]) & (cc > 0)
+            if petits.any():
+                v = cv2.GaussianBlur(votes, (0, 0), 6)
+                v[..., k] = -1
+                lab = np.where(petits, np.argmax(v, 2), lab).astype(np.int32)
+    # les morceaux (un numéro chacun), puis par morceau : sens, pas et phase ajustés sur le relevé
+    piece = np.zeros((H, W), np.int32)
+    n_p = 0
+    for k in range(K):
+        nb, cc = cv2.connectedComponents((lab == k).astype(np.uint8), connectivity=4)
+        piece[cc > 0] = cc[cc > 0] + n_p
+        n_p += nb - 1
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    ordre = np.argsort(piece.ravel(), kind='stable')
+    coupes = np.flatnonzero(np.diff(piece.ravel()[ordre])) + 1
+    hp = (t - cv2.GaussianBlur(t, (0, 0), lam)).ravel()
+    xr, yr, labr = xx.ravel(), yy.ravel(), lab.ravel()
+    cosi = np.zeros(H * W, np.float32)
+    niveau = np.zeros(H * W, np.float32)
+    pas = lam * np.array([.92, .96, 1.0, 1.04, 1.08])
+    ecarts = np.radians(np.arange(-10, 10.1, 2.5))
+    for idx in np.split(ordre, coupes):
+        x, y, v = xr[idx], yr[idx], hp[idx]
+        a0 = np.radians(labr[idx[0]] * 180 / K)
+        best = (-1., a0, lam, 0.)
+        sel = slice(None, None, max(1, len(idx) // 1500))  # (un échantillon suffit pour l'ajustement)
+        for da in ecarts:
+            a = a0 + da
+            d = -x[sel] * np.sin(a) + y[sel] * np.cos(a)
+            ph = np.exp(-2j * np.pi * d[None] / pas[:, None]) @ v[sel]
+            j = int(np.argmax(np.abs(ph)))
+            if abs(ph[j]) > best[0]:
+                best = (abs(ph[j]), a, pas[j], float(np.angle(ph[j])))
+        _, a, p, phi = best
+        cosi[idx] = np.cos(2 * np.pi * (-x * np.sin(a) + y * np.cos(a)) / p + phi)
+        niveau[idx] = ((np.degrees(a) + 30) % 180) / 180
+    cosi, niveau = cosi.reshape(H, W), niveau.reshape(H, W)
+    lignes = np.clip((cosi - .5) / .5 * 1.6, 0, 1)  # un tiers de pas, bord adouci (comme les chevrons)
+    # un filet sombre entre les morceaux : leurs lignes ne se touchent pas (des joints nets, comme la maille de Noëlle)
+    joint = cv2.morphologyEx(piece.astype(np.float32), cv2.MORPH_GRADIENT, np.ones((2, 2), np.uint8)) > 0
+    lignes = lignes * (1 - cv2.GaussianBlur(joint.astype(np.float32), (0, 0), .7))
+    print(f'  fond : mosaïque redessinée au propre, {n_p} morceaux en {K} sens, lignes de {lam:.1f} px')
+    return lignes.astype(np.float32), niveau
 
 
 def comble_texture(tex, valide, zone, graine=5):
@@ -1790,7 +1890,10 @@ def fais(carte, refaire):
     # Avec le dos scanné : sa gravure, nette, comme pour Noëlle (les grands hexagones concentriques ; leur place est
     # celle du dos), avec la force que la face montre ; sinon la face seule, par secteurs (traits_reguliers) : plus
     # incertain, la face montre peu la gravure du fond
+    foil_mos = None
     if du_scan is not None:
+        if CLE in MOSAIQUE:
+            g_scan, foil_mos = mosaique_nette(g_scan, lam)
         g_fond = g_scan * libre * (1 - dans_perso) * sans_decor
     elif src is None:
         _, f_face = am.gravure_scan(serre, pf, am.PERIODE if bande is None else float(np.mean(bande)) / 1.05, 1.5)
@@ -1814,6 +1917,9 @@ def fais(carte, refaire):
         sur_f = np.clip((f_fond - q[0]) / (q[1] - q[0] + 1e-9), 0, 1) * .6 + .4
         pres = cv2.GaussianBlur(np.clip(cv2.erode(pf, np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
         g_fond = np.clip((phase - .15) / .85, 0, 1) ** 1.4 * sur_f * pres * vue * libre * (1 - dans_perso) * sans_decor
+        if CLE in MOSAIQUE:  # (avec les scans : la même mosaïque, redessinée d'après la gravure du scan ; pas encore essayé)
+            lignes_m, foil_mos = mosaique_nette(np.clip((phase - .15) / .85, 0, 1) ** 1.4, lam)
+            g_fond = lignes_m * libre * (1 - dans_perso) * sans_decor
     else:
         g_fond = np.zeros((H, W), np.float32)
     if VISAGES.get(CLE, {}).get('flocons') and dessin is not None:
@@ -1823,6 +1929,8 @@ def fais(carte, refaire):
         l_fl, forme_fl = flocons(zone_fl, lam, **VISAGES[CLE]['flocons'])
         halo_fl = cv2.GaussianBlur(cv2.dilate(forme_fl, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))).astype(np.float32), (0, 0), 1.5)
         g_fond = g_fond * (1 - halo_fl) + l_fl * zone_fl
+        if foil_mos is not None:  # (sous les flocons, le foil suit leurs branches : am.foil, plus bas)
+            foil_mos = (foil_mos, halo_fl)
     if CLE in CHEVRONS:
         # un fond en chevrons (Xingqiu R3 : son ciel, relevé le 2026-12-09 : « ça fait comme des taches au lieu des
         # lignes droites qui sont censées faire comme si ça tombait du ciel ») : la face le montre net, des colonnes
@@ -1874,6 +1982,12 @@ def fais(carte, refaire):
             tissu = tissu * (1 - pres_trait) + .45 ** 1.5 * pres_trait
         g_perso = FORCE_TISSU * tissu * (1 - autres) * dans_perso * (1 - tr) * sous_dessus * (1 - vis) * (1 - sans_tex)
         foil = am.foil(g_fond.astype(np.float32))
+        if foil_mos is not None:
+            # la mosaïque : un niveau net par morceau (am.foil laissait des miettes aux joints), sauf sous les flocons
+            if isinstance(foil_mos, tuple):
+                foil = foil * foil_mos[1] + foil_mos[0] * (1 - foil_mos[1])
+            else:
+                foil = foil_mos
         # au noir, comme la robe rouge de Noëlle : la diagonale du reverse holo y glisse sur toute son amplitude (à un
         # gris moyen, 0,5, la différence restait presque constante : la texture ne réagissait plus à la souris ni à
         # l'inclinaison, relevé le 2026-12-09)

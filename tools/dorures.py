@@ -47,6 +47,7 @@ SANS_CADRE = (426, 131, 950, 184)  # là, le gabarit du cadre des R4 s'efface
 HEXA = (1212, 1792, 1270, 1854)  # l'hexagone de la rareté de Noëlle R4, en bas à droite : sa place moyenne
 MARGE = 8                        # autour de l'hexagone, pour le comparer
 SANS = {('GCG01B-C014', '4')}   # fait par tools/amazing.py
+LETTRES_R1 = {'GCG01B-C002'}     # R3 dont les lettres du nom prennent la forme de celles de la R1 (lettres_r3)
 
 
 def doux():
@@ -134,8 +135,26 @@ def lettres_r4(cid, jaune):
     return let, f'lettres de la R3 mal retrouvées ({accord:.2f}) : or de la zone tel quel'
 
 
-def lettres_r3(jaune):
-    return composantes(jaune & dans(LETTRES), lambda st: st[4] >= 12)
+def lettres_r3(jaune, cid=None):
+    """Les lettres du nom d'une R3 : l'or de la zone des lettres. Pour les cartes de LETTRES_R1 (relevé le 2026-12-11
+    sur Chongyun : « la nameplate est illisible ») : sur l'image de la R3, le caractère « 重 », aux traits serrés, est
+    un pâté jaune, et l'or le recouvrait en bloc ; la forme des lettres vient alors de la R1 (sinon la R2), imprimée
+    au même endroit en encre brune, nette, recalée sur l'or de la R3 à 3 px près ; l'or tel quel si elle s'accorde mal."""
+    let = composantes(jaune & dans(LETTRES), lambda st: st[4] >= 12)
+    if cid not in LETTRES_R1:
+        return let
+    for g in '12':
+        if chemin(cid, g).exists():
+            lum = lab(face(cid, g))[0]
+            x0, y0, x1, y1 = LETTRES
+            encre = composantes((lum < np.median(lum[y0:y1, x0:x1]) - 30) & dans(LETTRES), lambda st: st[4] >= 12)
+            if encre.sum() < 200:
+                continue
+            essais = [(int((np.roll(encre, (dy, dx), (0, 1)) & let).sum()), dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)]
+            n, dx, dy = max(essais, key=lambda e: (e[0], -abs(e[1]) - abs(e[2])))
+            if n / encre.sum() > .75:
+                return np.roll(encre, (dy, dx), (0, 1))
+    return let
 
 
 def enveloppe_hexa():
@@ -261,7 +280,7 @@ def dorure(cid, g, gab):
         if note:
             notes.append(note)
     else:
-        let = lettres_r3(jaune)
+        let = lettres_r3(jaune, cid)
     c, brut = chiffre(jaune, chroma, g)
     c &= gab[f'zone{fam}']
     if fam == '3A' and not c.any() and brut >= 6000 and len(gab['formes']):

@@ -960,12 +960,23 @@ dialog.zoom.closing::backdrop { animation: fade-out .18s ease-in forwards; }
    arrive par la droite (carte suivante) ou, avec .vert, par le bas (rareté suivante) ; -1 de l'autre côté. */
 .zoom-card > * { grid-area: 1 / 1; }
 .zoom-card > .cf { transition-property: --rx, --ry, --mx, --my, --bgx, --bgy, --hyp, box-shadow, filter, opacity, translate, scale; cursor: zoom-out; touch-action: none; }
+/* Fluidité sur téléphone (mesuré le 2026-12-11 sur un Pixel 8a, dans le Chrome du téléphone) : à chaque mouvement, Chrome
+   redessine la carte par bandes, tous ses calques d'effet dans chacune (~80 passes de rendu par bande), et l'ombre floue
+   de la carte avec : sans elle, 36 images par seconde au lieu de 24. La carte en grand est donc sur sa propre couche
+   (will-change), sans ombre à elle ; l'ombre est posée une fois derrière (::after), à plat : elle ne suit plus l'inclinaison. */
+.zoom-card > .cf { will-change: transform; box-shadow: none; }
+.zoom-card::after {
+  content: ""; grid-area: 1 / 1; align-self: start; aspect-ratio: 63 / 88; border-radius: 5.5% / 4%; z-index: -1; pointer-events: none;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 18px 36px -14px rgba(0, 0, 0, .55);
+}
 .zoom-card > .cf:is(.enter, .leave) { opacity: 0; scale: .96; pointer-events: none; }
 .zoom-card > .cf.enter { translate: calc(var(--dir, 0) * 28%) 0; transition-duration: 0s; }
 .zoom-card > .cf.leave { translate: calc(var(--dir, 0) * 28%) 0; z-index: -1; transition-duration: .4s; transition-timing-function: ease-in; }
 .zoom-card > .cf.vert:is(.enter, .leave) { translate: 0 calc(var(--dir, 0) * 20%); }
 .zoom-card > .cf:not(.enter, .leave) { transition-duration: .7s, .7s, .7s, .7s, .7s, .7s, .7s, .3s, .3s, .42s, .42s, .42s; transition-timing-function: cubic-bezier(.2, .8, .3, 1); }
 .zoom-card > .cf.active:not(.enter, .leave) { transition-duration: .12s, .12s, .12s, .12s, .12s, .12s, .12s, .3s, .3s, .42s, .42s, .42s; }
+/* au gyroscope aussi (2026-12-11 : la carte se figeait sur téléphone) : js/app.js l'adoucit lui-même, 30 fois par seconde */
+.zoom-card > .cf.gyro:not(.enter, .leave) { transition-duration: 0s, 0s, 0s, 0s, 0s, 0s, 0s, .3s, .3s, .42s, .42s, .42s; }
 /* en se balançant : chaque pose posée telle quelle (une transition rejouerait l'animation à chaque image de l'écran) */
 .zoom-card > .cf.swaying:not(.active, .enter, .leave) { transition-duration: 0s, 0s, 0s, 0s, 0s, 0s, 0s, .3s, .3s, .42s, .42s, .42s; }
 /* Effets allégés (.leger sur <html> : machine lente, ou le bouton « Allégé ») : la carte reste posée de biais, le

@@ -562,7 +562,14 @@ $('#grid').addEventListener('pointerout', (e) => {
 // mouvements se lisent par rapport à la façon dont on tient le téléphone (`rest`, qui la rattrape en ~4 s) : quel que
 // soit l'angle, un petit mouvement allume l'effet (30° pour aller au bout). Au repos, la lumière vient d'un peu au-dessus
 // à gauche (`REST_X`, `REST_Y`) : un reflet léger reste, comme une carte tenue sous une lampe.
+// Fluidité (2026-12-11, « ça freeze quand je bouge mon gyro sur mon tel ») : le capteur envoie 60 mesures par seconde
+// ou plus, et chacune relançait une transition de 0,12 s sur les sept variables de lumière : tous les calques de la
+// carte recalculés et repeints à chaque image de l'écran, sans arrêt, même téléphone posé (le bruit du capteur
+// suffit). Les mesures ne font donc plus que noter où aller (`gyroTo`) ; la carte y va par `gyroTick`, 30 fois par
+// seconde au plus (20 en effets allégés), sans transition (.gyro, css/style.css), adoucie ici (elle fait à chaque pas
+// une partie du chemin), et plus du tout quand elle y est : téléphone immobile, rien n'est repeint.
 let gyroEl = null;
+let gyroTo = null, gyroAt = null, gyroRaf = 0, gyroLast = 0;
 let rest = null;
 const REST_X = 0.4, REST_Y = 0.37;
 function onOrient(e) {
@@ -575,8 +582,28 @@ function onOrient(e) {
   rest.g += (gm - rest.g) * k;
   rest.t = t;
   const c = (v) => Math.max(0, Math.min(1, v));
-  tilt(gyroEl, c(REST_X + (gm - rest.g) / 60), c(REST_Y + (b - rest.b) / 60), 1.2);
-  gyroEl.classList.add('active', 'gyro');  // (.gyro : le holo des R2 plus fort, css/style.css)
+  gyroTo = [c(REST_X + (gm - rest.g) / 60), c(REST_Y + (b - rest.b) / 60)];
+  if (!gyroRaf) gyroRaf = requestAnimationFrame(gyroTick);
+}
+function gyroTick(t) {
+  gyroRaf = 0;
+  const el = gyroEl;
+  if (!el || !el.isConnected || !gyroTo || document.hidden) return;
+  if (t - gyroLast < (leger ? 50 : 33)) { gyroRaf = requestAnimationFrame(gyroTick); return; }
+  if (!el.classList.contains('gyro')) {
+    // (première mesure sur cette carte : on part d'où est sa lumière, celle du balancement)
+    const de = (p, v) => { const n = parseFloat(el.style.getPropertyValue(p)); return isNaN(n) ? v : n / 100; };
+    gyroAt = [de('--mx', gyroTo[0]), de('--my', gyroTo[1])];
+  }
+  const dx = gyroTo[0] - gyroAt[0], dy = gyroTo[1] - gyroAt[1];
+  // (arrivée, à moins de 0,3° : rien à faire jusqu'à la prochaine mesure qui s'en écarte)
+  if (Math.hypot(dx, dy) < .005 && el.classList.contains('gyro')) return;
+  gyroAt = [gyroAt[0] + dx * .5, gyroAt[1] + dy * .5];
+  gyroLast = t;
+  tilt(el, gyroAt[0], gyroAt[1], 1.2);
+  el.classList.add('active', 'gyro');  // (.gyro : sans transition ; le holo des R2 plus fort, css/style.css)
+  if (mesure) mesure.at = t;  // (la durée de cette image compte pour choisir les effets allégés : swayTick)
+  gyroRaf = requestAnimationFrame(gyroTick);
 }
 // iOS (et les Chrome récents) demandent l'autorisation, à demander pendant un appui : à l'ouverture d'une carte, ou au
 // premier appui dans la carte en grand si elle a été ouverte par un lien. Ailleurs, on écoute directement.

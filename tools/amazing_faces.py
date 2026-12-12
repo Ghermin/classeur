@@ -240,6 +240,12 @@ def charge_auto():
 charge_auto()
 
 
+def SANS_GRAVURE():
+    """La carte n'a pas de gravure (`sans_gravure` de VISAGES : les R3 d'action et d'accessoire, relevées par
+    tools/calques_actions.py ; demandé le 2026-12-12) : ni gravure du fond, ni tissu sur le sujet ; « n » dans AMAZING."""
+    return bool(VISAGES.get(CLE, {}).get('sans_gravure'))
+
+
 def style_decor():
     """La texture du décor texturé de la carte : glace, foudre, eau (les épées d'eau de Xingqiu, par défaut), ou le
     style de l'élément d'une carte relevée d'office (`texture` de VISAGES : feu, vent, cristal, feuille)."""
@@ -2848,13 +2854,18 @@ def fais(carte, refaire):
         # seul niveau de foil sur le personnage : la lumière y glisse d'un seul tenant (la mosaïque de niveaux d'après
         # la direction des lignes s'allumait par plaques). Rien sous le visage ni sous les calques « Sans texture… »
         sans_tex = cv2.GaussianBlur(cv2.dilate(sans_texture, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.5)  # (débordé de 2 px : pas de liseré de texture au bord)
-        tissu = tissage(f, perso, sans_texture) if CLE in TISSAGE else np.clip(.45 + .4 * zt, 0, 1) ** 1.5
+        if SANS_GRAVURE():
+            # une carte d'action ou d'accessoire (demandé le 2026-12-12 : « la seule différence est qu'ils n'ont pas de
+            # gravure ») : ni tissu ni gravure sur le sujet ; son lineart par la texture prend les hachures
+            tissu = np.zeros((H, W), np.float32)
+        else:
+            tissu = tissage(f, perso, sans_texture) if CLE in TISSAGE else np.clip(.45 + .4 * zt, 0, 1) ** 1.5
         # le long du lineart, la texture répétait les traits imprimés en bordures parallèles (relevé le 2026-12-09 :
         # « pourquoi ici j'ai lineart + bordures internes ») : à moins de ~9 px d'un trait ou du contour, elle s'aplatit
         # à son niveau moyen (pas de trou : le tissu reste éclairé d'un seul tenant)
         pres_trait = cv2.dilate((np.maximum(ct, tr) > .2).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
         pres_trait = np.clip(cv2.GaussianBlur(pres_trait.astype(np.float32), (0, 0), 3) * 1.4, 0, 1)
-        if CLE not in TISSAGE:  # (le tissage dessiné ne répète pas les traits : pas besoin de l'aplatir)
+        if CLE not in TISSAGE and not SANS_GRAVURE():  # (le tissage dessiné ne répète pas les traits : pas besoin de l'aplatir)
             tissu = tissu * (1 - pres_trait) + .45 ** 1.5 * pres_trait
         g_perso = FORCE_TISSU * tissu * (1 - autres) * dans_perso * (1 - tr) * sous_dessus * (1 - vis) * (1 - sans_tex)
         foil = am.foil(g_fond.astype(np.float32))
@@ -2975,7 +2986,18 @@ def fais(carte, refaire):
         print(f"  sans effet : {int(nul_e.sum())} px")
         garde_e = 1 - cv2.GaussianBlur(nul_e.astype(np.float32), (0, 0), .8)
         g_fond, g_perso, foil, ct, tr = (a * garde_e for a in (g_fond, g_perso, foil, ct, tr))
-    am.sauve(g_fond, 'gravure')
+    if SANS_GRAVURE():
+        # (ni gravure du fond, ni gravure sur le sujet, ni foil : les masques ne sont pas écrits ; ceux d'un essai
+        # d'avant sont retirés)
+        g_fond, g_perso, foil = (np.zeros((H, W), np.float32) for _ in range(3))
+        for nom_g in ('gravure', 'gravure-perso', 'gravure-foil'):
+            for q in (am.ROOT / 'img' / am.CARTE.split('-')[0] / 'holo' / f'{am.CARTE}({am.RARETE}).{nom_g}.webp',
+                      am.ROOT / 'img' / am.CARTE.split('-')[0] / 'holo' / 'petit' / f'{am.CARTE}({am.RARETE}).{nom_g}.webp',
+                      am.ROOT / 'tools' / '.cache' / 'masques' / f'{am.CARTE}({am.RARETE}).holo.{nom_g}.png'):
+                if q.exists():
+                    q.unlink()
+    else:
+        am.sauve(g_fond, 'gravure')
     if CLE in CHEVRONS:
         # la gravure du ciel seule (demandé le 2026-12-09 : la lumière des rayons « uniquement sur la texture du
         # background dans le ciel ») : le masque du calque .am-pl
@@ -2987,8 +3009,9 @@ def fais(carte, refaire):
             ph_r = np.where(zone_o > .01, np.mod(rayon_o / VISAGES[CLE]['ondes'].get('periode', 350.0), 1), ph_r).astype(np.float32)
         am.sauve(g_fond * ciel, 'gravure-ciel')
         sauve_rayons(ph_r)
-    am.sauve(g_perso, 'gravure-perso')
-    am.sauve(foil, 'gravure-foil')
+    if not SANS_GRAVURE():
+        am.sauve(g_perso, 'gravure-perso')
+        am.sauve(foil, 'gravure-foil')
     if tex_decor is not None and dessin is not None:
         # pas de contour assombri sous un décor texturé de devant : il faisait une bande noire entre la lame et l'épée
         # d'eau (relevé le 2026-12-10)
@@ -3039,7 +3062,7 @@ def fais(carte, refaire):
     j, c = couleurs(f, libre)
     # fond sombre : « s » (dans l'appli, la gravure du fond en lumière colorée plutôt qu'en éclaircissement)
     clair = cv2.cvtColor(f, cv2.COLOR_BGR2LAB)[..., 0][fond > 0].astype(np.float32) * 100 / 255
-    plus = f"c{'s' if np.median(clair) < 58 else ''}{'p' if CLE in CHEVRONS else ''}t{'b' if couleur_decor else ''}{'v' if vague_m is not None else ''}"
+    plus = f"c{'s' if np.median(clair) < 58 else ''}{'p' if CLE in CHEVRONS else ''}t{'b' if couleur_decor else ''}{'v' if vague_m is not None else ''}{'n' if SANS_GRAVURE() else ''}"
     vp = f",{100 * vp_c[0] / W:.1f}% {100 * vp_c[1] / H:.1f}%" if CLE in CHEVRONS else (',' if couleur_decor else '')
     valeur = f"{j},{c},{plus}{vp}{',' + couleur_decor if couleur_decor else ''}"
     print(f"AMAZING : ['{am.CARTE}#{am.RARETE}', '{valeur}']")

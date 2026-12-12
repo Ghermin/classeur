@@ -524,7 +524,8 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
            sans texture (le fond du bandeau du nom, lui, laisse passer la gravure et les cristaux) ;
    .am-no  sous l'or, un liseré sombre autour des lettres du nom : elles restent lisibles quand l'or pâlit.
    Au repos, un reflet léger reste (--am : 0,35 à plat, jusqu'à 1 incliné). */
-.cf.has-photo.am :is(.holo, .tint, .rim, .foil) { display: none; }
+/* (.am-ng : une carte sans gravure, les R3 d'action et d'accessoire, 2026-12-12 : son fond garde le reflet des R1) */
+.cf.has-photo.am:not(.am-ng) :is(.holo, .tint, .rim, .foil) { display: none; }
 .cf.big.am {
   --am: clamp(.35, calc(.3 + var(--hyp) * 1.1), 1);
   --am-j1: color-mix(in srgb, var(--am-j), #000 25%);

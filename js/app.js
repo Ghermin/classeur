@@ -130,7 +130,9 @@ const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
 // depuis le 2026-12-10) ; « b » si un décor est texturé dans sa couleur (les épées d'eau de Xingqiu R4, 2026-12-10 :
 // masque decor-texture, calque .am-db), cette couleur en 5e champ (le 4e, vide sans « p ») ; « v » si une lumière parcourt
 // une partie de son décor selon l'orientation de la carte, comme celle des rayons (les talismans de Chongyun R3,
-// 2026-12-11 : masques vague et vague-phase, calque .am-vg). Si ses calques sont publiés, son
+// 2026-12-11 : masques vague et vague-phase, calque .am-vg) ; « n » si la carte n'a pas de gravure (les R3 d'action et
+// d'accessoire, demandé le 2026-12-12 : ni gravure du fond, ni gravure sur le sujet ; classe .am-ng : pas de calques
+// .am-gr ni .am-gp, et le fond garde le reflet des R1). Si ses calques sont publiés, son
 // texte est reposé par-dessus le holo (.am-tx : l'image de la carte, découpée par le calque du texte, --am-tx) : la
 // gravure et les traits passent dessous sans s'interrompre ; affichées par les deux outils. Carte en grand seulement ; dans la grille, la carte n'a plus que la lumière du curseur.
 const AMAZING = new Map([
@@ -191,7 +193,8 @@ function shineAttrs(id, g, { lazy = false } = {}) {
   }
   if (!lazy && AMAZING.has(`${id}#${g}`)) {
     const [j, c, plus = '', vp = '', b = ''] = AMAZING.get(`${id}#${g}`).split(',');
-    const masques = [['gr', 'gravure'], ['gp', 'gravure-perso'], ['gf', 'gravure-foil'], ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']];
+    // (« n » : une carte sans gravure, ses trois masques de gravure n'existent pas)
+    const masques = [...(plus.includes('n') ? [] : [['gr', 'gravure'], ['gp', 'gravure-perso'], ['gf', 'gravure-foil']]), ['ct', 'contour'], ['tr', 'traits'], ['ar', 'aretes']];
     if (plus.includes('c')) masques.push(['cc', 'contour-couleur']);
     if (plus.includes('m')) masques.push(['gm', 'gravure-maille']);
     // la gravure du ciel seule et la phase de chaque rayon : la lumière qui descend les rayons
@@ -261,10 +264,11 @@ function faceHtml(card, g, { big = false } = {}) {
     const amPl = amPlus.includes('p') ? '<i class="am-pl"><i></i></i>' : '';
     const amDb = amPlus.includes('b') ? '<i class="am-db"></i>' : '';
     const amVg = amPlus.includes('v') ? '<i class="am-vg"><i></i></i>' : '';
-    const amHtml = am && big ? `<i class="am-gr"></i>${amPl}<i class="am-gp"></i>${amGm}<i class="am-ar"></i>${amDb}${amVg}<i class="am-tr"></i><i class="am-ct"></i>${amTx}` : '';
+    const amNg = amPlus.includes('n');
+    const amHtml = am && big ? `${amNg ? '' : '<i class="am-gr"></i>'}${amPl}${amNg ? '' : '<i class="am-gp"></i>'}${amGm}<i class="am-ar"></i>${amDb}${amVg}<i class="am-tr"></i><i class="am-ct"></i>${amTx}` : '';
     const dor = big && hasDorure(card.id, g);
     return `
-    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}${amPlus.includes('t') ? ' am-lt' : ''}${dor ? ' dor' : ''}"${shine.style}>
+    <div class="cf g${g} t-${card.type} has-photo${big ? ' big' : ''}${am ? ' am' : ''}${amS ? ' am-s' : ''}${amPlus.includes('c') ? ' am-cc' : ''}${amPlus.includes('t') ? ' am-lt' : ''}${am && amNg ? ' am-ng' : ''}${dor ? ' dor' : ''}"${shine.style}>
       ${imgs}
       <i class="lisere"></i><i class="holo"></i><i class="tint"></i><i class="rim"></i><i class="foil"></i>${amHtml}${dor ? '<i class="am-no"></i><i class="am-do"></i>' : ''}<i class="sheen"></i><i class="glare"></i>${big ? masksHtml(card.id, g) : ''}${wipHtml(card, g)}
     </div>`;

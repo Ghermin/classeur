@@ -439,14 +439,16 @@ def reglages(d):
     return v
 
 
-def ecrit(d):
-    """Les calques en brouillon dans le dossier de l'outil des masques : un PNG par calque et les tracés de plume."""
+def ecrit(d, liste=None):
+    """Les calques en brouillon dans le dossier de l'outil des masques : un PNG par calque et les tracés de plume.
+    liste : les calques d'une carte qui n'est pas un personnage (tools/calques_actions.py), du dessous au dessus."""
     import detourage
-    e = ELEMENTS[d['info']['element']]
     stem = d['stem']
     DESSIN.mkdir(exist_ok=True)
-    liste = [('c2', f"Decor back ({e['nom']})", '#9dff6b', d['decor'], .9), ('perso', 'Personnage', '#4fd8ff', d['perso'], 1.2),
-             ('c5', 'Sans texture (peau)', '#ffd84f', d['peau'], 1.0), ('c6', 'Sans texture (cheveux)', '#d58bff', d['cheveux'], 1.0)]
+    if liste is None:
+        e = ELEMENTS[d['info']['element']]
+        liste = [('c2', f"Decor back ({e['nom']})", '#9dff6b', d['decor'], .9), ('perso', 'Personnage', '#4fd8ff', d['perso'], 1.2),
+                 ('c5', 'Sans texture (peau)', '#ffd84f', d['peau'], 1.0), ('c6', 'Sans texture (cheveux)', '#d58bff', d['cheveux'], 1.0)]
     calques = []
     for i, nom, couleur, m, err in liste:
         if i != 'perso' and not m.any():

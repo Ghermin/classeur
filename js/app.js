@@ -632,19 +632,38 @@ if (typeof window.DeviceOrientationEvent?.requestPermission === 'function') {
 
 let current = null;
 
-// L'adresse de la carte ouverte : #<numéro>-R<rareté> (ex. #GCG01B-C005-R4), pour y revenir ou la partager.
-const cardHash = (id, g) => `#${id}-R${g}`;
-function parseHash(h = location.hash) {
-  const m = /^#(.+)-R([1-4])$/.exec(decodeURIComponent(h));
+// L'adresse de la carte ouverte : ?carte=<numéro>-R<rareté> (ex. ?carte=GCG01B-C005-R4), pour y revenir ou la partager.
+// Dans la requête, pas après un # : l'aperçu d'un lien (Discord, Messenger…) ouvre l'adresse sans ce qui suit le #,
+// et la personne arrivait sur le classeur au lieu de la carte. Les anciens liens (#<numéro>-R<rareté>) s'ouvrent toujours.
+const cardUrl = (id, g) => `${location.pathname}?carte=${id}-R${g}`;
+// L'adresse du classeur, sans carte (les autres paramètres, ajoutés par certaines applis, sont gardés).
+function baseUrl() {
+  const p = new URLSearchParams(location.search);
+  p.delete('carte');
+  const q = p.toString();
+  return location.pathname + (q ? `?${q}` : '');
+}
+function parseRef(ref) {
+  const m = /^(.+)-R([1-4])$/.exec(ref ?? '');
   const c = m && byId.get(m[1]);
   if (!c) return null;
   return { id: c.id, g: c.grades.includes(m[2]) ? m[2] : c.grades[0] };
 }
-function setHash(id, g) {
-  if (location.hash === cardHash(id, g)) return;
+const cardInUrl = () => parseRef(new URLSearchParams(location.search).get('carte'));
+// Ancien lien : la carte est lue après le #, qui est retiré de l'adresse (la carte s'ouvre ensuite à la nouvelle).
+function takeOldHash() {
+  let ref = location.hash.slice(1);
+  try { ref = decodeURIComponent(ref); } catch { return null; }
+  const h = parseRef(ref);
+  if (h) history.replaceState(null, '', baseUrl());
+  return h;
+}
+function setCardUrl(id, g) {
+  const url = cardUrl(id, g);
+  if (location.pathname + location.search === url && !location.hash) return;
   // Ouvrir une carte ajoute une étape (le retour du navigateur la ferme) ; changer de rareté ou de carte la remplace.
-  if (history.state?.card) history.replaceState({ card: true }, '', cardHash(id, g));
-  else history.pushState({ card: true }, '', cardHash(id, g));
+  if (history.state?.card) history.replaceState({ card: true }, '', url);
+  else history.pushState({ card: true }, '', url);
 }
 
 // Raretés dans l'ordre où la carte les a, et le sens d'un changement (1 : la suivante, -1 : la précédente).
@@ -721,7 +740,7 @@ let zoomBack = false;
 function openCard(id, g, dir = 0, { vert = false } = {}) {
   if (!byId.get(id)) return;
   current = { id, g };
-  setHash(id, g);
+  setCardUrl(id, g);
   const dlg = $('#dlg-zoom');
   if (!dlg.open) {
     zoomBack = false;
@@ -836,7 +855,7 @@ function pickGrade(g, { vert = true } = {}) {
   if (g === current.g) return;
   const dir = stepOf(current.g, g);
   current.g = g;
-  setHash(current.id, g);
+  setCardUrl(current.id, g);
   drawZoom({ dir, vert });
 }
 function stepGrade(step, opts) {
@@ -969,14 +988,14 @@ $('#dlg-zoom').addEventListener('close', () => {
   if (dirty) { dirty = false; render(); }
   // Carte fermée : l'adresse redevient celle du classeur (en revenant sur l'étape ajoutée à l'ouverture) ; sauf si
   // elle a été rouverte entre-temps (avance du navigateur).
-  if (parseHash() && !$('#dlg-zoom').open) {
+  if (cardInUrl() && !$('#dlg-zoom').open) {
     if (history.state?.card) history.back();
-    else history.replaceState(null, '', location.pathname + location.search);
+    else history.replaceState(null, '', baseUrl());
   }
 });
 // Retour ou avance du navigateur, lien collé : la carte suit l'adresse.
 addEventListener('popstate', () => {
-  const h = parseHash();
+  const h = takeOldHash() || cardInUrl();
   if (h) { if (!$('#dlg-zoom').open || h.id !== current?.id) openCard(h.id, h.g); else pickGrade(h.g); }
   else for (const d of document.querySelectorAll('dialog[open]')) closeDialog(d);
 });
@@ -1183,7 +1202,8 @@ addEventListener('storage', (e) => {
 
 rebuild();
 render();
-{ const h = parseHash(); if (h) { history.replaceState(null, '', location.pathname + location.search); openCard(h.id, h.g); } }
+// Lien vers une carte : elle s'ouvre par-dessus le classeur (le retour du navigateur la ferme et y ramène).
+{ const h = takeOldHash() || cardInUrl(); if (h) { history.replaceState(null, '', baseUrl()); openCard(h.id, h.g); } }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

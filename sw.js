@@ -1,5 +1,5 @@
 // Hors ligne : réseau d'abord (mises à jour immédiates), cache si pas de connexion.
-const CACHE = 'classeur-tcg-v105';
+const CACHE = 'classeur-tcg-v106';
 const IMG = 'classeur-tcg-img-v35'; // photos des cartes, gardées d'une version à l'autre ; changer le nom si des photos changent
 const MASQUES = 'classeur-tcg-masques-v53'; // masques et calques (.m.webp, .c.webp, calques/, holo/) : changer le nom si des masques changent
 // (à part : refaire les masques ne fait pas retélécharger les photos)
@@ -31,9 +31,11 @@ self.addEventListener('fetch', e => {
     }))));
     return;
   }
+  // La page se range sans sa requête : un lien vers une carte (?carte=…) ne crée pas une copie de la page par carte.
+  const key = req.mode === 'navigate' ? req.url.split(/[?#]/)[0] : req;
   e.respondWith(caches.open(CACHE).then(cache =>
     fetch(req, { cache: 'no-cache' })
-      .then(res => { if (res.ok) cache.put(req, res.clone()); return res; })
+      .then(res => { if (res.ok) cache.put(key, res.clone()); return res; })
       .catch(() => cache.match(req, { ignoreSearch: true }))
   ));
 });

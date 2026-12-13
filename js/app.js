@@ -146,13 +146,13 @@ const AMAZING = new Map([
   ['GCG01B-C014#3', '#d6b86d,#e6cc7e,cmt'],
   // Keqing R4 et R3 (2026-12-11) : sur des calques relevés d'office, au thème de la foudre (éclairs et arcs
   // d'énergie texturés, parcourus par le courant ; fond en maille d'éclairs)
-  ['GCG01B-C008#4', '#857cbc,#b9a9e4,cstbv,,#a2a0ec'],
-  ['GCG01B-C008#3', '#8278b6,#bface6,cstbv,,#aa9cf3'],
+  ['GCG01B-C008#4', '#857cbc,#b9a9e4,cstbv,,#a39ef3'],
+  ['GCG01B-C008#3', '#8278b6,#bface6,cstbv,,#a79df2'],
   // sans scan (2026-12-10) : textures de sa R3, épées d'eau en décor texturé bleu
   ['GCG02B-C022#4', '#98d8b6,#aadcc0,cptb,100.3% -53.1%,#7bdafb'],
   ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cstbv,,#96c7f1'],
   // sans scan ni calques de l'utilisateur (2026-12-11) : les effets de sa R3, sur des calques relevés d'office (premier jet)
-  ['GCG01B-C002#4', '#91b9ef,#a9ccfa,cstbv,,#a5d1f7'],
+  ['GCG01B-C002#4', '#91b9ef,#a9ccfa,cstbv,,#a9d4f9'],
   // Ganyu R3 et R4 (2026-12-11) : de même, calques relevés d'office (premier jet)
   ['GCG01B-C001#3', '#6ecddb,#8edee3,ctb,,#99d7d6'],
   ['GCG01B-C001#4', '#899edc,#b2c0f1,ctb,,#96c7e4'],

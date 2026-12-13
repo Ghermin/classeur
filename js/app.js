@@ -152,8 +152,12 @@ const AMAZING = new Map([
   // sans scan ni calques de l'utilisateur (2026-12-11) : les effets de sa R3, sur des calques relevés d'office (premier jet)
   ['GCG01B-C002#4', '#91b9ef,#a9ccfa,cstbv,,#a5d1f7'],
   // Ganyu R3 et R4 (2026-12-11) : de même, calques relevés d'office (premier jet)
-  ['GCG01B-C001#3', '#6ecddb,#8edee3,ctb,,#9cd9dd'],
-  ['GCG01B-C001#4', '#899edc,#b2c0f1,ctb,,#b4d1f9'],
+  ['GCG01B-C001#3', '#6ecddb,#8edee3,ctb,,#99d7d6'],
+  ['GCG01B-C001#4', '#899edc,#b2c0f1,ctb,,#96c7e4'],
+  // Ayaka R3 et R4 (2026-12-12) : de même, calques repris par Claude (premier jet) ; pétales brillants, arcs de glace
+  // texturés sur la R4
+  ['GCG01B-C003#3', '#6271aa,#9cb0e4,cst'],
+  ['GCG01B-C003#4', '#6374aa,#9db8e7,ctb,,#a5b8e2'],
   ['GCG02B-C022#3', '#90d4af,#abd7b1,cpt,100.3% -53.1%'],
 ]);
 // Dorures (demandé le 2026-12-08 : l'or validé sur Noëlle R4, décliné sur toutes les R3 et R4) : un masque par carte

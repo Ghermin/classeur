@@ -480,8 +480,9 @@ def apercu(d):
     return im
 
 
-# premiers jets faits à la main par Claude (Ganyu, Keqing, Chongyun R4) : marqués « brouillon » eux aussi, pas refaits ici
-A_LA_MAIN = {'GCG01B-C001(3)', 'GCG01B-C001(4)', 'GCG01B-C008(3)', 'GCG01B-C008(4)', 'GCG01B-C002(4)'}
+# premiers jets faits à la main par Claude (Ganyu, Keqing, Chongyun R4, Ayaka) : marqués « brouillon » eux aussi, pas refaits ici
+# (2026-12-12 : tous les personnages du booster 1, repris au tracé précis, GCG01B-C001 à C018)
+A_LA_MAIN = {f'GCG01B-C{n:03d}({r})' for n in range(1, 19) for r in (3, 4)}
 
 
 def apercu_grille(d):

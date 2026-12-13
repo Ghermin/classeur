@@ -54,7 +54,7 @@ DECOR_TRACE = {}  # le décor tel que tracé (évidé), par carte : calques_dess
 # (ces réglages sont rangés par clé de CARTES : « <carte> » pour la rareté qu'elle y a, « <carte>#4 » pour l'autre)
 CHEVRONS = {'GCG02B-C022', 'GCG02B-C022#4'}  # fond en chevrons, relevé sur la face (le ciel de Xingqiu R3 ; R4 : le même)
 # tissu dessiné (sergé), pas relevé : vêtements sans gravure nette sur le scan ; Chongyun R3 : demandé le 2026-12-11
-TISSAGE = {'GCG02B-C022', 'GCG02B-C022#4', 'GCG01B-C002', 'GCG01B-C002#4', 'GCG01B-C001', 'GCG01B-C001#4', 'GCG01B-C008', 'GCG01B-C008#3'}
+TISSAGE = {'GCG02B-C022', 'GCG02B-C022#4', 'GCG01B-C002', 'GCG01B-C002#4', 'GCG01B-C001', 'GCG01B-C001#4', 'GCG01B-C008', 'GCG01B-C008#3', 'GCG01B-C003', 'GCG01B-C003#4'}
 FORCE_TISSU = .5  # la texture tissu du personnage, quand la carte a ses calques (« pas trop de brillance dessus »)
 # lineart par la texture (essai demandé le 2026-12-10 sur Xingqiu R3, comme son épée, puis le même jour sur toutes
 # les R3 et R4 « amazing ») : contour et traits intérieurs ne sont plus tracés dans leur couleur ; sur leur bande, la
@@ -89,6 +89,10 @@ VISAGES = {
     # sur ses vêtements dorés, comme les dorures de Xingqiu » : contour_decor (force et largeur de la bande au bord du
     # calque) et decor_force (la brillance du calque lui-même, atténuée : son contour ressort) ; maille_flocons : le
     # fond, une maille d'hexagones à flocons, à la place de la mosaïque du scan et des flocons gravés au hasard)
+    # (2026-12-12, « son fond hexagonal n'est pas terrible, trouve une texture convenable ? » : d'abord cristal_neige,
+    # un seul grand cristal de neige derrière lui, à la place de la maille de flocons ; puis, le même jour, « essaye
+    # texture stalactites peut etre ? » : stalactites, des pointes de glace qui pendent du haut de la carte ; de même
+    # sur sa R4 ; `cristal_neige=dict(anneau=150)` remet le cristal)
     'GCG01B-C002': dict(visage=(620, 420, 850, 600), sourcils=(640, 435, 845, 470), plis=700,
                         peau=[(645, 545, 760, 615), (548, 950, 645, 1090), (702, 1772, 848, 1872), (962, 410, 1002, 510), (920, 530, 962, 600)],
                         dorure_zones=[(430, 905, 548, 1070), (700, 1005, 905, 1495), (640, 1590, 960, 1800)],
@@ -101,7 +105,7 @@ VISAGES = {
                         # de neige) brillent seulement, celles de moins de `boules` px (boules de neige) à `force`
                         glace=('c1', 'c2'), fantome=dict(c1=[(64, 825), (266, 764), (346, 1056), (126, 1878)], c4=[(196, 428), (925, 1145)]),
                         fantome_livre=True, petits=dict(aire=7000, rond=.5, boules=900, force=.55),
-                        maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
+                        stalactites=dict(), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
     # Chongyun R4 (2026-12-11 : les mêmes effets que sa R3, sur une autre illustration ; calques : un premier jet relevé
     # sur l'image, mêmes noms et même ordre que ceux de la R3). peau : le cou, les doigts levés, le poing à la
     # ceinture, la jambe ; dorure_zones : tout l'or sous la ceinture (bande du milieu, ornements du tablier, galons,
@@ -117,24 +121,46 @@ VISAGES = {
                           cheveux=(440, 210, 815, 530), cheveux_pleins=True, passepoil=False, main=(795, 210, 860, 305),
                           glace=('c1', 'c2'), fantome=dict(c1=[(238, 530), (400, 830), (150, 1000), (1150, 850)], c4=[(322, 300), (1218, 515), (1012, 615)]),
                           petits=dict(aire=7000, rond=.4, boules=900, force=.55),
-                          maille_flocons=dict(pas=210), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
+                          stalactites=dict(), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
     # Ganyu R3 et R4 (2026-12-11 : calques relevés d'office, premier jet ; la logique de Chongyun) : « Nenuphars » (c3)
     # comme ses arbres (contour léger, brillance atténuée) ; « Decor back » (c2), les volutes de givre et le lotus de
     # glace, en glace ; « Décor front » (c1) : l'orbe (un rond : il brille en entier), les flocons, les lotus jaunes ;
     # « Sans texture (cheveux, cornes) » ; visage en polygone (peau très claire) ; peau : l'épaule ; dorure_zones : le
     # col ou la clochette, les ornements de la taille et des jambes, l'or de l'arc ; fond en maille de flocons
+    # (2026-12-12 : personnage repris sous le texte, jambes, chaussures, pans du manteau, arc entier ; dorure_zones
+    # étendues à l'or qui s'y trouve : pompon, sangles des chaussures, ornement de la jambe repliée, bas de l'arc)
+    # (2026-12-12, « Oui, devant » : le grand arc de glace qui croise ses jambes, sorti de « Decor back » et rangé
+    # au-dessus du personnage, « Glace devant (arc) » (c6), en glace lui aussi : il passe sur les jambes)
     'GCG01B-C001': dict(visage=(510, 425, 725, 615), sourcils=(520, 430, 700, 480),
                         visage_poly=[(515, 450), (560, 430), (640, 440), (710, 480), (720, 540), (690, 580), (640, 605), (590, 610), (555, 590), (525, 540)],
                         peau=[(670, 670, 810, 900)], cheveux=(440, 205, 940, 660), passepoil=False,
-                        dorure_zones=[(460, 620, 620, 780), (380, 880, 760, 1310), (1060, 480, 1210, 870), (1000, 1030, 1170, 1320)],
-                        glace=('c2',), petits=dict(aire=7000, rond=.4, boules=900, force=.55),
+                        dorure_zones=[(460, 620, 620, 780), (380, 880, 760, 1310), (1060, 480, 1210, 870), (1000, 1030, 1170, 1520),
+                                      (755, 1270, 830, 1360), (838, 1780, 900, 1915), (860, 1590, 960, 1645)],
+                        glace=('c2', 'c6'), petits=dict(aire=7000, rond=.4, boules=900, force=.55),
                         gravure=dict(style='glace'), contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4}),
     'GCG01B-C001#4': dict(visage=(680, 430, 890, 610), sourcils=(690, 440, 880, 470),
                           visage_poly=[(690, 470), (760, 440), (860, 440), (885, 480), (880, 540), (850, 580), (800, 605), (770, 600), (725, 570), (700, 530)],
                           peau=[(860, 630, 965, 780)], cheveux=(590, 215, 1040, 640), passepoil=False,
-                          dorure_zones=[(560, 620, 830, 720), (480, 760, 830, 1330), (1090, 1200, 1270, 1420)],
-                          glace=('c2',), petits=dict(aire=7000, rond=.4, boules=900, force=.55),
+                          dorure_zones=[(560, 620, 830, 720), (480, 760, 835, 1360), (1090, 1200, 1270, 1420), (890, 1300, 1090, 1720),
+                                        (540, 1690, 600, 1900), (318, 1780, 360, 1920)],
+                          glace=('c2', 'c6'), petits=dict(aire=7000, rond=.4, boules=900, force=.55),
                           gravure=dict(style='glace'), contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4}),
+    # Ayaka R3 et R4 (2026-12-12, « tu peux enchainer sur ayaka » : ses calques relevés d'office repris par Claude,
+    # premier jet ; réglages d'office gardés : visage, sourcils, cheveux). R3 : pas de glace sur cette illustration ;
+    # « Décor front (pétales) » (c1) : les pétales, seulement brillants. R4 : « Decor back (glace) » (c2), les grands
+    # arcs de glace et la traînée du bas, et « Glace devant (arc) » (c7), la pointe d'arc qui passe devant la jupe,
+    # en glace ; « Décor front (pétales) » (c1) : pétales, étoile, flocon ; dorure_zones : la coiffe, les galons du col, des manches et des
+    # gants, l'emblème, la tassette, la spirale et l'ourlet de la jupe, l'éventail (R4)
+    'GCG01B-C003': dict(visage=(504, 436, 681, 597), sourcils=(510, 455, 675, 493), cheveux=(420, 304, 764, 648),
+                        visage_poly=[(673, 445), (681, 499), (659, 573), (594, 597), (576, 596), (553, 586), (519, 551), (504, 515), (508, 491), (564, 456), (608, 436), (666, 440)],
+                        passepoil=False, peau_traits=True, contour_hors_bloc=True, gravure=dict(style='glace'),
+                        dorure_zones=[(440, 215, 700, 345), (690, 560, 1000, 850), (550, 725, 670, 850), (350, 770, 500, 900), (1090, 880, 1180, 940),
+                                      (910, 935, 1230, 1170), (440, 1090, 1030, 1420)]),
+    'GCG01B-C003#4': dict(visage=(633, 464, 807, 613), sourcils=(639, 481, 801, 517), cheveux=(550, 328, 890, 668),
+                          visage_poly=[(807, 519), (792, 566), (751, 599), (697, 613), (654, 569), (633, 513), (633, 503), (667, 465), (727, 464), (760, 469), (804, 492)],
+                          passepoil=False, peau_traits=True, contour_hors_bloc=True, glace=('c2', 'c7'), gravure=dict(style='glace'),
+                          dorure_zones=[(580, 225, 860, 345), (800, 560, 1030, 780), (415, 575, 660, 880), (690, 700, 810, 790), (1185, 480, 1260, 580),
+                                        (240, 860, 305, 915), (20, 760, 290, 1050), (350, 1040, 1250, 1420)]),
     # Keqing R4 et R3 (2026-12-11 : calques relevés d'office, premier jet ; le thème est la foudre) : `foudre`, les
     # calques de décor en foudre (« Décor front » c1 : les éclairs ; « Decor back » c2 : les arcs d'énergie) : texturés
     # en lignes brisées et filaments, parcourus par le courant (« v ») ; fond en maille d'éclairs ; la lame de la R4 en
@@ -207,6 +233,9 @@ CARTES = {
     # gravure des R3 du booster 1 (celui de Chongyun) ; fond et tissu dessinés
     'GCG01B-C001': dict(r=3, depuis='GCG01B-C002', periode=5.8),
     'GCG01B-C001#4': dict(r=4, depuis='GCG01B-C002', periode=5.8),
+    # Ayaka R3 et R4 (demandé le 2026-12-12 : « tu peux enchainer sur ayaka ») : de même, calques repris par Claude
+    'GCG01B-C003': dict(r=3, depuis='GCG01B-C002', periode=5.8),
+    'GCG01B-C003#4': dict(r=4, depuis='GCG01B-C002', periode=5.8),
 }
 
 
@@ -2158,6 +2187,92 @@ def gravure_decor(f, perso, decor, lam, style='glace', graine=None):
     return lignes.astype(np.float32), niveau.astype(np.float32)
 
 
+def cristal_de_neige(lam, perso, anneau=150.0, haut=250.0):
+    """Le fond en un grand cristal de neige (Chongyun R3 et R4, demandé le 2026-12-12 : « son fond hexagonal n'est pas
+    terrible, trouve une texture convenable ? » ; à la place de la maille de flocons, `maille_flocons` : une maille
+    serrée de petits hexagones, hachée par les arbres) : un seul cristal à six branches, grand comme la carte, posé
+    derrière le personnage (son milieu, remonté de `haut` px : derrière ses épaules), une branche vers le haut. Entre
+    deux branches, par anneaux de `anneau` px, tour à tour : des rameaux (des lignes parallèles à la branche voisine,
+    qui se rejoignent en V sur la bissectrice, comme sur un cristal en étoile) et une plaque (des hexagones
+    concentriques, comme ceux de Noëlle) ; chaque branche est une bande rayée dans sa longueur. Trois sens pour les
+    rameaux et les branches, les trois autres pour les plaques : les anneaux s'allument tour à tour. Un filet sombre
+    aux joints. Rend (lignes 0 à 1, le foil : un niveau par sens des lignes, comme am.foil)."""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    ys, xs = np.nonzero(perso)
+    cx, cy = (float(xs.mean()), float(ys.mean()) - haut) if len(xs) else (W / 2.0, H / 2.0 - haut)
+    r0, pas = np.pi / 2, np.pi / 3
+    X, Y = xx - cx, yy - cy
+    phi = np.arctan2(Y, X) - r0
+    s = np.floor(phi / pas)                              # le secteur, entre la branche s et la branche s + 1
+    t = phi - (s + .5) * pas                             # l'écart à sa bissectrice
+    bis = r0 + (s + .5) * pas
+    hexa = X * np.cos(bis) + Y * np.sin(bis)             # la distance au centre le long de la bissectrice
+    an = np.floor(hexa / anneau).astype(np.int32)
+    plaque = (an % 2) == 1
+    # rameaux : près de la branche s, des lignes parallèles à la branche s + 1, et inversement
+    a_par = np.where(t < 0, r0 + (s + 1) * pas, r0 + s * pas)
+    ram = -X * np.sin(a_par) + Y * np.cos(a_par)
+    # la branche la plus proche : une bande de 7 pas de gravure, rayée dans sa longueur
+    a_br = np.where(t < 0, r0 + s * pas, r0 + (s + 1) * pas)
+    br = -X * np.sin(a_br) + Y * np.cos(a_br)
+    branche = np.abs(br) < 3.5 * lam
+    u = np.where(branche, br, np.where(plaque, hexa, ram))
+    sect = (np.mod(s, 6).astype(np.int32) * 1000 + an * 4 + ((t > 0) & ~plaque) * 2) * (1 - branche) + branche * (90000 + np.mod(np.round((a_br - r0) / pas), 6).astype(np.int32))
+    lignes = _trait(u / lam)
+    gy, gx = np.gradient(u)
+    sens = (np.degrees(np.arctan2(gy, gx)) + 90) % 180
+    niveau = ((np.round(sens / 15) * 15 + 30) % 180) / 180
+    niveau = cv2.medianBlur((niveau * 255).astype(np.uint8), 5).astype(np.float32) / 255
+    joint = cv2.morphologyEx(sect.astype(np.float32), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+    print(f'  fond : un grand cristal de neige, centre ({cx:.0f}, {cy:.0f}), anneaux de {anneau:.0f} px, traits de {lam:.1f} px')
+    return np.where(joint, 0, lignes).astype(np.float32), niveau.astype(np.float32)
+
+
+def stalactites(lam, graine=None, pointe=.85):
+    """Le fond en stalactites (Chongyun R3 et R4, demandé le 2026-12-12 : « sur chongyun essaye texture stalactites
+    peut etre ? » ; son déchaînement fait tomber des lames de glace du ciel) : des pointes de glace qui pendent toutes du
+    haut de la carte, sur trois rangs, du fond vers l'avant : les plus longues et les plus larges derrière (jusqu'au bas
+    de la carte, rayées en travers), puis des moyennes (en chevrons serrés, à 30° de leur axe), puis les courtes de
+    devant (en chevrons ouverts, à 60°) ; chaque rang cache celui de derrière. Les chevrons pointent vers le bas et
+    leurs deux moitiés, rayées dans deux sens, ne s'allument pas ensemble : une arête au milieu de la pointe. Entre
+    les pointes, des lignes verticales d'un seul tenant. Cinq sens en tout, à 30° l'un de l'autre : les rangs
+    s'allument tour à tour. Un filet sombre au bord de chaque pointe et sur son arête. Tirage propre à la carte.
+    Rend (lignes 0 à 1, le foil : un niveau par sens des lignes, comme am.foil)."""
+    import zlib
+    rng = np.random.default_rng(zlib.crc32(CLE.encode()) if graine is None else graine)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = xx.copy()
+    sect = np.zeros((H, W), np.int32)
+    n = 0
+    for large, long_, beta, vide in (((130, 230), (1250, 2100), 0.0, (.2, 1.0)), ((110, 200), (700, 1300), 30.0, (.1, .8)),
+                                     ((85, 165), (300, 720), 60.0, (.0, .6))):
+        b = np.radians(beta)
+        x = -rng.uniform(0, large[1])
+        while x < W:
+            w, L = rng.uniform(*large), rng.uniform(*long_)
+            x0, x1, y1 = max(int(x), 0), min(int(x + w) + 1, W), min(int(L) + 1, H)
+            if x1 > x0:
+                sl = (slice(0, y1), slice(x0, x1))
+                dx = xx[sl] - (x + w / 2)
+                dedans = np.abs(dx) < .5 * w * (1 - np.clip(yy[sl] / L, 0, 1)) ** pointe
+                if beta:
+                    ui = np.abs(dx) * np.cos(b) + yy[sl] * np.sin(b) + rng.random() * lam
+                else:
+                    ui = yy[sl] + rng.random() * lam
+                n += 1
+                u[sl] = np.where(dedans, ui, u[sl])
+                sect[sl] = np.where(dedans, n * 2 + ((dx > 0) & (beta > 0)), sect[sl])
+            x += w + rng.uniform(*vide) * large[0]
+    lignes = _trait(u / lam)
+    gy, gx = np.gradient(u)
+    sens = (np.degrees(np.arctan2(gy, gx)) + 90) % 180
+    niveau = ((np.round(sens / 15) * 15 + 30) % 180) / 180
+    niveau = cv2.medianBlur((niveau * 255).astype(np.uint8), 5).astype(np.float32) / 255
+    joint = cv2.morphologyEx(sect.astype(np.float32), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+    print(f'  fond : {n} stalactites sur trois rangs, traits de {lam:.1f} px')
+    return np.where(joint, 0, lignes).astype(np.float32), niveau.astype(np.float32)
+
+
 def gravure_gardee():
     """La gravure du fond relevée sur le scan de la carte à un passage d'avant, gardée sans perte dans le cache privé
     (tools/.cache/masques/<carte>(<r>).scan.gravure.png), pour une carte passée depuis aux calques (demandé le
@@ -2785,6 +2900,14 @@ def fais(carte, refaire):
         # le fond d'après le décor (2026-12-11 : « on veut pas des hexagones partout, mais une gravure qui fait sens
         # avec le décor et la carte ») : les formes de l'illustration en secteurs, le motif de l'élément entre elles
         l_m, foil_mos = gravure_decor(f, perso, decor, lam, **VISAGES[CLE]['gravure'])
+        g_fond = l_m * libre * (1 - dans_perso) * sans_decor
+    if VISAGES.get(CLE, {}).get('cristal_neige'):
+        # le fond en un grand cristal de neige (Chongyun, 2026-12-12 : à la place de la maille de flocons)
+        l_m, foil_mos = cristal_de_neige(lam, perso, **VISAGES[CLE]['cristal_neige'])
+        g_fond = l_m * libre * (1 - dans_perso) * sans_decor
+    if VISAGES.get(CLE, {}).get('stalactites') is not None:
+        # le fond en stalactites (Chongyun, 2026-12-12 : « essaye texture stalactites »)
+        l_m, foil_mos = stalactites(lam, **VISAGES[CLE]['stalactites'])
         g_fond = l_m * libre * (1 - dans_perso) * sans_decor
     gardee = gravure_gardee() if VISAGES.get(CLE, {}).get('gravure_scan') and du_scan is None else None
     if gardee is not None:

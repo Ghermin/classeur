@@ -12,6 +12,14 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Classeur TCG">
 <meta name="description" content="Le classeur de tes cartes physiques Genius Invokation TCG (Genshin Impact) : coche celles que tu as, filtre par série, personnage, élément et rareté. Tout reste sur l'appareil, sauvegarde en JSON.">
+<!-- Pas de rel="canonical" ni d'og:url : l'aperçu d'un lien vers une carte (?carte=…) doit mener à la carte, pas au classeur. -->
+<meta property="og:title" content="Classeur TCG">
+<meta property="og:description" content="Le classeur de tes cartes Genius Invokation, avec leurs reflets holo.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://ghermin.github.io/classeur/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon.ico" sizes="any">
@@ -19,7 +27,7 @@
 <title>Classeur TCG · Genius Invokation</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/playground.css">
 <link rel="stylesheet" href="css/style.css">
 </head>

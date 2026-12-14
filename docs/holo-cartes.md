@@ -155,11 +155,22 @@ Notes de travail du projet (voir `CLAUDE.md` à la racine). Les dates sont celle
 - **Xiao R4** (jambes sous le texte) et **Beidou R4** (voile) : bords devinés.
 - **Albedo** : la plaque rose du bras est comptée comme peau (vérifié sur l'image) ; **Gorou R4** : le « ventre » de la peau est son dos nu (vérifié).
 
-**Booster 3** (`GCG03B-C037` à `C054`) : fini et holo refait pour Qiqi, Tartaglia, Ayato, Yoimiya, Yanfei, Thoma, Razor, Raiden (à valider) ; les autres sont tracés en haut, le bas reste à faire. Points à relire :
+**Booster 3** (`GCG03B-C037` à `C054`) : les 18 personnages en R3 et R4 tracés et holo refait (à valider). Points à relire :
 - **Tartaglia R4** : la moins sûre ; le haut prenait presque tout le fond bleu nuit, corrigé par la couleur ; l'eau autour de l'arc (`c7`) reste approximative.
 - **Ayato R3** : la longue lame diagonale est gardée comme son épée.
 - **Thoma R4** : les grandes formes mauves des deux coins du bas rangées dans le fond, pas dans le manteau.
 - **Razor R4** : le pan sombre entre les jambes, sous le texte, compté comme vêtement.
 - **Raiden** : R4, sa tresse ajoutée aux cheveux (le gland non) ; l'ornement doré au-dessus de la jambe gauche, sous le texte, mis en décor devant (`c1`) : à remettre dans le personnage si c'est une pièce de son arme. Deux zones de dorure qui tombaient sur l'icône de l'épée du texte retirées.
 
-**Booster 4** (`GCG04B-C055` à `C072`) : haut tracé pour Shenhe, Layla, Charlotte, Nilou, Yelan, Bennett, Dehya, Fischl, Cyno, l'Errant, Xianyun, Yunjin R3 ; le reste à suivre. Doutes notés par les agents du haut : les cornes dorées de Dehya R3 (or ou flamme), Oz introuvable sur Fischl R4 (des lames noires rangées en décor), le disque doré derrière la lance de Cyno R4, le bâton ailé de Xianyun R4 rangé avec les grues (ou son catalyseur).
+- **Yae Miko** : les éclairs lilas passent devant la robe (`c7`) ; R4, la grande lueur pâle au-dessus de la robe reste dans le fond.
+- **Kazuha** : les feuilles d'érable sur lui passent devant (`c7`), les autres derrière ; R4, le fourreau de gauche ajouté au personnage.
+- **Itto R4** : les roches du centre sous le texte refermées à la verticale (petits bords verticaux possibles) ; un cristal en décor devant (`c1`).
+- **Gorou R4** : les volutes orange autour du casque de chien laissées hors du personnage (géo, pas sa queue) : à confirmer.
+- **Tighnari** : R3, le vert foncé du bord gauche du manteau sous le texte gardé dans le personnage ; les lames citron passent devant lui.
+- **Kirara** : R3, la jambe repliée sous le texte ajoutée (absente du détourage) ; R4, les fleurs vertes floues du bas laissées hors calque.
+- **Mage Fatui cryo** : R3, deux pans bleu clair comptés dans la jupe (ou du fond entre deux pans) ; R4, le pendentif gauche est un morceau isolé du personnage.
+- **Fatui au miroir** : R4, le bleu nuit sous le texte lu comme la cape jusqu'au bas de la carte ; R3, le bord droit de la robe deviné.
+- **Hippocampe** (`C053`) : le bas surtout deviné (flou, translucide) ; R4, les nageoires pâles et orange de l'extrême gauche laissées hors du personnage.
+- **Maguu Kenki R4** : l'anneau, la poignée et la genouillère sous la jupe comptés dans le personnage (à valider en premier) ; le sol retiré.
+
+**Booster 4** (`GCG04B-C055` à `C072`) : haut tracé pour les 18 cartes (R3 et R4, calques « brouillon » dans le cache) ; le bas sous le texte et le holo restent à faire (arrêté le 2026-12-14 près de la limite hebdomadaire d'usage). Le booster 5 n'est pas commencé. Doutes notés par les agents du haut : les cornes dorées de Dehya R3 (or ou flamme), Oz introuvable sur Fischl R4 (des lames noires rangées en décor), le disque doré derrière la lance de Cyno R4, le bâton ailé de Xianyun R4 rangé avec les grues (ou son catalyseur), la grande feuille-aile de Nahida R4 laissée dans le personnage, le poil bleu du brigand hilichurl hydro lu comme fourrure en R3 et comme cheveux en R4 (à accorder), le scorpion fantôme de l'Eremite pyro R4 en décor derrière.

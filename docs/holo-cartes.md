@@ -141,3 +141,25 @@ Notes de travail du projet (voir `CLAUDE.md` à la racine). Les dates sont celle
 - **Lecteur de l'Abîme** (`C017`) : sous le texte, le contour de la robe tracé à la main, le fond ardoise et les grandes flammes de devant retirés ; R4 : les robes ne sont plus coupées droit à y 1560, le rideau de flammes partagé entre derrière (`c2`, à gauche) et devant (`c7`, sur les pieds et la robe droite), `dorure_zones` resserrées (quatre très grands rectangles avant) ; la robe sombre de droite rendue au personnage sous le texte par Claude (elle passait en flamme de devant, coupée droit au bord du texte).
 - **Fongus** (`C018`) : les pattes et les lames suivies sous le texte, l'orbe en cercle entier ; R4 : les icônes de la carte et les liserés des lames retirés du personnage ; pas d'or sur cette créature. Le bas des pieds est deviné (on n'y distingue pas le pied du sol).
 - **Ce qui reste deviné** sur toutes ces cartes : les bords cachés sous les lignes de texte, raccordés entre les bandes libres ; chaque agent a donné les boîtes concernées, à regarder en premier dans l'outil des masques.
+
+## Boosters 2 à 5 : la suite au même tracé (2026-12-13 et 14)
+
+**La demande** : « ok bah tu peux continuer sur la suite maintenant qu'on a une méthode moins couteuse. continue jusqu'a la fin de tous les personnages , dans l'ordre des sets, attention il y en a que j'avais déja fini a ne pas refaire », puis « finis les booster qu'il reste, et tu peux tout push et deploy, ensuite éteint le pc », et le 2026-12-14 « continue, surtout push et commit avant d'atteindre la limite hebdo ».
+
+**Méthode** : celle du booster 1 (un agent Sonnet par rareté pour le haut, un agent Opus pour le bas sous le texte des deux raretés, relu par Claude sur une vue d'ensemble), sans changement. Sont laissées telles quelles les cartes terminées ou dessinées par l'utilisateur (Xingqiu `GCG02B-C022`, avec Noëlle, Chongyun R3). Calques en « brouillon », dans `tools/.cache/masques/dessin/` ; sources des tracés dans `tools/.cache/traces/<carte>/`.
+
+**Booster 2** (`GCG02B-C019` à `C036`, sauf `C022`) : tracé et holo refait, à valider. Points à relire en premier :
+- **Zhongli R4** : le triangle doré entre les jambes est compté dans le personnage (douteux).
+- **Venti** : R3, le tourbillon de gauche rangé comme jambe ; R4, un bord dentelé sous le texte entre la cape et l'arc.
+- **Baizhu R4** : une montagne menthe du fond, en haut à gauche, était dans le personnage : retirée à la main par Claude.
+- **Xiao R4** (jambes sous le texte) et **Beidou R4** (voile) : bords devinés.
+- **Albedo** : la plaque rose du bras est comptée comme peau (vérifié sur l'image) ; **Gorou R4** : le « ventre » de la peau est son dos nu (vérifié).
+
+**Booster 3** (`GCG03B-C037` à `C054`) : fini et holo refait pour Qiqi, Tartaglia, Ayato, Yoimiya, Yanfei, Thoma, Razor, Raiden (à valider) ; les autres sont tracés en haut, le bas reste à faire. Points à relire :
+- **Tartaglia R4** : la moins sûre ; le haut prenait presque tout le fond bleu nuit, corrigé par la couleur ; l'eau autour de l'arc (`c7`) reste approximative.
+- **Ayato R3** : la longue lame diagonale est gardée comme son épée.
+- **Thoma R4** : les grandes formes mauves des deux coins du bas rangées dans le fond, pas dans le manteau.
+- **Razor R4** : le pan sombre entre les jambes, sous le texte, compté comme vêtement.
+- **Raiden** : R4, sa tresse ajoutée aux cheveux (le gland non) ; l'ornement doré au-dessus de la jambe gauche, sous le texte, mis en décor devant (`c1`) : à remettre dans le personnage si c'est une pièce de son arme. Deux zones de dorure qui tombaient sur l'icône de l'épée du texte retirées.
+
+**Booster 4** (`GCG04B-C055` à `C072`) : haut tracé pour Shenhe, Layla, Charlotte, Nilou, Yelan, Bennett, Dehya, Fischl, Cyno, l'Errant, Xianyun, Yunjin R3 ; le reste à suivre. Doutes notés par les agents du haut : les cornes dorées de Dehya R3 (or ou flamme), Oz introuvable sur Fischl R4 (des lames noires rangées en décor), le disque doré derrière la lance de Cyno R4, le bâton ailé de Xianyun R4 rangé avec les grues (ou son catalyseur).

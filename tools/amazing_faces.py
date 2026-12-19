@@ -251,6 +251,16 @@ CARTES = {
 AUTO = {}
 
 
+def scans_ici(e):
+    """Les scans d'une entrée de CARTES (les siens, ou ceux gardés pour mémoire sous `scans`), s'ils sont tous sur ce
+    PC ; sinon {} (2026-12-19, « update les textures que tu peux avec nos scans » : les cartes passées aux calques sur
+    l'autre PC, sans leurs scans, relisent la vraie gravure du fond sur ce PC, où les scans sont)."""
+    s = {c: e[c] for c in ('face', 'dos', 'dos2') if c in e} or dict(e.get('scans', {}))
+    if 'face' not in s or not all((am.SCAN.parent / v[0]).exists() for v in s.values()):
+        return {}
+    return s
+
+
 def charge_auto():
     p = Path(__file__).with_name('amazing_auto.json')
     if not p.exists():
@@ -260,15 +270,22 @@ def charge_auto():
         deja = [c for c, e in CARTES.items() if c.split('#')[0] == carte and e['r'] == r]
         if any(c in VISAGES for c in deja) or not (am.ROOT / 'tools' / '.cache' / 'masques' / 'dessin' / f'{carte}({r}).json').exists():
             continue
+        scans = {}
         for c in deja:
+            scans = scans or scans_ici(CARTES[c])
             del CARTES[c]
-        CARTES[k] = dict(r=r, depuis=carte, periode=v.get('periode', 5.8))
+        # (avec ses scans sur ce PC : la gravure du fond relue sur eux, et plus la copie gardée du premier passage)
+        CARTES[k] = dict(r=r, **scans) if scans and v.get('gravure_scan') else dict(r=r, depuis=carte, periode=v.get('periode', 5.8))
         VISAGES[k] = {a: (tuple(b) if a in ('visage', 'sourcils', 'cheveux') else b) for a, b in v.items() if a not in ('r', 'periode')}
         TISSAGE.add(k)
         AUTO[k] = v
 
 
 charge_auto()
+# de même pour une carte réglée à la main dont les scans étaient gardés pour mémoire (Keqing R4)
+for _k, _e in list(CARTES.items()):
+    if 'scans' in _e and VISAGES.get(_k, {}).get('gravure_scan') and scans_ici(_e):
+        CARTES[_k] = dict(r=_e['r'], **scans_ici(_e))
 
 
 def SANS_GRAVURE():
@@ -2584,6 +2601,9 @@ def fais(carte, refaire):
         loin_traits = cv2.GaussianBlur(cv2.erode((pf > .5).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3)
         loin_traits = np.maximum(loin_traits, cv2.GaussianBlur(source, (0, 0), 3) * (1 - imprime))  # le dos n'a pas le texte
         lignes = np.clip(.45 + .4 * zt, 0, 1) ** 1.5 * loin_traits * libre
+        # la période de la gravure, dès ici : le décor texturé s'en sert avant le fond (2026-12-19, cartes relevées
+        # d'office relues sur leurs scans ; le fond la recalcule de même plus bas)
+        lam = periode_de(serred, fond * pd) if a_dos else periode_de(serre, fond * pf)
     else:
         # sans scan : l'image de la carte tient lieu de scan recalé ; ciel et période viennent de la carte `src`
         reg, a_dos = f, False
@@ -2886,9 +2906,20 @@ def fais(carte, refaire):
         sur_f = np.clip((f_fond - q[0]) / (q[1] - q[0] + 1e-9), 0, 1) * .6 + .4
         pres = cv2.GaussianBlur(np.clip(cv2.erode(pf, np.ones((3, 3))) * 1.6, 0, 1), (0, 0), 1)
         g_fond = np.clip((phase - .15) / .85, 0, 1) ** 1.4 * sur_f * pres * vue * libre * (1 - dans_perso) * sans_decor
-        if CLE in MOSAIQUE:  # (avec les scans : la même mosaïque, redessinée d'après la gravure du scan ; pas encore essayé)
+        if CLE in MOSAIQUE or VISAGES.get(CLE, {}).get('mosaique'):  # (avec les scans : la même mosaïque, redessinée d'après la gravure du scan)
             lignes_m, foil_mos = mosaique_nette(np.clip((phase - .15) / .85, 0, 1) ** 1.4, lam)
             g_fond = lignes_m * libre * (1 - dans_perso) * sans_decor
+        elif VISAGES.get(CLE, {}).get('gravure_scan'):
+            # une carte qui avait la gravure gardée du premier passage (2026-12-19, relue sur ses scans) : à force égale
+            # partout, comme la gravure gardée (le relevé, plus ou moins net d'un endroit à l'autre, faisait des plaques)
+            # sous le texte, la gravure du dos (qui n'a pas de texte) passe sans s'interrompre, comme sur Noëlle, quand le
+            # texte est reposé par-dessus dans l'appli (sinon des bandes vides suivaient chaque ligne)
+            sous_txt = np.zeros((H, W), np.float32)
+            if a_dos and (am.ROOT / 'img' / am.CARTE[:6] / 'holo' / f'{am.CARTE}({am.RARETE}).texte.webp').exists():
+                sous_txt = cv2.GaussianBlur(cv2.dilate(bloc, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3) * (1 - autres)
+            g_s = np.clip((phase - .15) / .85, 0, 1) ** 1.4 * np.maximum(pres * vue, sous_txt)
+            force_s = np.sqrt(cv2.GaussianBlur(g_s * g_s, (0, 0), 10))
+            g_fond = np.clip(g_s / (2.0 * force_s + .03), 0, 1) * np.maximum(libre, sous_txt) * (1 - dans_perso) * sans_decor
     else:
         g_fond = np.zeros((H, W), np.float32)
     if VISAGES.get(CLE, {}).get('maille_flocons'):
@@ -2917,7 +2948,8 @@ def fais(carte, refaire):
         # le fond en stalactites (Chongyun, 2026-12-12 : « essaye texture stalactites »)
         l_m, foil_mos = stalactites(lam, **VISAGES[CLE]['stalactites'])
         g_fond = l_m * libre * (1 - dans_perso) * sans_decor
-    gardee = gravure_gardee() if VISAGES.get(CLE, {}).get('gravure_scan') and du_scan is None else None
+    # (seulement sans les scans : avec eux, la gravure vient d'être relue, plus haut)
+    gardee = gravure_gardee() if VISAGES.get(CLE, {}).get('gravure_scan') and du_scan is None and src is not None else None
     if gardee is not None:
         # la gravure relevée sur le scan de la carte, adaptée à ses nouveaux calques (2026-12-11) : comblée par la
         # texture voisine là où elle manque (l'ancien personnage, les anciens traits du décor), retirée sous le

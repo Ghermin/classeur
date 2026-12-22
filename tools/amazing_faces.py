@@ -33,14 +33,16 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import amazing as am
+import effets_elements
+import textures_scene
 
 W, H, N = am.W, am.H, am.NATIF
 FACES = 'Numérisation_20261208 (3).png'  # cinq R4 de face
 DOS = 'Numérisation_20261205 (7).png'    # trois dos de R4
 FACES_R3A = 'Numérisation_20261208 (4).png'  # cinq R3 de face (booster 1)
 FACES_R3B = 'Numérisation_20261209.png'      # sept R3 de face (booster 2)
-DOS_R3A = 'Numérisation_20261205 (5).png'    # neuf dos des R1 à R3 (booster 1)
-DOS_R3B = 'Numérisation_20261205 (6).png'    # neuf autres
+# (« Numérisation_20261205 (5) » et « (6) », dix-huit dos du booster 1 : pas ceux des R3, d'autres exemplaires, sans leur
+# gravure ; plus utilisés depuis le 2026-12-22, voir docs/holo-cartes.md)
 DOS_C = 'Numérisation_20261209 (2).png'      # neuf dos debout (2026-12-09)
 DOS2_C = 'Numérisation_20261209 (3).png'     # huit dos couchés d'un quart de tour (2026-12-09 : les traits verticaux)
 DOS2_D = 'Numérisation_20261209 (4).png'     # huit autres dos couchés (2026-12-09)
@@ -210,11 +212,11 @@ CARTES = {
     'GCG02B-C035': dict(r=4, face=(FACES, (192, 9528, 3304, 13720)), dos2=(DOS2_D, (4707, 591, 9058, 3737))),
     # R3 scannées de face (demandé le 2026-12-09 : « le même process que pour Noëlle ») ; avec leur dos (l'illustration
     # des R1 à R3 sans texte) quand il est scanné. Cartes repérées dans les scans et reconnues par SIFT
-    'GCG01B-C002': dict(r=3, face=(FACES_R3A, (3575, 4982, 6662, 9236)), dos=(DOS_R3A, (280, 225, 3310, 4417)), dos2=(DOS2_C, (5051, 3540, 9342, 6630))),
-    'GCG01B-C006': dict(r=3, face=(FACES_R3A, (288, 5023, 3369, 9269)), dos=(DOS_R3A, (6628, 4714, 9663, 8909)), dos2=(DOS2_C, (4946, 179, 9204, 3246))),
-    'GCG01B-C013': dict(r=3, face=(FACES_R3A, (3483, 9431, 6641, 13711)), dos=(DOS_R3B, (3288, 5125, 6325, 9332)), dos2=(DOS2_C, (291, 6791, 4585, 9939))),
-    'GCG01B-C015': dict(r=3, face=(FACES_R3A, (3570, 585, 6674, 4828)), dos=(DOS_R3B, (115, 821, 3122, 5002)), dos2=(DOS2_C, (365, 215, 4697, 3327))),
-    'GCG01B-C018#3': dict(r=3, face=(FACES_R3A, (210, 9473, 3291, 13705)), dos=(DOS_R3B, (6451, 9462, 9463, 13637)), dos2=(DOS2_D, (299, 10595, 4545, 13636))),
+    'GCG01B-C002': dict(r=3, face=(FACES_R3A, (3575, 4982, 6662, 9236)), dos=(DOS_C, (3232, 680, 6296, 4900)), dos2=(DOS2_C, (5051, 3540, 9342, 6630))),
+    'GCG01B-C006': dict(r=3, face=(FACES_R3A, (288, 5023, 3369, 9269)), dos=(DOS_C, (6520, 664, 9544, 4864)), dos2=(DOS2_C, (4946, 179, 9204, 3246))),
+    'GCG01B-C013': dict(r=3, face=(FACES_R3A, (3483, 9431, 6641, 13711)), dos=(DOS_C, (0, 5256, 3072, 9496)), dos2=(DOS2_C, (291, 6791, 4585, 9939))),
+    'GCG01B-C015': dict(r=3, face=(FACES_R3A, (3570, 585, 6674, 4828)), dos=(DOS_C, (3168, 5144, 6248, 9376)), dos2=(DOS2_C, (365, 215, 4697, 3327))),
+    'GCG01B-C018#3': dict(r=3, face=(FACES_R3A, (210, 9473, 3291, 13705)), dos=(DOS_C, (3232, 9584, 6336, 13816)), dos2=(DOS2_D, (299, 10595, 4545, 13636))),
     'GCG02B-C019': dict(r=3, face=(FACES_R3B, (3441, 9363, 6544, 13607)), dos2=(DOS2_D, (4823, 7222, 9110, 10342))),
     'GCG02B-C022': dict(r=3, face=(FACES_R3B, (143, 9448, 3220, 13672)), dos=(DOS_C, (53, 9612, 3141, 13861)), dos2=(DOS2_C, (421, 10219, 4693, 13283))),
     'GCG02B-C023#3': dict(r=3, face=(FACES_R3B, (6447, 4983, 9554, 9245)), dos2=(DOS2_D, (4729, 3827, 9055, 7025))),
@@ -308,6 +310,12 @@ def style_decor():
 CLE = None
 
 
+def brillants():
+    """La carte porte les effets brillants des éléments (tools/effets_elements.py, 2026-12-22) : toutes, sauf Xingqiu et
+    Chongyun, qui ont les leurs, réglés avec l'utilisateur."""
+    return CLE is not None and CLE.split('#')[0] not in ('GCG02B-C022', 'GCG01B-C002') and not SANS_GRAVURE()
+
+
 def cache(nom):
     # les R3 à part (C018 et C023 ont aussi leur R4 dans la table : même numéro, autre image)
     return am.CACHE / (f'{am.CARTE}.{nom}' if am.RARETE == 4 else f'{am.CARTE}({am.RARETE}).{nom}')
@@ -325,11 +333,25 @@ def scan_natif(cote):
     return reg, bn
 
 
+def sur_carte(reg, marge):
+    """Ce qui est sur la carte dans un scan recalé, comme am.carte, mais le blanc du scanner n'est cherché qu'au bord
+    (24 px, relié au bord : les coins arrondis) : ailleurs, un clair peu coloré est l'illustration (2026-12-22 : le ciel
+    et les arbres d'Amber R3, les pâles de Diona et de Baizhu R3 y perdaient leur gravure, en trous carrés)."""
+    hsv = cv2.cvtColor(reg, cv2.COLOR_BGR2HSV)
+    blanc = ((hsv[..., 2] >= 200) & (hsv[..., 1] <= 40)).astype(np.uint8)
+    blanc[24:-24, 24:-24] = 0
+    _, lbl = cv2.connectedComponents(blanc, connectivity=8)
+    bord = np.unique(np.concatenate([lbl[0], lbl[-1], lbl[:, 0], lbl[:, -1]]))
+    m = (~np.isin(lbl, bord[bord > 0])).astype(np.uint8)
+    m[:2], m[-2:], m[:, :2], m[:, -2:] = 0, 0, 0, 0
+    return cv2.erode(m, np.ones((2 * marge + 1, 2 * marge + 1), np.uint8)).astype(np.float32)
+
+
 def poids_de(f, reg, imprime, marge):
     """Ce qui compte pour la gravure : ni les traits du dessin, ni le bord de la carte, ni ce qui est imprimé dessus."""
     gf = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY).astype(np.float32)
     bords = np.maximum(am.grad(gf, 2.0), am.grad(cv2.cvtColor(reg, cv2.COLOR_BGR2GRAY).astype(np.float32), 2.5))
-    p = cv2.erode(np.exp(-(bords / 40.0) ** 2), np.ones((5, 5))).astype(np.float32) * am.carte(reg, marge)
+    p = cv2.erode(np.exp(-(bords / 40.0) ** 2), np.ones((5, 5))).astype(np.float32) * sur_carte(reg, marge)
     return p * (1 - imprime)
 
 
@@ -2822,6 +2844,25 @@ def fais(carte, refaire):
             # vent qui file), comme celui de la foudre : sur ses lignes et sur son clair imprimé
             vague_m = tds * np.maximum(lp, clair_d ** 1.2) * (1 - autres)
             vague_z = vague_z | texture_decor
+        phase_e = None
+        if brillants() and dessin is not None:
+            # les effets brillants des éléments (2026-12-22, tools/effets_elements.py) : l'arête, les lignes qui suivent
+            # la forme, les facettes qui s'allument une par une ; devant et derrière à part, ils se croisent
+            zp_e = am.ROOT / 'tools' / '.cache' / 'zones' / f'{am.CARTE}({am.RARETE}).gros.png'
+            zi_e = cv2.imread(str(zp_e)) if zp_e.exists() else None
+            zi_e = None if zi_e is None else zi_e[..., 2].astype(np.int32) + 256 * zi_e[..., 1].astype(np.int32)
+            coupe = (autres > .5).astype(np.uint8)
+            tex_e, lum_e, phase_e = (np.zeros((H, W), np.float32) for _ in range(3))
+            for dev in (False, True):
+                z_e = (texture_decor & (dessus if dev else 1 - dessus)).astype(np.uint8)
+                if not z_e.any():
+                    continue
+                t_, l_, p_ = effets_elements.effet(f, z_e, coupe if dev else coupe | perso | dessus, lam, st_d, zi_e, phase_de_la_foudre(z_e), 29 if dev else 13)
+                pres_e = cv2.dilate(z_e, np.ones((7, 7), np.uint8)) & (1 - (texture_decor & (1 - z_e)))
+                tex_e, lum_e, phase_e = (np.where(pres_e > 0, a, b) for a, b in ((t_, tex_e), (l_, lum_e), (p_, phase_e)))
+            tex_decor = tds * tex_e * (1 - autres)
+            vague_m = tds * lum_e * (1 - autres)
+            vague_z = vide.copy()
         if fant_d.any():
             # les talismans : pas de texture dedans, la lueur de leur bord et leurs signes clairs imprimés en voile ;
             # la lumière qui les parcourt (calque .am-vg de l'appli) se voit à travers le masque « vague »
@@ -2865,7 +2906,9 @@ def fais(carte, refaire):
         chroma_d = np.hypot(lab_d[..., 1] - 128, lab_d[..., 2] - 128)
         sel = (texture_decor > 0) & (chroma_d > 20)
         bgr = np.median(f[sel], 0) if sel.sum() > 100 else np.median(f[texture_decor > 0], 0)
-        if en_foudre:
+        if brillants():
+            bgr = effets_elements.couleur(bgr, st_d)
+        elif en_foudre:
             # la foudre : un violet électrique clair (la teinte du décor imprimé, souvent sombre : les arcs d'énergie sur
             # le ciel de nuit ; clarté portée à 175 au moins, un peu plus saturée)
             lab_c = cv2.cvtColor(np.uint8([[bgr]]), cv2.COLOR_BGR2LAB)[0, 0].astype(np.float32)
@@ -2938,7 +2981,16 @@ def fais(carte, refaire):
     if VISAGES.get(CLE, {}).get('gravure'):
         # le fond d'après le décor (2026-12-11 : « on veut pas des hexagones partout, mais une gravure qui fait sens
         # avec le décor et la carte ») : les formes de l'illustration en secteurs, le motif de l'élément entre elles
-        l_m, foil_mos = gravure_decor(f, perso, decor, lam, **VISAGES[CLE]['gravure'])
+        # (2026-12-22 : « les textures du fond des personnages doivent matcher avec ce qu'il se passe sur la carte, la
+        # direction, les points de fuite, les zones highlights des attaques » : la scène de la carte, si elle est décrite
+        # dans tools/textures_scenes.json)
+        scene = textures_scene.scene_de(f'{am.CARTE}#{am.RARETE}')
+        if scene:
+            import zlib
+            l_m, foil_mos = textures_scene.texture(f, perso, decor, texture_decor, lam, scene, zlib.crc32(CLE.encode()))
+            print(f"  fond : gravure d'après la scène, « {scene['m']} », traits de {lam:.1f} px")
+        else:
+            l_m, foil_mos = gravure_decor(f, perso, decor, lam, **VISAGES[CLE]['gravure'])
         g_fond = l_m * libre * (1 - dans_perso) * sans_decor
     if VISAGES.get(CLE, {}).get('cristal_neige'):
         # le fond en un grand cristal de neige (Chongyun, 2026-12-12 : à la place de la maille de flocons)
@@ -3208,7 +3260,9 @@ def fais(carte, refaire):
         # (des lignes fines le long de chaque talisman, comme la gravure du ciel de Xingqiu, plus fortes sur son
         # dessin imprimé : ses signes et ses traînées claires ; demandé le 2026-12-11 : « elle doit juste suivre la
         # texture du talisman », « la lumière qui se balade discrètement »)
-        if style_decor() == 'foudre' or VISAGES.get(CLE, {}).get('courant'):
+        if phase_e is not None:
+            ph_v = phase_e
+        elif style_decor() == 'foudre' or VISAGES.get(CLE, {}).get('courant'):
             # la foudre : le courant suit chaque éclair de bout en bout (phase_de_la_foudre)
             ph_v = phase_de_la_foudre(vague_z)
         else:

@@ -533,6 +533,20 @@ def peau_dans(f, zone, r):
     return cv2.GaussianBlur((m & (zone > 0)).astype(np.float32), (0, 0), 2)
 
 
+def imprime_dessus():
+    """Ce qui est imprimé par-dessus l'illustration et la cache (0 à 1) : la goutte des PV, les icônes et le nom. Sur une
+    R4, le bandeau du nom est transparent, seuls son cadre et ses lettres sont dorés (demandé le 2026-12-23 : « sous les
+    nameplates des r4 on doit voir la texture et les effets de carte, car son fond est transparent il n'y a que le
+    contour qui est doré […] comme noelle ») : l'or seul (le masque de tools/dorures.py) cache ce qui passe dessous."""
+    nom = am.calque('nom')
+    q = am.ROOT / 'img' / am.CARTE[:6] / 'holo' / f'{am.CARTE}({am.RARETE}).dorure.webp'
+    if str(am.RARETE) == '4' and q.exists():
+        d = cv2.imdecode(np.fromfile(str(q), np.uint8), cv2.IMREAD_UNCHANGED)
+        d = d[..., 3] if d.ndim == 3 and d.shape[2] == 4 else d if d.ndim == 2 else d[..., 0]
+        nom = np.minimum(cv2.dilate((nom > .02).astype(np.float32), np.ones((25, 25), np.uint8)), cv2.resize(d, (W, H)).astype(np.float32) / 255)
+    return cv2.dilate(np.maximum.reduce([am.calque('pv'), nom, am.calque('icones')]), np.ones((5, 5)))
+
+
 def calques_dessin():
     """Les calques dessinés à la main dans l'outil des masques (tools/.cache/masques/dessin/<carte>(<r>).json et un
     PNG par calque ; demandé le 2026-12-09 sur Xingqiu R3 : « branche mes calques sur le holo »), comme pour Noëlle :
@@ -1979,7 +1993,7 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
         lt_c = np.maximum(lt_c, np.maximum(tex, v.get('eclat_lame', .85)) * bande_s)
     # les dorures foncées, pleines, de texture brillante
     or_d = cv2.GaussianBlur(dore.astype(np.float32), (0, 0), .8)
-    autres = cv2.dilate(np.maximum.reduce([am.calque(k) for k in ('pv', 'nom', 'icones')]), np.ones((5, 5)))
+    autres = imprime_dessus()
     lt_or = np.maximum(tex, LINEART_CREUX) * or_d * np.clip(1 - autres * 2, 0, 1)
     lab_or = cv2.cvtColor(np.clip(cv2.GaussianBlur(f.astype(np.float32) * dore[..., None], (0, 0), 3) / (cv2.GaussianBlur(dore.astype(np.float32), (0, 0), 3)[..., None] + 1e-4), 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
     lt = np.maximum.reduce([lt_i, lt_c, lt_or])
@@ -2541,7 +2555,7 @@ def fais(carte, refaire):
         perso = (am.calque('perso') > .5).astype(np.uint8)
         perso = cv2.morphologyEx(perso, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
         dessus = decor = texture_decor = np.zeros((H, W), np.uint8)
-    autres = cv2.dilate(np.maximum.reduce([am.calque(k) for k in ('pv', 'nom', 'icones')]), np.ones((5, 5)))
+    autres = imprime_dessus()
     imprime = np.clip(np.maximum(cv2.dilate(am.calque('texte'), np.ones((5, 5))), autres) * 2, 0, 1)
     libre = 1 - imprime
     fond = (1 - cv2.dilate(perso, np.ones((25, 25), np.uint8))).astype(np.float32)
@@ -3270,7 +3284,7 @@ def fais(carte, refaire):
             vague_m = vague_m * lignes_v * (.35 + .65 * cv2.GaussianBlur(dessin_imprime(f, vague_z), (0, 0), .6) ** 1.3)
         am.sauve(vague_m * garde_e, 'vague')
         sauve_phase(ph_v, 'vague-phase')
-    j, c = couleurs(f, libre)
+    j, c = couleurs(f, libre * (1 - np.clip(cv2.dilate(am.calque('nom'), np.ones((5, 5))) * 2, 0, 1)))  # (hors du bandeau du nom)
     # fond sombre : « s » (dans l'appli, la gravure du fond en lumière colorée plutôt qu'en éclaircissement)
     clair = cv2.cvtColor(f, cv2.COLOR_BGR2LAB)[..., 0][fond > 0].astype(np.float32) * 100 / 255
     plus = f"c{'s' if np.median(clair) < 58 else ''}{'p' if CLE in CHEVRONS else ''}t{'b' if couleur_decor else ''}{'v' if vague_m is not None else ''}{'n' if SANS_GRAVURE() else ''}"

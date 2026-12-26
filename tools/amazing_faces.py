@@ -33,6 +33,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import amazing as am
+import lineart
 import effets_elements
 import textures_scene
 
@@ -69,6 +70,10 @@ MOSAIQUE = set()
 # ce que calques_dessin range à part dans les calques de décor (par carte et rareté) : `fantome` (les talismans, texture
 # fantomatique), `petits` (flocons et boules de neige d'un calque en glace : seulement brillants), `boules`
 DECOR_PLUS = {}
+# les cartes dont l'utilisateur a réglé le lineart lui-même (Xingqiu, Chongyun R3 ; Noëlle a ses outils) gardent le leur ;
+# toutes les autres prennent les traits en courbes de tools/lineart.py (demandé le 2026-12-26 : « corriger tous les
+# linearts pour qu'ils soient bien clean sans boule boucles / superpositions et coupures »)
+LINEART_GARDE = {'GCG02B-C022', 'GCG02B-C022#4', 'GCG01B-C002'}
 BRILLANCE_DOREE = {'GCG02B-C022', 'GCG02B-C022#4'}  # un calque « Brillance… » ne brille que sur son or (le nœud de Xingqiu R3)
 VISAGES = {
     # Chongyun R3 (2026-12-11) : visage sous la frange, cou à peine visible ; cheveux bleu pâle ; plis : le manteau
@@ -278,7 +283,11 @@ def charge_auto():
             del CARTES[c]
         # (avec ses scans sur ce PC : la gravure du fond relue sur eux, et plus la copie gardée du premier passage)
         CARTES[k] = dict(r=r, **scans) if scans and v.get('gravure_scan') else dict(r=r, depuis=carte, periode=v.get('periode', 5.8))
-        VISAGES[k] = {a: (tuple(b) if a in ('visage', 'sourcils', 'cheveux') else b) for a, b in v.items() if a not in ('r', 'periode')}
+        # (2026-12-26 : `dorure_zones` d'office remplissait des boîtes entières de texture, les pâtés rectangulaires du
+        # lineart ; et depuis que le bas des personnages et leur peau sont tracés à la main, le contour passe sous le
+        # texte comme sur Noëlle et Xingqiu, et la peau n'a plus de traits)
+        passe = {'r', 'periode', 'dorure_zones'} | ({'contour_hors_bloc', 'peau_traits'} if re.search(r'-C\d', k) else set())
+        VISAGES[k] = {a: (tuple(b) if a in ('visage', 'sourcils', 'cheveux') else b) for a, b in v.items() if a not in passe}
         TISSAGE.add(k)
         AUTO[k] = v
 
@@ -1596,7 +1605,7 @@ def sans_traits_au_bord(tr, perso, large=9.0):
     return out.astype(np.float32)
 
 
-def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=None, brillance=None, plis=None, sans_texture=None, v=None):
+def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=None, brillance=None, plis=None, sans_texture=None, v=None, courbes=None):
     """Le lineart par la texture (demandé le 2026-12-10 sur Xingqiu R3, comme son épée : « reproduire cet effet sur tout
     le contour du personnage, via la texture plutôt que le tracé direct, pareil pour son lineart interne ») : contour et
     traits intérieurs ne sont plus tracés d'un trait plein ; sur leur bande, la texture qui est dessous (le sergé sur
@@ -1617,6 +1626,7 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     cartes ») : Noëlle R4 (amazing.py) et R3 (amazing_r3.py) l'appellent aussi ; les calques propres à une carte
     (« Scintille », « Brillance », « Sans texture », plis, tissu dessiné) et les réglages de VISAGES (v) sont facultatifs :
     sans tissu, des hachures au pas de la gravure.
+    courbes : (bande, axe) des traits de tools/lineart.py, à prendre tels quels à la place des traits détectés au pixel.
     Rend le masque, sa couleur (BGR), la bande (à retirer dessous), le contour et les traits tracés qui restent."""
     vide = np.zeros((H, W), np.uint8)
     scintille = vide if scintille is None else scintille
@@ -1653,11 +1663,13 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     # les traits intérieurs : leur axe, l'épaisseur du trait imprimé le long de cet axe
     tr_t = tr * (1 - garde)
     lignes = (tr_t > .2).astype(np.uint8)
-    if plis is not None:
+    if courbes is not None:
+        lignes = courbes[1] & (garde < .5).astype(np.uint8)
+    if plis is not None and courbes is None:
         lignes |= plis
     # le bord des cheveux sur le visage : pas dans les traits détectés (allégés ou retirés sur le visage) ; le trait
     # d'encre entre le bleu des cheveux et la peau claire, dans le rectangle du visage, hors des sourcils
-    if 'cheveux' in v:
+    if 'cheveux' in v and courbes is None:
         peau = ((lab[..., 2] - 128 > -4) & (lab[..., 0] > 200)).astype(np.uint8)
         k5 = np.ones((7, 7), np.uint8)
         bord = cv2.dilate(cheveux, k5) & cv2.dilate(peau, k5) & cv2.dilate((vis > .3).astype(np.uint8), np.ones((15, 15), np.uint8))
@@ -1866,6 +1878,34 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
         ciel_p = np.zeros_like(ciel_p)
     print(f'  passepoil bleu ciel : {int(ciel_p.sum())} px remplis ; dorures foncées : {int(dore.sum())} px')
     dore = dore | ciel_p
+    if courbes is not None:
+        # (2026-12-26 : « sans boule ») des ornements fins et lisses : ni plaque, ni miettes, ni bords rongés
+        k_o = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
+        dore = (cv2.GaussianBlur(dore.astype(np.float32), (0, 0), 1.6) > .5).astype(np.uint8)
+        gros_o = cv2.morphologyEx(dore, cv2.MORPH_OPEN, k_o(19))
+        n_o, lbl_o, st_o, _ = cv2.connectedComponentsWithStats(dore, connectivity=8)
+        part_g = np.bincount(lbl_o.ravel(), weights=gros_o.ravel().astype(np.float64), minlength=n_o) / np.maximum(st_o[:, 4], 1)
+        # un ornement est surtout fin, et son bord est net (son périmètre n'est pas celui d'un nuage de miettes)
+        bord_o = np.bincount(lbl_o.ravel(), weights=(dore & (1 - cv2.erode(dore, k_o(3)))).ravel().astype(np.float64), minlength=n_o)
+        # (et d'un seul tenant : une broderie trouée, ou un filet de quelques px entre ses deux traits, reste au trait ;
+        # remplie, elle se superposait à ses propres traits)
+        trous_o = np.zeros(n_o)
+        _, lbl_t, st_t, _ = cv2.connectedComponentsWithStats(1 - dore, connectivity=4)
+        for i_t in range(2, len(st_t)):
+            x_t, y_t, w_t, h_t, a_t = st_t[i_t]
+            if a_t < 1500:
+                yy_t = int(np.flatnonzero(lbl_t[:, x_t] == i_t)[0])
+                trous_o[lbl_o[yy_t, max(x_t - 1, 0)]] += 1
+        ok_o = (st_o[:, 4] >= 220) & (part_g < .35) & (bord_o < .42 * st_o[:, 4]) & (trous_o <= st_o[:, 4] / 2500)
+        ok_o[0] = False
+        print(f'  dorures : {int(ok_o.sum())} ornement(s) gardé(s) sur {n_o - 1}')
+        if CLE in AUTO or CLE.startswith('GCG01B-C003'):
+            # (l'or trouvé par sa couleur seule prenait aussi la peau hâlée, le lin, le cuir, en éclats sur les traits :
+            # rempli seulement là où une carte a été réglée à la main ; ailleurs l'ornement garde son trait et le tissu)
+            ok_o[:] = False
+        dore = ok_o[lbl_o].astype(np.uint8)
+        lignes &= 1 - cv2.erode(dore, k_o(5))  # pas de trait dans un ornement rempli
+        courbes = (courbes[0] * (1 - cv2.GaussianBlur(cv2.erode(dore, k_o(5)).astype(np.float32), (0, 0), .8)), lignes)
     # pas de trait le long du passepoil (ses deux bords passaient pour deux traits : doubles traits)
     lignes &= (cv2.dilate(ciel_p, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) == 0).astype(np.uint8)
     # pas de traits sur le plastron blanc (demandé le 2026-12-10 : « retire les linearts sur les lacets de son corset ») :
@@ -1878,12 +1918,13 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
         lignes &= 1 - blanc_p
     if os.environ.get('LT_DEBUG'):  # (débogage : les masques intermédiaires, hors du dépôt)
         np.savez_compressed(os.environ['LT_DEBUG'], dore=dore, ciel_p=ciel_p, lignes_tx=lignes_tx, lignes=lignes)
-    lignes &= (cv2.dilate(dore, np.ones((3, 3), np.uint8)) == 0).astype(np.uint8)
-    lignes &= (cv2.dilate(trait_c, np.ones((3, 3), np.uint8)) == 0).astype(np.uint8)
+    if courbes is None:  # (les courbes ne sont pas coupées : elles bordent l'ornement et rejoignent le contour)
+        lignes &= (cv2.dilate(dore, np.ones((3, 3), np.uint8)) == 0).astype(np.uint8)
+        lignes &= (cv2.dilate(trait_c, np.ones((3, 3), np.uint8)) == 0).astype(np.uint8)
     # rien dans un calque « Brillance… » (demandé le 2026-12-10 sur le nœud : « ne rend shiny que les dorures du nœud
     # et pas le reste »)
     lignes &= (cv2.dilate(brillance, np.ones((5, 5), np.uint8)) == 0).astype(np.uint8)
-    axe = am.amincit(lignes)
+    axe = am.amincit(lignes) if courbes is None else lignes
     L = lab[..., 0]
     k9 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
     encre = (cv2.morphologyEx(L, cv2.MORPH_CLOSE, k9) - L > 16).astype(np.uint8)  # trait sombre
@@ -1934,7 +1975,9 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
     table[idx[sur_axe]] = np.flatnonzero(sur_axe.ravel())
     plus_proche = table[idx]
     r_at = r.ravel()[plus_proche]
-    bande_i = np.clip(r_at - d + .5, 0, 1) * libre
+    bande_i = (np.clip(r_at - d + .5, 0, 1) if courbes is None else courbes[0] * (1 - garde)) * libre
+    if courbes is not None:
+        bande_i = bande_i * (1 - np.clip(bande_c * 1.2, 0, 1)) * (1 - .5 * cv2.GaussianBlur(dore.astype(np.float32), (0, 0), .8))
     lab_i = lab_axe.reshape(-1, 3)[plus_proche]
     calme_at = calme.ravel()[plus_proche]
 
@@ -2671,7 +2714,8 @@ def fais(carte, refaire):
         # (sous un décor texturé, coupé net à son bord : l'épée verte collée à l'épée d'eau, demandé le 2026-12-10)
         # (le contour entre de 2 px sous l'eau : il la touche sans jour ; la texture de l'eau passe par-dessus)
         sous_decor = np.maximum(sous_decor, cv2.GaussianBlur(cv2.erode(td_devant, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), .6))
-        ct = am.contour_dessine(perso) * (1 - sous_decor)
+        propre = CLE not in LINEART_GARDE
+        ct = am.contour_dessine(lineart.bord_lisse(perso) if propre else perso) * (1 - sous_decor)
         if VISAGES.get(CLE, {}).get('contour_hors_bloc'):
             # (une carte relevée d'office : sous le texte, son détourage automatique est incertain ; pas de contour là)
             ct = ct * hors_bloc
@@ -2683,7 +2727,7 @@ def fais(carte, refaire):
         zone_tr = zone_tr * (1 - filigrane()) * (1 - sans_traits)
         # (le bord du calque « Personnage » contre un décor texturé de devant n'est pas son contour : les traits de la
         # lame y vont jusqu'à l'épée d'eau, relevé le 2026-12-10 : « prolonge le trait vert jusqu'à la lame d'eau »)
-        tr = sans_traits_au_bord(am.traits(f, reg, zone_tr.astype(np.uint8), ct, decor, vide.astype(np.float32), bloc_texte=None), perso | (dessus & texture_decor))
+        tr = vide if propre else sans_traits_au_bord(am.traits(f, reg, zone_tr.astype(np.uint8), ct, decor, vide.astype(np.float32), bloc_texte=None), perso | (dessus & texture_decor))
         tr = tr.astype(np.float32)
         if td_devant.any():
             # jusqu'à l'eau : la détection s'arrête à une dizaine de px du bord de sa zone ; près d'un décor texturé de
@@ -2697,6 +2741,25 @@ def fais(carte, refaire):
             print(f"  traits : {int((ajout_tr & (tr <= .5)).sum())} px prolongés jusqu'au décor texturé de devant")
             tr = np.maximum(tr, cv2.GaussianBlur(ajout_tr.astype(np.float32), (0, 0), .6))
         tr, claires = sans_doubles(f, tr, perso)
+        courbes = None
+        if propre:
+            peau_l = cv2.erode(sans_texture.astype(np.uint8) & (1 - DECOR_PLUS[(am.CARTE, am.RARETE)]['cheveux']), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+            vis_l = np.zeros((H, W), np.uint8)
+            if CLE in VISAGES:
+                x0, y0, x1, y1 = VISAGES[CLE]['visage']
+                vis_l[y0:y1, x0:x1] = 1
+            if VISAGES.get(CLE, {}).get('peau_traits'):
+                peau_l[:] = 0
+            # pas de traits intérieurs sous le texte, comme sur Noëlle et Xingqiu : le bloc entier (lettres, liseré blanc,
+            # interlignes), dont chaque ligne laissait des traits à l'horizontale ; le contour, lui, y passe
+            encre_t = cv2.morphologyEx((am.calque('texte') > .3).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((67, 111), np.uint8))
+            encre_t = cv2.dilate(encre_t, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21)))
+            z_l = cv2.erode(perso, np.ones((5, 5), np.uint8)) & (dessus == 0).astype(np.uint8) & (1 - sans_traits).astype(np.uint8) & (1 - (peau_l & (1 - vis_l)))
+            z_l &= (cv2.dilate((imprime_dessus() > .3).astype(np.uint8), np.ones((9, 9), np.uint8)) == 0).astype(np.uint8)
+            cs, _ = lineart.traits(f, z_l, (ct > .3).astype(np.uint8), encre_t, amincit=am.amincit)
+            courbes = lineart.dessine(cs, f, (H, W), (ct > .3).astype(np.uint8))
+            print(f'  lineart propre : {len(cs)} courbes')
+            tr = courbes[0].copy()
         # pas de lineart intérieur sur la peau (demandé le 2026-12-09 : « pas de lineart interne sur la peau, juste
         # l'externe ») : les morceaux des calques « Sans texture… » couleur peau (b* médian > 4 : les jambes de Xingqiu,
         # pas ses manchettes blanches), rognés de 4 px (le trait de l'ourlet du short reste)
@@ -2872,6 +2935,10 @@ def fais(carte, refaire):
                 if not z_e.any():
                     continue
                 t_, l_, p_ = effets_elements.effet(f, z_e, coupe if dev else coupe | perso | dessus, lam, st_d, zi_e, phase_de_la_foudre(z_e), 29 if dev else 13)
+                # deux plans (2026-12-26 : « bien dissocier le personnage des effets […] surtout au niveau des premiers
+                # plans et arrière plan ») : ce qui passe devant brille à plein, ce qui est derrière lui plus doucement
+                recul = 1.0 if dev else (.72 if (texture_decor & dessus).any() else .92)
+                t_, l_ = t_ * recul, l_ * recul
                 pres_e = cv2.dilate(z_e, np.ones((7, 7), np.uint8)) & (1 - (texture_decor & (1 - z_e)))
                 tex_e, lum_e, phase_e = (np.where(pres_e > 0, a, b) for a, b in ((t_, tex_e), (l_, lum_e), (p_, phase_e)))
             tex_decor = tds * tex_e * (1 - autres)
@@ -3177,7 +3244,7 @@ def fais(carte, refaire):
     if dessin is None:
         lt, couleur_lt, bande_l, ct, tr = lineart_texture(f, ct, tr, perso, vis, lam, libre * sous_dessus)
     else:
-        lt, couleur_lt, bande_l, ct, tr = lineart_texture(f, ct, tr, perso, vis, lam, libre * sous_dessus, lame_lt, tissu, brillance, plis_lt, sans_texture)
+        lt, couleur_lt, bande_l, ct, tr = lineart_texture(f, ct, tr, perso, vis, lam, libre * sous_dessus, lame_lt, tissu, brillance, plis_lt, sans_texture, courbes=courbes)
     g_perso = g_perso * (1 - bande_l)
     ct = np.maximum(ct, lt)
     # un contour léger au bord de certains calques de décor (demandé le 2026-12-11 sur Chongyun R3 : « contour léger sur

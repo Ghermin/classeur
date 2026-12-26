@@ -147,19 +147,19 @@ const AMAZING = new Map([
   // Keqing R4 et R3 (2026-12-11) : sur des calques relevés d'office, au thème de la foudre (éclairs et arcs
   // d'énergie texturés, parcourus par le courant ; fond en maille d'éclairs)
   ['GCG01B-C008#4', '#857cbc,#b9a9e4,cstbv,,#ab9ee7'],
-  ['GCG01B-C008#3', '#8278b6,#bface6,cstbv,,#ab9cf2'],
+  ['GCG01B-C008#3', '#8278b6,#bface6,cstbv,,#aa9cf3'],
   // sans scan (2026-12-10) : textures de sa R3, épées d'eau en décor texturé bleu
   ['GCG02B-C022#4', '#98d8b6,#aadcc0,cptb,100.3% -53.1%,#7bdafb'],
   ['GCG01B-C002#3', '#87bdeb,#9dd1f8,cstbv,,#96c7f1'],
   // sans scan ni calques de l'utilisateur (2026-12-11) : les effets de sa R3, sur des calques relevés d'office (premier jet)
-  ['GCG01B-C002#4', '#91b9ef,#a9ccfa,cstbv,,#a9d4f9'],
+  ['GCG01B-C002#4', '#91b9ef,#a9ccfa,cstbv,,#abd5fa'],
   // Ganyu R3 et R4 (2026-12-11) : de même, calques relevés d'office (premier jet)
   ['GCG01B-C001#3', '#6ecddb,#8edee3,ctbv,,#93d8d6'],
   ['GCG01B-C001#4', '#899edc,#b2c0f1,ctbv,,#90c8e9'],
   // Ayaka R3 et R4 (2026-12-12) : de même, calques repris par Claude (premier jet) ; pétales brillants, arcs de glace
   // texturés sur la R4
   ['GCG01B-C003#3', '#6271aa,#9cb0e4,cst'],
-  ['GCG01B-C003#4', '#6374aa,#9db8e7,ctbv,,#a2b9e8'],
+  ['GCG01B-C003#4', '#6374aa,#9db8e7,ctbv,,#aab9e0'],
   ['GCG02B-C022#3', '#90d4af,#abd7b1,cpt,100.3% -53.1%'],
 ]);
 // Dorures (demandé le 2026-12-08 : l'or validé sur Noëlle R4, décliné sur toutes les R3 et R4) : un masque par carte

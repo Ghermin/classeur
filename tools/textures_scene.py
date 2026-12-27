@@ -10,6 +10,7 @@ sans gravure, on les lit donc à travers. Ce qui est propre à chaque carte est 
   m       le motif : rayons, cercles, spirale, eclats, mosaique, losanges, hexa, zigzag, flammes, eclairs, anneaux, diaphragme
   base, lames (diaphragme, Keqing R4 et R3) rayon du cercle de base ; une ligne par lame : [début, normale, large, phase]
   origine (diaphragme) le centre pour lequel les lames ont été relevées, quand `c` le met ailleurs (Keqing R3)
+  elargi  (diaphragme) les bandes de chaque lame élargies d'autant (1.3 : 30 % plus larges, moins de rectangles par lame)
   large, dec  (anneaux, Keqing R4) la largeur des anneaux en px et leur phase
   c       son centre : le point de fuite, d'où part l'attaque, la lune, l'orbe… (repère 1376 × 1920)
   e, t    (cercles, spirale) aplatissement de l'ellipse et son inclinaison en degrés : une onde au sol, vue de biais
@@ -202,7 +203,7 @@ def anneaux(cx, cy, large=37.8, dec=0.0, pas=22.5):
     return (-X * np.sin(a) + Y * np.cos(a)).astype(np.float32), np.mod(n, round(180 / pas)).astype(np.int64)
 
 
-def diaphragme(cx, cy, base, lames, pas=22.5, origine=None):
+def diaphragme(cx, cy, base, lames, pas=22.5, origine=None, elargi=1.0):
     """Un diaphragme : des lames autour d'un centre, bornées par des droites tangentes à un cercle de rayon `base`
     (comme les lames d'un objectif), chacune rayée de bandes droites en travers de sa longueur ; chaque bande est
     hachurée de droites dans un sens qui tourne de `pas` degrés d'une bande à la suivante. C'est le vrai fond de
@@ -214,7 +215,12 @@ def diaphragme(cx, cy, base, lames, pas=22.5, origine=None):
     `lames` : une ligne par lame, dans l'ordre des angles : [début, normale, large, phase]. `début` : le sens (degrés)
     de la droite tangente qui ouvre la lame, qui va jusqu'au début de la suivante ; ses bandes avancent dans la
     direction `normale` (degrés), larges de `large` px, décalées de `phase` bandes (comptées depuis le coin haut
-    gauche de la carte). Les hachures d'un même sens sont d'un seul tenant sur toute la carte."""
+    gauche de la carte). Les hachures d'un même sens sont d'un seul tenant sur toute la carte.
+
+    `elargi` (2026-12-27 : « les rectangles qui composent la texture du fond peuvent être plus larges pour que ça
+    fasse moins de rectangles par ligne ? on les augmente genre de 30 % de largeur ») : les bandes de chaque lame
+    sont élargies d'autant, autour du centre du diaphragme (la bande qui y passe reste la même) ; les lames, elles,
+    ne changent pas. À 1, ce sont les largeurs relevées sur le scan (41 à 47 px)."""
     xx, yy = _grille()
     X, Y = xx - cx, yy - cy
     r = np.maximum(np.hypot(X, Y), 1e-3)
@@ -223,10 +229,12 @@ def diaphragme(cx, cy, base, lames, pas=22.5, origine=None):
     num = np.where(num < 0, len(lames) - 1, num)                  # (avant le premier début : la dernière lame)
     # (`origine` : le centre pour lequel les lames ont été relevées ; le motif entier est glissé de là jusqu'à `c`)
     bx, by = (xx - (cx - origine[0]), yy - (cy - origine[1])) if origine else (xx, yy)
+    ox, oy = origine if origine else (cx, cy)
     n = np.zeros((H, W), np.float32)
     for k, (_, normale, large, phase) in enumerate(lames):
         t = np.radians(normale)
-        n = np.where(num == k, np.floor((bx * np.cos(t) + by * np.sin(t)) / large + phase), n)
+        p0 = ox * np.cos(t) + oy * np.sin(t)                      # (le centre, compté le long des bandes)
+        n = np.where(num == k, np.floor((bx * np.cos(t) + by * np.sin(t) - p0) / (large * elargi) + p0 / large + phase), n)
     q = np.mod(n, round(180 / pas))
     h = np.radians(pas * q)
     return (-xx * np.sin(h) + yy * np.cos(h)).astype(np.float32), q.astype(np.int64)
@@ -399,7 +407,7 @@ def texture(f, perso, decor, elem, lam, sc, graine, imprime=None):
     elif m in ('zigzag', 'flammes'):
         u, s = colonnes(cx, cy, lam, g, m, bool(sc.get('un')))
     elif m == 'diaphragme':
-        u, s = diaphragme(cx, cy, sc.get('base', 220), sc['lames'], sc.get('pas', 22.5), sc.get('origine'))
+        u, s = diaphragme(cx, cy, sc.get('base', 220), sc['lames'], sc.get('pas', 22.5), sc.get('origine'), sc.get('elargi', 1.0))
     elif m == 'anneaux':
         u, s = anneaux(cx, cy, sc.get('large', 37.8), sc.get('dec', 0.0), sc.get('pas', 22.5))
     elif m == 'eclairs':

@@ -266,7 +266,7 @@ function imageUrl(id, g) {
 // Les cartes terminées (« carte#rareté », validées par l'utilisateur) n'en ont pas non plus, quel que soit leur booster
 // (demandé le 2026-12-09) : Noëlle R4 et R3, Xingqiu R3.
 const VALIDES = new Set(['GCG01B']);
-const TERMINEES = new Set(['GCG01B-C014#4', 'GCG01B-C014#3', 'GCG02B-C022#3', 'GCG02B-C022#4']);
+const TERMINEES = new Set(['GCG01B-C014#4', 'GCG01B-C014#3', 'GCG02B-C022#3', 'GCG02B-C022#4', 'GCG01B-C008#3', 'GCG01B-C008#4']);
 const wipHtml = (card, g) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VALIDES.has(card.set) && !TERMINEES.has(`${card.id}#${g}`)
   ? '<span class="wip" aria-hidden="true">Work in progress</span>' : '';
 

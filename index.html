@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <!-- CSP : seuls nos fichiers s'exécutent ; le script inline du bandeau est autorisé par son empreinte
      (LF tel que servi par GitHub Pages, CRLF pour une copie Windows). Le modifier = recalculer ces empreintes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-PqZ40zX/wvg5/ZbrTS9o6wHsLh+PsOvvpZiUkrabznc=' 'sha256-4X9sWmIx5uYgbTBDJmphPEgYG9v//ojE/n7r/USUtXQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-PqZ40zX/wvg5/ZbrTS9o6wHsLh+PsOvvpZiUkrabznc=' 'sha256-4X9sWmIx5uYgbTBDJmphPEgYG9v//ojE/n7r/USUtXQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<!-- Les adresses relatives partent de la racine de l'appli, même quand l'adresse affichée est celle d'une carte (carte/…). -->
+<base href="./">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f3f6f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1214" media="(prefers-color-scheme: dark)">

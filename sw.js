@@ -1,5 +1,5 @@
 // Hors ligne : réseau d'abord (mises à jour immédiates), cache si pas de connexion.
-const CACHE = 'classeur-tcg-v118';
+const CACHE = 'classeur-tcg-v119';
 const IMG = 'classeur-tcg-img-v35'; // photos des cartes, gardées d'une version à l'autre ; changer le nom si des photos changent
 const MASQUES = 'classeur-tcg-masques-v65'; // masques et calques (.m.webp, .c.webp, calques/, holo/) : changer le nom si des masques changent
 // (à part : refaire les masques ne fait pas retélécharger les photos)
@@ -29,6 +29,13 @@ self.addEventListener('fetch', e => {
       if (res.ok) cache.put(req, res.clone());
       return res;
     }))));
+    return;
+  }
+  // Adresse d'une carte (carte/<numéro>-R<rareté>.html, la page qui porte l'aperçu de son lien) : droit au classeur,
+  // qui l'ouvre, sans passer par le réseau (marche hors ligne).
+  const carte = req.mode === 'navigate' && /\/carte\/([^/]+?)(?:\.html)?$/.exec(path);
+  if (carte) {
+    e.respondWith(Response.redirect(new URL(`../?carte=${encodeURIComponent(carte[1])}`, req.url).href));
     return;
   }
   // La page se range sans sa requête : un lien vers une carte (?carte=…) ne crée pas une copie de la page par carte.

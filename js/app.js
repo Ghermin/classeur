@@ -36,7 +36,39 @@ const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' })
 let store = load();
 let cards = [];       // catalogue fusionné
 let byId = new Map();
-const ui = Object.assign({ q: '', status: 'all', set: '', type: '', char: '', elem: '', region: '', grade: '', sort: 'num' }, loadUi());
+const UI_DEFAULT = { q: '', status: 'all', set: '', type: '', char: '', elem: '', region: '', grade: '', sort: 'num' };
+const ui = Object.assign({}, UI_DEFAULT, loadUi());
+
+// La racine de l'appli (/classeur/). L'adresse affichée, elle, change : filtres dans la requête, carte ouverte dans le
+// chemin (carte/…). Les adresses relatives partent toujours de la racine, grâce au <base> de index.html ; pour une
+// adresse absolue, partir de document.baseURI, jamais de location.href.
+const ROOT = new URL('.', document.baseURI).pathname;
+
+// Les filtres sont dans l'adresse (?serie=GCG01B&element=pyro…) : copier l'adresse partage la vue qu'on regarde.
+const URL_KEYS = { q: 'q', status: 'etat', set: 'serie', type: 'type', char: 'perso', elem: 'element', region: 'region', grade: 'rarete', sort: 'tri' };
+const URL_WORDS = { status: { owned: 'possedees', missing: 'manquantes' }, sort: { name: 'nom', grade: 'rarete' } };
+function filterQuery() {
+  const p = new URLSearchParams();
+  for (const [k, name] of Object.entries(URL_KEYS)) {
+    if (ui[k] && ui[k] !== UI_DEFAULT[k]) p.set(name, URL_WORDS[k]?.[ui[k]] ?? ui[k]);
+  }
+  const q = p.toString();
+  return q ? `?${q}` : '';
+}
+// Un lien avec des filtres montre cette vue-là, à la place de celle gardée sur l'appareil.
+{
+  const p = new URLSearchParams(location.search);
+  if (Object.values(URL_KEYS).some((name) => p.has(name))) {
+    Object.assign(ui, UI_DEFAULT);
+    for (const [k, name] of Object.entries(URL_KEYS)) {
+      if (!p.has(name)) continue;
+      const v = p.get(name).slice(0, 80);
+      const words = URL_WORDS[k];
+      if (!words) ui[k] = v; // (série, personnage… : render() écarte une valeur qui n'existe pas)
+      else ui[k] = Object.keys(words).find((w) => words[w] === v) ?? UI_DEFAULT[k];
+    }
+  }
+}
 
 function load() {
   try {
@@ -76,7 +108,10 @@ function save() {
   store.updated = new Date().toISOString();
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { toast('Impossible d\'enregistrer sur cet appareil (stockage plein ou bloqué).'); }
 }
-function saveUi() { try { localStorage.setItem(KEY_UI, JSON.stringify(ui)); } catch { /* sans gravité */ } }
+function saveUi() {
+  try { localStorage.setItem(KEY_UI, JSON.stringify(ui)); } catch { /* sans gravité */ }
+  if (!cardInUrl()) history.replaceState(history.state, '', baseUrl()); // l'adresse suit les filtres
+}
 
 function rebuild() {
   const map = new Map();
@@ -112,8 +147,8 @@ const bundled = (id, g) => (IMAGES.has(`${id}#${g}`) ? `img/${id.split('-')[0]}/
 // commence son ciel (css/cosmos-*.webp), propre à chaque carte et toujours le même ; --aox, --aoy, où part son arc-en-ciel.
 // R3 / R4 : pour le moment le même effet que les R1 (holo « verre irisé » hors du personnage), sur l'image @2x, sauf
 // les cartes d'AMAZING (ci-dessous).
-const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, location.href).href;
-const FRAME_R2 = new URL('img/cadre-2.webp', location.href).href;
+const maskUrl = (id, g, kind) => new URL(`img/${id.split('-')[0]}/${encodeURIComponent(`${id}(${g})`)}.${kind}.webp`, document.baseURI).href;
+const FRAME_R2 = new URL('img/cadre-2.webp', document.baseURI).href;
 // Holo « amazing » (demandé le 2026-12-08 ; d'après le scan de la vraie carte : tools/amazing.py pour Noëlle R4,
 // tools/amazing_faces.py pour les autres R4 scannées de face) : à la place du holo des R1, la gravure du scan
 // dans la couleur dominante de la carte (pas d'arc-en-ciel), le contour et les traits du personnage, et
@@ -172,7 +207,7 @@ const hasDorure = (id, g) => (g === '3' || g === '4') && IMAGES.has(`${id}#${g}`
 // par carte au lieu de ~1,5 Mo, quatre fois moins de mémoire, la gravure fine un peu moins nette.
 const TEL = matchMedia('(max-width: 640px)');
 const holoPetit = () => TEL.matches || !!(navigator.connection && navigator.connection.saveData);
-const holoUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/holo/${holoPetit() ? 'petit/' : ''}${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
+const holoUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/holo/${holoPetit() ? 'petit/' : ''}${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, document.baseURI).href;
 // Vignettes de la grille (lazy) : hors R2 (leur ciel reste un peu visible au repos), leurs effets sont nuls au repos et elles ne s'inclinent qu'à la souris ; leur
 // masque n'est donc chargé qu'au premier survol (data-fm, posé par le survol de la grille) : rien au doigt.
 function shineAttrs(id, g, { lazy = false } = {}) {
@@ -239,7 +274,7 @@ const wipHtml = (card, g) => SET_BY_ID.get(card.set)?.kind === 'booster' && !VAL
 // publiés (js/calques.js, tools/calques_r1.py à calques_r4.py), chaque calque dans sa couleur ; les cases cochées
 // dans #z-mlist. Ordre d'empilement par rareté : en R2, le personnage et la goutte passent par-dessus le liseré.
 const calquesNoms = (g) => ({ 2: CALQUES_NOMS_R2, 3: CALQUES_NOMS_R34, 4: CALQUES_NOMS_R34 }[g] || CALQUES_NOMS);
-const calqueUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/calques/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, location.href).href;
+const calqueUrl = (id, g, k) => new URL(`img/${id.split('-')[0]}/calques/${encodeURIComponent(`${id}(${g})`)}.${k}.webp`, document.baseURI).href;
 const hasCalques = (id, g) => CALQUES.has(`${id}#${g}`);
 function masksHtml(id, g) {
   const layers = hasCalques(id, g)
@@ -343,7 +378,7 @@ function fillSelect(sel, first, options, value) {
 
 // Filtres en icônes (élément, région) ou en avatars (personnage) : un bouton par valeur, un appui l'active ou
 // l'enlève. Seules les valeurs encore possibles avec les autres filtres sont proposées.
-const ICONS = new URL('img/icones/', location.href).href; // URL absolue : dans une variable CSS, une URL relative partirait de css/
+const ICONS = new URL('img/icones/', document.baseURI).href; // URL absolue : dans une variable CSS, une URL relative partirait de css/
 const icon = (name) => `<i class="ico" style="--ico:url('${ICONS}${name}.webp')" aria-hidden="true"></i>`;
 function fillPick(box, key, options, value) {
   const v = options.some((o) => o.v === value) ? value : '';
@@ -640,24 +675,24 @@ if (typeof window.DeviceOrientationEvent?.requestPermission === 'function') {
 
 let current = null;
 
-// L'adresse de la carte ouverte : ?carte=<numéro>-R<rareté> (ex. ?carte=GCG01B-C005-R4), pour y revenir ou la partager.
-// Dans la requête, pas après un # : l'aperçu d'un lien (Discord, Messenger…) ouvre l'adresse sans ce qui suit le #,
-// et la personne arrivait sur le classeur au lieu de la carte. Les anciens liens (#<numéro>-R<rareté>) s'ouvrent toujours.
-const cardUrl = (id, g) => `${location.pathname}?carte=${id}-R${g}`;
-// L'adresse du classeur, sans carte (les autres paramètres, ajoutés par certaines applis, sont gardés).
-function baseUrl() {
-  const p = new URLSearchParams(location.search);
-  p.delete('carte');
-  const q = p.toString();
-  return location.pathname + (q ? `?${q}` : '');
-}
+// L'adresse de la carte ouverte : carte/<numéro>-R<rareté>.html (ex. carte/GCG01B-C005-R4.html), pour y revenir ou la
+// partager. C'est une vraie page (écrite par tools/apercus.mjs) : elle porte l'aperçu du lien, avec le nom et l'image
+// de la carte, et renvoie ici avec ?carte=<numéro>-R<rareté>, que l'appli ouvre. Un site statique ne peut pas donner
+// un aperçu différent à ?carte=… : il faut une page par carte. Les anciens liens (?carte=…, #<numéro>-R<rareté>)
+// s'ouvrent toujours.
+const cardUrl = (id, g) => `${ROOT}carte/${id}-R${g}.html`;
+// L'adresse du classeur, sans carte : la racine et les filtres.
+const baseUrl = () => ROOT + filterQuery();
 function parseRef(ref) {
   const m = /^(.+)-R([1-4])$/.exec(ref ?? '');
   const c = m && byId.get(m[1]);
   if (!c) return null;
   return { id: c.id, g: c.grades.includes(m[2]) ? m[2] : c.grades[0] };
 }
-const cardInUrl = () => parseRef(new URLSearchParams(location.search).get('carte'));
+function cardInUrl() {
+  const m = location.pathname.startsWith(`${ROOT}carte/`) && /^([^/]+?)(?:\.html)?$/.exec(location.pathname.slice(ROOT.length + 6));
+  return parseRef(m ? m[1] : new URLSearchParams(location.search).get('carte'));
+}
 // Ancien lien : la carte est lue après le #, qui est retiré de l'adresse (la carte s'ouvre ensuite à la nouvelle).
 function takeOldHash() {
   let ref = location.hash.slice(1);
@@ -666,9 +701,11 @@ function takeOldHash() {
   if (h) history.replaceState(null, '', baseUrl());
   return h;
 }
+const TITLE = document.title;
 function setCardUrl(id, g) {
   const url = cardUrl(id, g);
-  if (location.pathname + location.search === url && !location.hash) return;
+  document.title = `${byId.get(id).name} · R${g} · Classeur TCG`; // (le titre que reprend le partage du navigateur)
+  if (location.pathname === url && !location.search && !location.hash) return;
   // Ouvrir une carte ajoute une étape (le retour du navigateur la ferme) ; changer de rareté ou de carte la remplace.
   if (history.state?.card) history.replaceState({ card: true }, '', url);
   else history.pushState({ card: true }, '', url);
@@ -994,6 +1031,7 @@ $('#dlg-zoom').addEventListener('close', () => {
   $('#z-stage')._n = 0;
   gyroEl = null;
   if (dirty) { dirty = false; render(); }
+  if (!$('#dlg-zoom').open) document.title = TITLE;
   // Carte fermée : l'adresse redevient celle du classeur (en revenant sur l'étape ajoutée à l'ouverture) ; sauf si
   // elle a été rouverte entre-temps (avance du navigateur).
   if (cardInUrl() && !$('#dlg-zoom').open) {
@@ -1005,7 +1043,10 @@ $('#dlg-zoom').addEventListener('close', () => {
 addEventListener('popstate', () => {
   const h = takeOldHash() || cardInUrl();
   if (h) { if (!$('#dlg-zoom').open || h.id !== current?.id) openCard(h.id, h.g); else pickGrade(h.g); }
-  else for (const d of document.querySelectorAll('dialog[open]')) closeDialog(d);
+  else {
+    for (const d of document.querySelectorAll('dialog[open]')) closeDialog(d);
+    history.replaceState(history.state, '', baseUrl()); // (les filtres en cours, s'ils ont changé entre-temps)
+  }
 });
 
 // ------------------------------------------------------------------ grille : clics
@@ -1210,8 +1251,9 @@ addEventListener('storage', (e) => {
 
 rebuild();
 render();
-// Lien vers une carte : elle s'ouvre par-dessus le classeur (le retour du navigateur la ferme et y ramène).
-{ const h = takeOldHash() || cardInUrl(); if (h) { history.replaceState(null, '', baseUrl()); openCard(h.id, h.g); } }
+// L'adresse est mise au propre (la racine et les filtres en cours). Lien vers une carte : elle s'ouvre par-dessus le
+// classeur (le retour du navigateur la ferme et y ramène).
+{ const h = takeOldHash() || cardInUrl(); history.replaceState(null, '', baseUrl()); if (h) openCard(h.id, h.g); }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

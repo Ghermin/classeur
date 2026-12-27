@@ -177,13 +177,38 @@ VISAGES = {
     'GCG01B-C008': dict(visage=(640, 400, 860, 610), sourcils=(650, 430, 850, 470),
                         visage_poly=[(655, 470), (700, 440), (790, 440), (850, 470), (845, 530), (800, 585), (760, 605), (720, 590), (670, 540)],
                         peau=[(750, 690, 900, 870), (940, 640, 1040, 720)], cheveux=(500, 240, 880, 640), passepoil=False,
-                        dorure_zones=[(700, 235, 842, 402), (530, 330, 610, 410), (585, 670, 740, 770), (540, 1030, 640, 1110), (1050, 850, 1130, 970), (640, 900, 1040, 1420), (1000, 475, 1050, 530), (590, 1120, 645, 1200)],
-                        foudre=('c1', 'c2'), gravure_scan=True),
+                        dorure_zones=[(700, 235, 845, 402), (530, 330, 610, 410), (800, 545, 860, 625), (585, 680, 715, 775), (685, 860, 765, 945), (540, 1030, 640, 1110), (595, 1130, 640, 1190), (620, 1000, 880, 1335), (880, 870, 1050, 1240), (1050, 870, 1130, 970), (1080, 970, 1150, 1080), (1000, 480, 1055, 530), (800, 1290, 870, 1425)],
+                        foudre=('c1', 'c2'), gravure_scan=True,
+                        # (2026-12-27 : « essaye de faire de la même façon pour les layers de la r4 ») ses calques et ses réglages
+                        # suivent ceux de sa R3 ; cheveux et peau ne sont plus des calques mais des zones sans tissu
+                        dorure_garde=True, sans_dorure=[(765, 1425, 845, 1495)], foudre_pleine=True, sous_texte=True, force_fond=.6,
+                        scintille_devant=True,  # (2026-12-27) l'épée passe au-dessus de la foudre de devant
+                        # (calques de l'utilisateur, 2026-12-27) comme sur la R3 : tissage sur le violet foncé seulement
+                        tissus=('serge', None, 'serge', None, None, None),
+                        contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4},
+                        sans_tissu=[[(381, 951), (390, 951), (425, 924), (429, 914), (421, 907), (451, 884), (460, 841), (445, 832), (459, 824), (472, 833), (461, 877), (467, 878), (488, 853), (495, 857), (609, 774), (579, 710), (574, 710), (574, 717), (584, 740), (556, 727), (530, 702), (489, 770), (494, 770), (508, 751), (543, 769), (596, 765), (601, 771), (593, 777), (493, 781), (484, 774), (456, 811), (450, 803), (439, 801), (475, 753), (475, 749), (467, 748), (462, 707), (476, 638), (484, 701), (492, 721), (490, 729), (497, 727), (527, 686), (514, 668), (506, 646), (504, 597), (522, 518), (530, 500), (538, 495), (550, 464), (569, 465), (573, 469), (575, 492), (597, 529), (608, 531), (633, 563), (656, 578), (665, 575), (657, 544), (666, 534), (666, 527), (657, 515), (655, 490), (663, 477), (683, 470), (692, 481), (720, 474), (727, 482), (726, 499), (730, 502), (742, 498), (761, 500), (778, 490), (791, 471), (798, 471), (809, 486), (804, 505), (805, 547), (815, 546), (839, 505), (879, 520), (915, 523), (988, 485), (1019, 474), (1056, 467), (1087, 473), (1115, 496), (1119, 506), (1113, 538), (1090, 567), (1089, 575), (1106, 577), (1130, 566), (1136, 576), (1130, 623), (1116, 651), (1099, 667), (1075, 677), (1077, 685), (1086, 686), (1108, 681), (1136, 664), (1173, 618), (1192, 573), (1203, 517), (1202, 485), (1210, 475), (1233, 508), (1240, 543), (1248, 543), (1249, 509), (1229, 453), (1221, 449), (1200, 451), (1193, 415), (1161, 393), (1151, 369), (1132, 348), (1116, 347), (1093, 353), (1022, 394), (1008, 350), (1000, 339), (991, 339), (991, 364), (984, 391), (954, 439), (932, 454), (878, 454), (855, 438), (850, 398), (839, 389), (817, 350), (798, 327), (768, 308), (765, 292), (751, 277), (741, 277), (729, 293), (677, 288), (637, 299), (583, 260), (560, 253), (551, 279), (546, 329), (531, 341), (531, 348), (542, 353), (565, 353), (573, 330), (581, 321), (587, 321), (601, 335), (606, 348), (569, 402), (546, 391), (530, 370), (517, 372), (507, 426), (498, 430), (475, 484), (374, 647), (348, 707), (340, 749), (342, 785), (361, 827), (376, 882), (394, 920)], [(750, 263), (749, 269), (775, 289), (803, 318), (823, 347), (830, 349), (819, 319), (813, 274), (803, 243), (789, 242)], [(917, 689), (896, 687), (889, 680), (872, 687), (850, 742), (826, 780), (826, 789), (818, 790), (785, 771), (770, 772), (769, 780), (779, 793), (765, 813), (751, 822), (751, 828), (808, 851), (867, 862), (889, 815), (890, 796), (898, 788), (917, 716)], [(1008, 657), (960, 654), (956, 658), (958, 675), (943, 689), (942, 706), (956, 707), (961, 714), (968, 714), (976, 701), (1006, 692), (1011, 668)], [(674, 576), (676, 584), (687, 593), (689, 603), (719, 607), (730, 602), (728, 595), (682, 575)], [(865, 587), (872, 598), (870, 615), (878, 615), (890, 605), (922, 625), (936, 624), (947, 633), (963, 625), (981, 628), (988, 621), (990, 584), (986, 578), (972, 579), (954, 568), (933, 573), (941, 568), (941, 562), (924, 553), (915, 556), (909, 549), (872, 564)]]),
     'GCG01B-C008#3': dict(visage=(720, 400, 950, 615), sourcils=(730, 420, 940, 460),
+                          # (2026-12-27) tissus : par couleur de vêtement, de la plus sombre à la plus claire : le tissage seulement
+                          # sur le violet foncé (le plus sombre du corsage et les gants ; les pans de la robe, la manche, la traîne) ;
+                          # rien sur les collants, la doublure bleue, les manchettes et les voiles clairs
+                          tissus=('serge', None, 'serge', None, None, None),
                           visage_poly=[(735, 460), (790, 425), (900, 430), (945, 470), (940, 530), (890, 585), (835, 610), (790, 590), (745, 535)],
                           peau=[(640, 600, 760, 720), (500, 880, 700, 1200), (1020, 620, 1150, 1030), (760, 560, 850, 620)], cheveux=(590, 210, 1000, 640), passepoil=False,
-                          dorure_zones=[(880, 250, 990, 420), (630, 290, 700, 350), (570, 640, 680, 760), (900, 620, 1000, 720), (700, 820, 930, 1000), (690, 1140, 1100, 1420), (60, 1040, 300, 1400), (660, 1070, 760, 1200)],
-                          foudre=('c1', 'c2'), gravure=dict(style='foudre')),
+                          # (2026-12-27 : « ajoute les dorures sur ses vetements » : tout l'or relevé est gardé, `dorure_garde`)
+                          dorure_zones=[(810, 220, 1000, 430), (630, 290, 700, 350), (540, 620, 695, 770), (900, 600, 1060, 730), (700, 800, 945, 1010), (690, 1000, 1110, 1425), (110, 1040, 300, 1400), (640, 1030, 900, 1170)],
+                          dorure_garde=True, sans_dorure=[(770, 1428, 840, 1492)],
+                          foudre=('c1', 'c2'), gravure=dict(style='foudre'),
+                          # calques de l'utilisateur (2026-12-27) : « Montagnes » (c3), contour léger et brillance atténuée,
+                          # comme les arbres de Chongyun ; `sans_tissu` : ce qui n'est pas du tissu dans son « Personnage »
+                          # (les cheveux, l'épée dans son dos, la garde de celle qu'elle tient), sans toucher à ses calques
+                          contour_decor={'c3': dict(force=.6, large=3.0)}, decor_force={'c3': .4},
+                          # (2026-12-27) foudre_pleine : ses éclairs sont tracés avec leur aura, la brillance suit la clarté
+                          # imprimée dedans (le clair brille, l'aura non ; ni bordure ni double contour) ; sous_texte : les effets passent sous le texte, reposé par-dessus ;
+                          # force_fond : la gravure du ciel moins visible
+                          foudre_pleine=True, sous_texte=True, force_fond=.75,
+                          sans_tissu=[[(948, 259), (939, 253), (932, 254), (901, 271), (877, 248), (841, 228), (836, 230), (841, 233), (837, 242), (831, 238), (831, 245), (867, 282), (807, 265), (766, 270), (736, 236), (702, 215), (698, 200), (673, 198), (665, 201), (614, 280), (572, 400), (557, 432), (513, 493), (488, 512), (450, 531), (341, 568), (312, 582), (263, 616), (203, 670), (172, 681), (111, 727), (86, 755), (83, 782), (90, 805), (113, 828), (148, 850), (198, 860), (276, 863), (290, 867), (306, 878), (308, 887), (304, 899), (298, 906), (284, 912), (230, 914), (200, 906), (191, 911), (196, 922), (226, 939), (260, 945), (296, 943), (329, 931), (373, 907), (389, 894), (389, 887), (375, 871), (332, 838), (311, 784), (340, 792), (374, 791), (390, 795), (435, 789), (434, 803), (437, 806), (439, 801), (453, 799), (455, 780), (452, 774), (522, 707), (545, 670), (558, 634), (563, 582), (600, 525), (623, 453), (625, 458), (635, 463), (633, 469), (640, 469), (650, 486), (650, 478), (665, 490), (666, 479), (687, 526), (719, 566), (696, 550), (732, 590), (736, 585), (745, 596), (748, 590), (769, 595), (771, 592), (747, 573), (743, 565), (748, 553), (729, 533), (731, 525), (751, 529), (757, 524), (741, 512), (737, 503), (738, 475), (728, 467), (724, 454), (726, 442), (758, 429), (767, 434), (767, 439), (755, 447), (775, 450), (786, 445), (803, 460), (802, 478), (820, 472), (833, 461), (838, 463), (834, 474), (846, 476), (849, 474), (847, 466), (865, 449), (874, 449), (872, 439), (882, 419), (887, 417), (894, 432), (899, 486), (881, 539), (864, 560), (851, 559), (799, 590), (797, 613), (802, 619), (824, 620), (823, 631), (832, 637), (842, 638), (841, 658), (877, 672), (882, 671), (898, 618), (912, 620), (921, 640), (934, 640), (937, 645), (940, 642), (939, 627), (929, 608), (927, 561), (930, 545), (947, 517), (957, 490), (962, 464), (962, 413), (957, 409), (955, 415), (945, 413), (934, 404), (929, 390), (930, 370), (926, 355), (913, 329), (892, 300), (896, 290), (905, 290), (932, 329), (934, 342), (943, 347), (944, 332), (946, 335), (953, 326)],
+                                      [(635, 395), (660, 480), (575, 635), (540, 740), (515, 825), (475, 835), (490, 875), (445, 945), (385, 962), (440, 780), (445, 780), (560, 600)],
+                                      [(240, 1195), (285, 1098), (338, 1148), (298, 1262), (345, 1250), (338, 1385), (252, 1390)]]),
     'GCG02B-C022': dict(visage=(740, 390, 920, 610), sourcils=(765, 395, 915, 462), peau=[(670, 430, 765, 640)], plis=570, sol=1420,
                         # pas de tissu (TISSAGE) : les cheveux (le bleu sombre dans ce rectangle), le livre, la main
                         cheveux=(590, 220, 1010, 580), livre=[(860, 520), (1080, 455), (1140, 600), (1120, 700), (960, 770), (870, 640)],
@@ -553,7 +578,52 @@ def imprime_dessus():
         d = cv2.imdecode(np.fromfile(str(q), np.uint8), cv2.IMREAD_UNCHANGED)
         d = d[..., 3] if d.ndim == 3 and d.shape[2] == 4 else d if d.ndim == 2 else d[..., 0]
         nom = np.minimum(cv2.dilate((nom > .02).astype(np.float32), np.ones((25, 25), np.uint8)), cv2.resize(d, (W, H)).astype(np.float32) / 255)
+    else:
+        # la plaque d'une R3, au ras de son bord (relevé le 2026-12-27 sur Keqing R3 : « il y a une bordure étrange autour
+        # de la nameplate » : le bord flou du calque, élargi puis doublé, laissait 5 à 8 px sans gravure tout autour, sur
+        # toutes les R3) ; ses deux pointes, que le calque coupe, sont prolongées de 5 px à l'horizontale
+        net = np.clip((nom - .4) / .2, 0, 1)
+        pointes = cv2.dilate(net, np.ones((1, 11), np.uint8))
+        ys = np.flatnonzero(net.max(1) > .5)
+        if len(ys):
+            m = (ys[0] + ys[-1]) // 2
+            pointes[:m - 14] = 0
+            pointes[m + 15:] = 0
+            net = np.maximum(net, pointes)
+        return np.maximum(cv2.dilate(np.maximum(am.calque('pv'), am.calque('icones')), np.ones((5, 5))), net / 2 + (net > .99) / 2)
     return cv2.dilate(np.maximum.reduce([am.calque('pv'), nom, am.calque('icones')]), np.ones((5, 5)))
+
+
+def sans_texte(f, perso, dessus, dessous):
+    """L'illustration sous le texte, reconstituée pour le calcul des effets (jamais publiée ; demandé le 2026-12-27 sur
+    Keqing R3 : « tu peux prolonger les effets même derrière le texte comme il repasse devant après ») : sous les lettres
+    et leur liseré (`texte.webp` de tools/texte_encre.py), chaque calque dessiné est prolongé par ses propres couleurs,
+    prises de plus en plus loin ; rien ne bave d'un calque sur l'autre."""
+    q = am.ROOT / 'img' / am.CARTE[:6] / 'holo' / f'{am.CARTE}({am.RARETE}).texte.webp'
+    if not q.exists():
+        return f
+    t = cv2.imdecode(np.fromfile(str(q), np.uint8), cv2.IMREAD_UNCHANGED)[..., 3]
+    t = cv2.dilate((cv2.resize(t, (W, H)) > 40).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))  # (le halo blanc des lettres compris)
+    effets_elements.SOUS_TEXTE['t'] = t
+    y0 = max(int(np.flatnonzero(t.any(1))[0]) - 200, 0)
+    ou = np.where(dessus > 0, 3, np.where(perso > 0, 2, np.where(dessous > 0, 1, 0)))[y0:]
+    src, tz, out = f[y0:].astype(np.float32), t[y0:], f.copy()
+    res = src.copy()
+    for i in range(4):
+        z = ou == i
+        reste = z & (tz > 0)
+        ok = (z & (tz == 0)).astype(np.float32)
+        for s in (3, 6, 12, 25, 50, 100):
+            if not reste.any():
+                break
+            p = cv2.GaussianBlur(ok, (0, 0), s)
+            c = cv2.GaussianBlur(src * ok[..., None], (0, 0), s) / (p[..., None] + 1e-6)
+            ici = reste & (p > .12 if s < 100 else p > 1e-4)
+            res[ici] = c[ici]
+            reste &= ~ici
+    doux = cv2.GaussianBlur(res, (0, 0), 2)
+    out[y0:] = np.clip(np.where(tz[..., None] > 0, doux, src), 0, 255).astype(np.uint8)
+    return out
 
 
 def calques_dessin():
@@ -636,6 +706,14 @@ def calques_dessin():
     texture_decor = np.zeros_like(perso)
     for i in textur:
         texture_decor |= lit(i)
+    if VISAGES.get(CLE, {}).get('scintille_devant') and scintille.any():
+        # l'épée passe au-dessus du décor de devant (Keqing R4, 2026-12-27 : « l'épée de Keqing doit passer au-dessus
+        # de la foudre ») : le calque de foudre, tracé de part et d'autre de la lame, mordait de 2 ou 3 px sur son
+        # bord ; rangé au-dessus du personnage, il effaçait là le contour de l'épée, qui semblait passer dessous. Le
+        # décor s'arrête à 4 px de la lame : ni texture, ni lueur, ni bord de foudre sur elle, et son contour est entier
+        lame = cv2.dilate(scintille, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+        dessus, trace_dessus, texture_decor = dessus & (1 - lame), trace_dessus & (1 - lame), texture_decor & (1 - lame)
+        DECOR_TRACE[(am.CARTE, am.RARETE)] = DECOR_TRACE[(am.CARTE, am.RARETE)] & (1 - lame)
     # pièce par pièce (Chongyun R3, demandé le 2026-12-11) : les talismans (`fantome` de VISAGES : par calque de
     # décor, un point dans chacun) sont du décor texturé, sans glace (la lueur de leur bord, fantome) ; dans un calque en
     # glace, les petites pièces rondes (`petits` : flocons, boules de neige) ne sont pas texturées : elles brillent
@@ -1065,6 +1143,8 @@ def tissage(f, perso, sans_texture, pas=6.0):
         pas_tissu |= cv2.morphologyEx((z & ((lab_f[..., 2] - 128 < -6) | (lab_f[..., 0] < 90))).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
         if v.get('cheveux_pleins'):  # (des cheveux très clairs, presque blancs par endroits : tout le rectangle)
             pas_tissu |= z
+    for poly in v.get('sans_tissu', ()):  # (des morceaux du personnage donnés en polygones : Keqing R3, 2026-12-27)
+        cv2.fillPoly(pas_tissu, [np.array(poly, np.int32)], 1)
     if 'livre' in v:
         cv2.fillPoly(pas_tissu, [np.array(v['livre'], np.int32)], 1)
     if 'main' in v:
@@ -1089,7 +1169,79 @@ def tissage(f, perso, sans_texture, pas=6.0):
     fil = lambda t: np.sin(np.pi * t) ** .8
     # le fil de chaîne, vu sur toute sa longueur visible, s'arrondit aussi à ses bouts (là où il plonge)
     t = np.where(chaine_dessus, fil(fv) * (.75 + .25 * fil(fu)), .7 * fil(fu) * (.75 + .25 * fil(fv)))
+    if VISAGES.get(CLE, {}).get('tissus'):
+        t = tissus_par_couleur(f, dans, u, v, t, VISAGES[CLE]['tissus'])
     return (np.clip(t, 0, 1) * cv2.GaussianBlur(dans.astype(np.float32), (0, 0), 1.5)).astype(np.float32)
+
+
+def tissus_par_couleur(f, dans, u, v, serge, ordre):
+    """Un tissu par couleur de vêtement (Keqing R3, 2026-12-27 : « fais des textures différentes sur les vêtements selon
+    leur couleur, là on dirait une seule texture utilisée partout sur ses habits »), comme Noëlle, dont la robe rouge,
+    la jupe noire et le tablier ont chacun leur gravure. Les vêtements sont rangés par couleur imprimée (k-moyennes en
+    Lab sur l'illustration lissée, autant de classes que de motifs dans `ordre`, de la plus sombre à la plus claire ;
+    chaque point prend la classe majoritaire autour de lui, les miettes vont à leur voisine) ; chaque classe a son
+    motif, dans le sens de la pièce (u : le long de la chaîne, v : en travers, en pas de fil) :
+      resille   deux réseaux de fils fins croisés en losanges (des collants)
+      serge     le sergé 2/1 de tissage() (des côtes en diagonale)
+      chevrons  des côtes en diagonale qui changent de sens tous les quatre fils (un tissu à chevrons)
+      satin     des fils fins et serrés, tous dans le sens de la pièce
+      toile     une armure toile : un fil dessus, un fil dessous, en damier
+      cotes     de larges côtes arrondies en travers de la pièce, séparées d'un fil fin (du côtelé, des volants)
+    Tous ramenés à la même clarté moyenne : aucun vêtement n'est plus terne qu'un autre. `None` : pas de texture sur
+    cette couleur (redit le même jour : « plutôt ceci : pas de texture sur les tights, ni sur les manchettes et voiles
+    clairs, mets une texture seulement sur les parties purple foncé des vêtements »)."""
+    fil = lambda t: np.sin(np.pi * np.mod(t, 1.0)) ** .8
+    i, j = np.floor(u), np.floor(v)
+    k = np.floor(u / 4.0)
+    d = np.where(np.mod(k, 2) == 0, u - 4.0 * k, 4.0 - (u - 4.0 * k))
+    motifs = {
+        'serge': serge,
+        'resille': np.maximum(fil((u + v) / 2.2), fil((u - v) / 2.2)) ** 3.0,
+        'chevrons': fil((v + d) / 1.5) ** 1.6,
+        'satin': fil(v * 1.5) ** 1.3 * (.8 + .2 * fil(u / 5.0)),
+        'toile': np.where(np.mod(i + j, 2) == 0, fil(v) * (.55 + .45 * fil(u)), .62 * fil(u) * (.55 + .45 * fil(v))) ** 1.2,
+        'cotes': np.maximum(fil(u / 2.5) ** .6, .0) * (.85 + .15 * fil(v * 1.5)),
+    }
+    lab = cv2.cvtColor(cv2.bilateralFilter(f, 9, 40, 7), cv2.COLOR_BGR2LAB).astype(np.float32)
+    z = lab[dans > 0] * np.float32([1, 1.5, 1.5])  # (la teinte compte plus que la clarté : les collants bruns, le corsage violet)
+    cv2.setRNGSeed(3)
+    _, lbl, cen = cv2.kmeans(z, len(ordre), None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 80, .05), 5, cv2.KMEANS_PP_CENTERS)
+    rang = np.argsort(np.argsort(cen[:, 0]))
+    cl = np.full((H, W), -1, np.int32)
+    cl[dans > 0] = rang[lbl.ravel()]
+    votes = np.stack([cv2.GaussianBlur((cl == n).astype(np.float32), (0, 0), 4) for n in range(len(ordre))], 2)
+    cl = np.where(dans > 0, np.argmax(votes, 2), -1)
+    for _ in range(2):
+        for n in range(len(ordre)):
+            _, cc, st, _ = cv2.connectedComponentsWithStats((cl == n).astype(np.uint8), 4)
+            petits = np.isin(cc, np.nonzero(st[:, 4] < 500)[0]) & (cc > 0)
+            if petits.any():
+                w = votes.copy()
+                w[..., n] = -1
+                cl = np.where(petits, np.argmax(w, 2), cl)
+    out = np.zeros((H, W), np.float32)
+    cible = float(serge[dans > 0].mean())
+    for n, nom in enumerate(ordre):
+        m = cl == n
+        if nom and None in ordre:
+            # (à côté de vêtements sans texture : pas de filet de tissu le long de leurs traits, que l'ombre du trait
+            # range dans une couleur sombre : seulement les morceaux d'au moins 9 px de large et 2500 px)
+            gros = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+            m = m & (cv2.dilate(gros, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0)
+            _, cc, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), 8)
+            m = np.isin(cc, np.nonzero(st[:, 4] >= 2500)[0]) & (cc > 0)  # (et d'au moins 2500 px)
+        if m.any() and nom:
+            mo = np.clip(motifs[nom], 0, 1)
+            out[m] = np.clip(mo[m] * cible / max(float(mo[m].mean()), 1e-3), 0, 1)
+            print(f'  tissu « {nom} » : {int(m.sum())} px, Lab ({cen[np.argmax(rang == n), 0] * 100 / 255:.0f}, {cen[np.argmax(rang == n), 1] / 1.5 - 128:.0f}, {cen[np.argmax(rang == n), 2] / 1.5 - 128:.0f})')
+    ap = os.environ.get('TISSUS_APERCU')
+    if ap:  # (un dossier : la carte des classes et les motifs, pour régler)
+        pal = np.uint8([(40, 40, 40), (160, 60, 120), (220, 120, 60), (60, 200, 220), (200, 230, 120), (240, 240, 240), (90, 90, 250)])
+        vis = np.zeros((H, W, 3), np.uint8)
+        vis[cl >= 0] = pal[cl[cl >= 0] % len(pal)]
+        cv2.imwrite(os.path.join(ap, 'tissus-classes.png'), cv2.resize(np.hstack([f, vis]), None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA))
+        cv2.imwrite(os.path.join(ap, 'tissus-motifs.png'), (np.clip(out, 0, 1) * 255).astype(np.uint8))
+    return out
 
 
 def lignes_paralleles(zone, lam):
@@ -1897,6 +2049,9 @@ def lineart_texture(f, ct, tr, perso, vis, lam, libre, scintille=None, tissu=Non
                 yy_t = int(np.flatnonzero(lbl_t[:, x_t] == i_t)[0])
                 trous_o[lbl_o[yy_t, max(x_t - 1, 0)]] += 1
         ok_o = (st_o[:, 4] >= 220) & (part_g < .35) & (bord_o < .42 * st_o[:, 4]) & (trous_o <= st_o[:, 4] / 2500)
+        if v.get('dorure_garde'):
+            # (une carte dont l'or a été regardé à la main : tout est gardé, sauf les miettes)
+            ok_o = st_o[:, 4] >= 120
         ok_o[0] = False
         print(f'  dorures : {int(ok_o.sum())} ornement(s) gardé(s) sur {n_o - 1}')
         if CLE in AUTO or CLE.startswith('GCG01B-C003'):
@@ -2600,6 +2755,9 @@ def fais(carte, refaire):
         dessus = decor = texture_decor = np.zeros((H, W), np.uint8)
     autres = imprime_dessus()
     imprime = np.clip(np.maximum(cv2.dilate(am.calque('texte'), np.ones((5, 5))), autres) * 2, 0, 1)
+    if dessin is not None and VISAGES.get(CLE, {}).get('sous_texte'):
+        f = sans_texte(f, perso, dessus, dessous)
+        imprime = np.clip(autres * 2, 0, 1)
     libre = 1 - imprime
     fond = (1 - cv2.dilate(perso, np.ones((25, 25), np.uint8))).astype(np.float32)
 
@@ -2934,7 +3092,7 @@ def fais(carte, refaire):
                 z_e = (texture_decor & (dessus if dev else 1 - dessus)).astype(np.uint8)
                 if not z_e.any():
                     continue
-                t_, l_, p_ = effets_elements.effet(f, z_e, coupe if dev else coupe | perso | dessus, lam, st_d, zi_e, phase_de_la_foudre(z_e), 29 if dev else 13)
+                t_, l_, p_ = effets_elements.effet(f, z_e, coupe if dev else coupe | perso | dessus, lam, st_d, zi_e, phase_de_la_foudre(z_e), 29 if dev else 13, pleine=('devant' if dev else 'derriere') if VISAGES.get(CLE, {}).get('foudre_pleine') else None)
                 # deux plans (2026-12-26 : « bien dissocier le personnage des effets […] surtout au niveau des premiers
                 # plans et arrière plan ») : ce qui passe devant brille à plein, ce qui est derrière lui plus doucement
                 recul = 1.0 if dev else (.72 if (texture_decor & dessus).any() else .92)
@@ -3059,16 +3217,18 @@ def fais(carte, refaire):
         # le fond d'une carte relevée d'office : la même maille d'hexagones, avec le motif de son élément au centre
         l_m, foil_mos = maille_glyphe(lam, **VISAGES[CLE]['maille'])
         g_fond = l_m * libre * (1 - dans_perso) * sans_decor
-    if VISAGES.get(CLE, {}).get('gravure'):
+    scene = textures_scene.scene_de(f'{am.CARTE}#{am.RARETE}')
+    if scene or VISAGES.get(CLE, {}).get('gravure'):
         # le fond d'après le décor (2026-12-11 : « on veut pas des hexagones partout, mais une gravure qui fait sens
         # avec le décor et la carte ») : les formes de l'illustration en secteurs, le motif de l'élément entre elles
         # (2026-12-22 : « les textures du fond des personnages doivent matcher avec ce qu'il se passe sur la carte, la
         # direction, les points de fuite, les zones highlights des attaques » : la scène de la carte, si elle est décrite
         # dans tools/textures_scenes.json)
-        scene = textures_scene.scene_de(f'{am.CARTE}#{am.RARETE}')
+        # (une scène passe avant la gravure relevée sur le scan : 2026-12-27, « que les textures soient bien géométriques
+        # sur toutes les cartes pour le décor » ; le relevé brouillon reste dans le cache)
         if scene:
             import zlib
-            l_m, foil_mos = textures_scene.texture(f, perso, decor, texture_decor, lam, scene, zlib.crc32(CLE.encode()))
+            l_m, foil_mos = textures_scene.texture(f, perso, decor, texture_decor, lam, scene, zlib.crc32(CLE.encode()), autres)
             print(f"  fond : gravure d'après la scène, « {scene['m']} », traits de {lam:.1f} px")
         else:
             l_m, foil_mos = gravure_decor(f, perso, decor, lam, **VISAGES[CLE]['gravure'])
@@ -3082,7 +3242,7 @@ def fais(carte, refaire):
         l_m, foil_mos = stalactites(lam, **VISAGES[CLE]['stalactites'])
         g_fond = l_m * libre * (1 - dans_perso) * sans_decor
     # (seulement sans les scans : avec eux, la gravure vient d'être relue, plus haut)
-    gardee = gravure_gardee() if VISAGES.get(CLE, {}).get('gravure_scan') and du_scan is None and src is not None else None
+    gardee = gravure_gardee() if VISAGES.get(CLE, {}).get('gravure_scan') and du_scan is None and src is not None and not scene else None
     if gardee is not None:
         # la gravure relevée sur le scan de la carte, adaptée à ses nouveaux calques (2026-12-11) : comblée par la
         # texture voisine là où elle manque (l'ancien personnage, les anciens traits du décor), retirée sous le
@@ -3169,6 +3329,11 @@ def fais(carte, refaire):
         # gris moyen, 0,5, la différence restait presque constante : la texture ne réagissait plus à la souris ni à
         # l'inclinaison, relevé le 2026-12-09)
         foil = foil * (1 - dans_perso)
+        if FOND_SEUL and 'sans_effet' not in VISAGES.get(CLE, {}):
+            # (--fond : la gravure et son foil sont finis ici ; le lineart et les dorures n'y touchent pas)
+            am.sauve(g_fond * VISAGES.get(CLE, {}).get('force_fond', 1.0), 'gravure')
+            am.sauve(foil, 'gravure-foil')
+            return
         print(f'  personnage : texture tissu pleine, à {FORCE_TISSU:.0%}, un seul niveau de foil')
         # pas d'éclat métallique sur le tissu (essayé le 2026-12-09, « très légère » puis « un peu de brillance », puis
         # retiré à la demande : « finalement retire le shiny sur ses vêtements »)
@@ -3287,7 +3452,11 @@ def fais(carte, refaire):
                 if q.exists():
                     q.unlink()
     else:
+        g_fond = g_fond * VISAGES.get(CLE, {}).get('force_fond', 1.0)
         am.sauve(g_fond, 'gravure')
+        if FOND_SEUL:
+            am.sauve(foil, 'gravure-foil')
+            return
     if CLE in CHEVRONS:
         # la gravure du ciel seule (demandé le 2026-12-09 : la lumière des rayons « uniquement sur la texture du
         # background dans le ciel ») : le masque du calque .am-pl
@@ -3391,11 +3560,17 @@ def note_amazing(carte, valeur):
             pass
 
 
+FOND_SEUL = False  # (--fond : n'écrit que la gravure du fond et son foil, les autres masques restent tels quels)
+
+
 def main():
+    global FOND_SEUL
     ap = argparse.ArgumentParser()
+    ap.add_argument('--fond', action='store_true', help='ne refait que la gravure du fond (gravure, gravure-foil)')
     ap.add_argument('cartes', nargs='*', help='cartes à faire (toutes par défaut) : clé de CARTES ou « <carte>(<r>) »')
     ap.add_argument('--refaire', action='store_true', help='relit les scans (recalage, gravure)')
     args = ap.parse_args()
+    FOND_SEUL = args.fond
     am.doux()
     for c in args.cartes or CARTES:
         if len(args.cartes) > 1:

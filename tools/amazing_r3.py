@@ -122,6 +122,8 @@ def maille_r4():
     maille, sont écartées ; les lignes restent nettes). Gardée dans tools/.cache/amazing/<carte>.maille-r4.png."""
     out = am.CACHE / f'{am.CARTE}.maille-r4.png'
     src = am.ROOT / 'tools' / '.cache' / 'masques' / f'{am.CARTE}(4).holo.gravure.png'
+    scan = src.with_name(f'{am.CARTE}(4).scan.gravure.png')  # (la gravure du scan, gardée par noelle_hexagones.py)
+    src = scan if scan.exists() else src
     if out.exists() and out.stat().st_mtime > src.stat().st_mtime:
         return cv2.imread(str(out), 0).astype(np.float32) / 255
     g = cv2.imread(str(src), 0).astype(np.float32) / 255

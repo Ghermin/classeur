@@ -12,6 +12,8 @@ import numpy as np
 
 H, W = 1920, 1376
 _trait = lambda d: np.clip((np.cos(2 * np.pi * d) - .35) / .5, 0, 1)
+from textures_scene import eclairs
+
 _TRI = lambda t: 2 * np.abs(t - np.floor(t + .5))
 
 
@@ -46,13 +48,45 @@ def facettes(zone, zones_imprimees, rng, pas):
     return inv
 
 
-def effet(f, zone, plein, lam, style, zones_imprimees, parcours, graine):
+SOUS_TEXTE = {}  # où l'illustration a été reconstituée sous le texte (amazing_faces.sans_texte), par la carte en cours
+
+
+def foudre_pleine(f, zone, plein, lam, devant):
+    """La foudre de Keqing (2026-12-27 : « il faut que les parties claires soient shiny et pas les parties sombres de la
+    foudre ») : la brillance suit la clarté imprimée, partout dans la forme dessinée : pleine sur le clair, rien sur
+    l'aura violette, à moitié sur les éclairs sombres de derrière, en dégradé entre les deux. Donc ni ligne au bord ni au milieu (« fix les
+    doubles contours en haut »), et le clair est rempli jusqu'aux pointes (« la foudre va pas bien remplir tout en bas à
+    droite »). Dedans, de fines hachures brisées, droites. Rend (texture, lumière)."""
+    L = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .8), cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32) / 2.55
+    # la limite du clair (L) : devant, l'aura est à 64-77 et l'éclair à plus de 90 ; derrière, 15-45 et 60 et plus
+    bas, haut = (77, 90) if devant else (46, 64)
+    c = np.clip((L - bas) / (haut - bas), 0, 1) * zone
+    clair = cv2.GaussianBlur(c, (0, 0), 1.0)
+    if 't' in SOUS_TEXTE:
+        # (sous le texte et entre ses lignes, la couleur n'est qu'approchée : un dégradé plus large)
+        w = cv2.GaussianBlur(cv2.dilate(SOUS_TEXTE['t'], np.ones((25, 25), np.uint8)).astype(np.float32), (0, 0), 6)
+        large = cv2.GaussianBlur(c, (0, 0), 7) / (cv2.GaussianBlur(zone.astype(np.float32), (0, 0), 7) + 1e-3)
+        clair = clair * (1 - w) + np.clip(large * 1.5 - .25, 0, 1) * w
+    if not devant:
+        # (les éclairs sombres du haut : un peu quand même, « mets un peu de shiny dans la foudre en haut », puis « un
+        # peu plus brillant la foudre du layer décor back » : plancher de .5 à .62, et l'ensemble à 120 %, ce qui
+        # rattrape une part du recul des effets de derrière)
+        clair = np.clip(np.maximum(clair, .62) * 1.2, 0, 1.2)
+    clair = clair * cv2.GaussianBlur(zone.astype(np.float32), (0, 0), .7)
+    lg = _trait(eclairs(688, 960, -24, large=46.0, haut=9, lam=lam)[0] / lam)
+    return np.clip(.95 * clair * (.74 + .26 * lg), 0, 1), np.clip(.9 * clair * (.6 + .4 * lg), 0, 1)
+
+
+def effet(f, zone, plein, lam, style, zones_imprimees, parcours, graine, pleine=None):
     """`zone` : les formes ; `plein` : ce qui les prolonge sans être leur bord (le personnage devant elles, le texte, les
     icônes) ; `parcours` : la phase le long de chaque forme (phase_de_la_foudre). Rend (texture 0 à 1, lumière 0 à 1 :
     là où passe la lumière qui bouge, sa phase 0 à 1)."""
     rng = np.random.default_rng(graine)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     zone = zone.astype(np.uint8)
+    if pleine is not None:  # (la foudre pleine de Keqing : « devant » ou « derriere »)
+        t, lu = foudre_pleine(f, zone, plein, lam, pleine == 'devant')
+        return t.astype(np.float32), lu.astype(np.float32), parcours.astype(np.float32)
     lab = cv2.cvtColor(cv2.GaussianBlur(f, (0, 0), .8), cv2.COLOR_BGR2LAB).astype(np.float32)
     q = np.percentile(lab[..., 0][zone > 0], [30, 99])
     clair = np.clip((lab[..., 0] - q[0]) / (q[1] - q[0] + 1e-6), 0, 1)

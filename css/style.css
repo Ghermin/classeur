@@ -566,6 +566,9 @@ select:focus { outline: 0; border-color: var(--pg-accent); }
   -webkit-mask-position: var(--x0) var(--y0), var(--x1) var(--y0), var(--x0) var(--y1), var(--x1) var(--y1);
   mask-position: var(--x0) var(--y0), var(--x1) var(--y0), var(--x0) var(--y1), var(--x1) var(--y1);
 }
+/* (pas sur les R3, demandé le 2026-12-27 : « sur les r3 l'effet doré nameplate n'a pas besoin de contour noir, on voit
+   déjà bien » : leurs lettres sont sur une plaque crème) */
+.cf.big.dor.g3 .am-no { display: none; }
 .cf.big.am .am-gr {
   /* comme le « reverse holo » de poke-holo.simey.me (demandé le 2026-12-08 ; sa technique, pas son code) : un anneau de
      lumière autour du pointeur (clair au centre, sombre à mi-distance, clair au loin) adouci sur une diagonale

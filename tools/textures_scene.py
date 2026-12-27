@@ -7,12 +7,22 @@ avec ce qu'il se passe sur la carte, la direction, les points de fuite, les zone
 Le vocabulaire est celui des gravures relevées sur les vraies cartes : des morceaux de 45 à 90 px rayés de lignes droites
 ou d'arcs, qui se touchent sans filet entre eux ; les traits imprimés de l'illustration (arbres, rochers, murs) restent
 sans gravure, on les lit donc à travers. Ce qui est propre à chaque carte est dans tools/textures_scenes.json :
-  m       le motif : rayons, cercles, spirale, eclats, mosaique, losanges, hexa, zigzag, flammes, flot
+  m       le motif : rayons, cercles, spirale, eclats, mosaique, losanges, hexa, zigzag, flammes, eclairs, anneaux, diaphragme
+  base, lames (diaphragme, Keqing R4 et R3) rayon du cercle de base ; une ligne par lame : [début, normale, large, phase]
+  origine (diaphragme) le centre pour lequel les lames ont été relevées, quand `c` le met ailleurs (Keqing R3)
+  large, dec  (anneaux, Keqing R4) la largeur des anneaux en px et leur phase
   c       son centre : le point de fuite, d'où part l'attaque, la lune, l'orbe… (repère 1376 × 1920)
   e, t    (cercles, spirale) aplatissement de l'ellipse et son inclinaison en degrés : une onde au sol, vue de biais
-  sens    (mosaique, losanges, flot…) la direction du mouvement, en degrés (0 : vers la droite, 90 : vers le bas)
+  sens    (mosaique, losanges, eclairs…) la direction du mouvement, en degrés (0 : vers la droite, 90 : vers le bas)
   f       les zones de lumière : [x, y, rayon, genre] ; genre « r » : un éclat qui rayonne, « c » : des anneaux
-  halo    largeur du halo de lignes qui longe les effets de l'élément (px ; 34 par défaut, 0 : pas de halo)
+  un      (Keqing R3) des bandes d'un seul tenant, du centre au bord de la carte
+  bandes  (Keqing R3) [a, b, c] : les niveaux de reflet des bandes, tour à tour. Toutes les lignes sont gravées pareil ;
+          ce sont les bandes qui s'allument l'une après l'autre, à bord net, « comme les hexagones de Noëlle ». Trois
+          niveaux bien écartés : il y a toujours des bandes allumées (à deux, elles s'éteignaient ensemble)
+textures soient bien géométriques sur toutes les cartes pour le décor, car des fois c'est étrange ». Retirés ce jour-là :
+le halo de lignes qui longeait les effets de l'élément (« pourquoi il y a des contours de gravure de fond autour de la
+foudre ? faut jamais faire ça » : la gravure du fond passe tout droit derrière les effets, elle ne les contourne jamais), les lignes ondulées de « flot », les bras cassés de « spirale »,
+les morceaux irréguliers de « mosaique ».
 Appelé par amazing_faces.py (`gravure=dict(style='scene')`)."""
 import json
 from pathlib import Path
@@ -42,6 +52,17 @@ def _hash(a, n, graine):
     h = (h * 2246822519) & 0xffffffff
     h ^= h >> 13
     return (h % n).astype(np.int32)
+
+
+def _facettes(cel, ang, X, Y):
+    """Des lignes droites dans chaque cellule : son sens est celui de `ang` (radians) en son milieu."""
+    ids, inv = np.unique(cel, return_inverse=True)
+    inv = inv.reshape(cel.shape)
+    nb = np.bincount(inv.ravel())
+    c2, s2 = np.bincount(inv.ravel(), np.cos(2 * ang).ravel()) / nb, np.bincount(inv.ravel(), np.sin(2 * ang).ravel()) / nb
+    a = (.5 * np.arctan2(s2, c2))[inv]
+    mx, my = (np.bincount(inv.ravel(), X.ravel()) / nb)[inv], (np.bincount(inv.ravel(), Y.ravel()) / nb)[inv]
+    return (-(X - mx) * np.sin(a) + (Y - my) * np.cos(a)).astype(np.float32)
 
 
 def _voronoi(px, py, pas, rng):
@@ -82,27 +103,38 @@ def cercles(cx, cy, lam, graine, e=1.0, t=0.0, bande=11, pur=False, tourne=0.0):
     sur deux en cercles, les autres rayés en travers, dans un sens puis dans l'autre. `tourne` : les anneaux montent en
     spirale (le vent)."""
     xx, yy = _grille()
-    X, Y = xx - cx, yy - cy
+    X0, Y0 = xx - cx, yy - cy
     a = np.radians(t)
-    X, Y = X * np.cos(a) + Y * np.sin(a), (-X * np.sin(a) + Y * np.cos(a)) / e
+    X, Y = X0 * np.cos(a) + Y0 * np.sin(a), (-X0 * np.sin(a) + Y0 * np.cos(a)) / e
     r = np.maximum(np.hypot(X, Y), 1)
     phi = np.arctan2(Y, X)
+
+    def vers_carte(b):
+        return np.arctan2(e * np.sin(b), np.cos(b)) + a          # une direction de l'onde, vue sur la carte
     if tourne:
-        q = np.log(r / 30.0) - tourne * phi                       # constant le long d'un bras
-        larg = .30
-        b = np.floor(q / larg)
-        rm = r
-        s = (q / larg - b - .5) * larg                            # l'écart au milieu du bras
-        nb = np.sqrt(1 + tourne ** 2)
-        en_long = s * rm / nb
-        # en travers : la distance le long du bras, à pas constant par tronçon
-        tron = np.floor((phi + 2 * np.pi) / (2 * np.pi) * np.maximum(4, np.round(2 * np.pi * r / 110)))
-        gen = np.mod(b + (graine % 2), 3)
-        el = (phi * tourne * 0 + np.log(r / 30.0) * tourne + phi) / nb
-        u = np.where(gen == 0, en_long, np.where(gen == 1, .62 * en_long + .78 * el * _plat(r), .62 * en_long - .78 * el * _plat(r)))
-        return u, (b * 100000 + tron * 0 + np.round(np.log2(_plat(r)) * 8)).astype(np.int64)
+        # neuf bras en spirale, de même largeur partout, coupés en facettes : des lignes droites, le long du bras ou en biais
+        larg, m = 95.0, 9 * np.sign(tourne)
+        b = np.floor(r / larg - m * phi / (2 * np.pi))
+        o = np.clip(np.floor(np.log2(r / 90.0)), 0, 3)            # les facettes se dédoublent en s'éloignant
+        n = 12 * 2.0 ** o
+        k = np.floor((phi + np.pi) / (2 * np.pi) * n)
+        bras = phi + np.arctan2(r, m * larg / (2 * np.pi))        # la tangente au bras
+        gen = np.mod(b, 3)
+        ang = vers_carte(bras) + np.radians(np.where(gen == 0, 0, np.where(gen == 1, 50, -50)))
+        cel = ((b - b.min()) * 100 + o).astype(np.int64) * 4096 + k.astype(np.int64)
+        return _facettes(cel, ang, X0, Y0), cel
+    if e < 1:
+        # une onde au sol, vue de biais : des anneaux en facettes, au même pas partout (en courbes, les lignes se
+        # tassaient en haut et en bas de l'ellipse)
+        b = np.floor(r / (bande * lam * 1.7))
+        n = 16 * 2.0 ** np.clip(np.floor(np.log2((b + 1) / 3)), 0, 2)
+        k = np.floor((phi + np.pi) / (2 * np.pi) * n)
+        gen = np.mod(b + graine % 3, 3)
+        ang = vers_carte(phi + np.pi / 2) + np.radians(np.where(gen == 0, 0, np.where(gen == 1, 50, -50)))
+        cel = b.astype(np.int64) * 4096 + k.astype(np.int64)
+        return _facettes(cel, ang, X0, Y0), cel
     if pur:
-        return r * (np.sqrt(e) if e < 1 else 1), np.zeros_like(r, np.int64)
+        return r, np.zeros_like(r, np.int64)
     ep = bande * lam
     b = np.floor(r / ep)
     rb = (b + .5) * ep
@@ -119,41 +151,85 @@ def _plat(r):
 
 
 def eclats(cx, cy, lam, graine, rng, pas=.30):
-    """Des éclats projetés depuis un point (glace qui jaillit, explosion) : des cellules allongées vers l'extérieur, de
-    plus en plus grandes, rayées dans leur longueur ou en biais."""
+    """Des éclats projetés depuis un point (glace qui jaillit, explosion) : des pointes régulières, en étoile, emboîtées
+    d'une couronne à l'autre et dédoublées en s'éloignant, rayées dans leur longueur ou en biais ; que des droites."""
     xx, yy = _grille()
     X, Y = xx - cx, yy - cy
-    r = np.maximum(np.hypot(X, Y), 8)
-    phi = np.arctan2(Y, X)
-    # repère (angle, log du rayon) : la taille suit la distance, bornée (au-delà de 420 px, les éclats ne grandissent plus)
-    n = 2.0 ** np.maximum(np.floor(np.log2(np.maximum(r, 60) / 300.0)), -2)
-    cel = _voronoi(phi * 300 * 1.0, np.log(r) * 105, 300 * pas * .55, rng)
-    sous = np.floor((phi + np.pi) * 300 / (300 * pas * .55) * n)
-    sect = cel * 64 + np.mod(sous, 64).astype(np.int64)
-    # le sens d'un éclat est constant : celui du rayon en son milieu, tourné d'un cran
-    ids, inv = np.unique(sect, return_inverse=True)
-    inv = inv.reshape(sect.shape)
-    nb = np.bincount(inv.ravel())
-    mx = np.bincount(inv.ravel(), X.ravel()) / nb
-    my = np.bincount(inv.ravel(), Y.ravel()) / nb
-    ang = np.arctan2(my, mx) + np.radians(np.array([0, 0, 35, -35, 90])[_hash(ids, 5, graine)])
-    ang = ang[inv]
+    r = np.maximum(np.hypot(X, Y), 1)
+    phi = np.arctan2(Y, X) + np.pi + (graine % 7) * .1
+    n = 12 * 2.0 ** np.clip(np.floor(np.log2(r / 190.0)), 0, 4)
+    dent = _TRI(phi * n / (2 * np.pi))                            # 0 au bord d'un secteur, 1 en son milieu
+    b = np.floor(r / 190.0 - .75 * dent)
+    k = np.floor(phi * n / (2 * np.pi))
+    axe = (k + .5) * 2 * np.pi / n - np.pi - (graine % 7) * .1
+    ang = axe + np.radians(np.array([0.0, 40.0, -40.0])[np.mod(k + b, 3).astype(np.int64)])
+    sect = ((b + 2) * 100000 + k).astype(np.int64) * 8 + np.log2(n / 12).astype(np.int64)
     return (-X * np.sin(ang) + Y * np.cos(ang)).astype(np.float32), sect
 
 
-def mosaique(theta, lam, graine, rng, pas=62.0, libre=None):
-    """Le labyrinthe des R3 du booster 1 (Diluc, Collei) : de petits morceaux rayés chacun dans un sens. Les sens sont
-    pris autour de celui de la scène à cet endroit (`theta`) : le regard suit le mouvement."""
+def mosaique(theta, lam, graine, rng, pas=132.0, libre=None):
+    """Un pavage régulier de triangles (2026-12-27 : « que les textures soient bien géométriques ») : un triangle sur deux
+    en triangles emboîtés, l'autre rayé droit le long d'un de ses côtés, tour à tour ; comme les losanges, qui alternent
+    de même. Le pavage est tourné dans le sens de la scène (`theta`) : le regard suit le mouvement."""
     xx, yy = _grille()
-    sect = _voronoi(xx + 6 * np.sin(yy / 41), yy + 6 * np.sin(xx / 37), pas, rng)
-    ids, inv = np.unique(sect, return_inverse=True)
-    inv = inv.reshape(sect.shape)
-    nb = np.bincount(inv.ravel())
-    c2 = np.bincount(inv.ravel(), np.cos(2 * theta).ravel()) / nb
-    s2 = np.bincount(inv.ravel(), np.sin(2 * theta).ravel()) / nb
-    dev = np.radians(np.array([0, 0, 0, 45, -45, 90, 30, -30])[_hash(ids, 8, graine)])
-    ang = (.5 * np.arctan2(s2, c2) + dev)[inv]
-    return (-xx * np.sin(ang) + yy * np.cos(ang)).astype(np.float32), sect
+    a = .5 * np.arctan2(np.sin(2 * theta).mean(), np.cos(2 * theta).mean())
+    X, Y = (xx - W / 2) * np.cos(a) + (yy - H / 2) * np.sin(a), -(xx - W / 2) * np.sin(a) + (yy - H / 2) * np.cos(a)
+    h = pas * np.sqrt(3) / 2
+    j = np.floor(Y / h)
+    s = X / pas - Y / h / 2
+    i = np.floor(s)
+    fa, fb = s - i, Y / h - j
+    haut = fa + fb > 1
+    # emboîtés : la distance au côté le plus proche
+    dedans = h * np.where(haut, np.minimum.reduce([1 - fa, 1 - fb, fa + fb - 1]), np.minimum.reduce([fa, fb, 1 - fa - fb]))
+    k = np.mod(i - j + graine % 3, 3)
+    ang = np.radians(k * 60.0)
+    droit = -X * np.sin(ang) + Y * np.cos(ang)
+    sect = ((i + 500) * 4000 + (j + 500) * 2 + haut).astype(np.int64)
+    return np.where(haut, dedans, droit).astype(np.float32), sect
+
+
+def anneaux(cx, cy, large=37.8, dec=0.0, pas=22.5):
+    """Des anneaux ronds de `large` px autour d'un centre, chacun hachuré de droites toutes parallèles, dans un sens
+    qui tourne de `pas` degrés d'un anneau au suivant : la gravure du fond de Keqing R4, mesurée sur le relevé de son
+    scan (2026-12-27 : huit sens de hachures, tous les 22,5°, en anneaux de 37,8 px autour de (686, 1042) ; « la gravure
+    de fond ainsi sur toute la carte, et corriger les coupures dans les traits, bien droits »). `dec` : la phase des
+    anneaux, en anneaux. Les hachures d'un anneau sont d'un seul tenant sur toute la carte."""
+    xx, yy = _grille()
+    X, Y = xx - cx, yy - cy
+    n = np.floor(np.hypot(X, Y) / large + dec)
+    a = np.radians(-pas * n)
+    return (-X * np.sin(a) + Y * np.cos(a)).astype(np.float32), np.mod(n, round(180 / pas)).astype(np.int64)
+
+
+def diaphragme(cx, cy, base, lames, pas=22.5, origine=None):
+    """Un diaphragme : des lames autour d'un centre, bornées par des droites tangentes à un cercle de rayon `base`
+    (comme les lames d'un objectif), chacune rayée de bandes droites en travers de sa longueur ; chaque bande est
+    hachurée de droites dans un sens qui tourne de `pas` degrés d'une bande à la suivante. C'est le vrai fond de
+    Keqing R4, relu sur le relevé de son scan (2026-12-27 : « les formes sont un peu plus comme avant, des sortes de
+    trapèzes liés en cercle […] tout en améliorant la forme pour que ça soit bien droit ») : d'une lame à la
+    suivante les bandes tournent d'une vingtaine de degrés et se décalent, chaque bout de bande est un trapèze, et
+    les bandes de même rang font un anneau de trapèzes autour du centre.
+
+    `lames` : une ligne par lame, dans l'ordre des angles : [début, normale, large, phase]. `début` : le sens (degrés)
+    de la droite tangente qui ouvre la lame, qui va jusqu'au début de la suivante ; ses bandes avancent dans la
+    direction `normale` (degrés), larges de `large` px, décalées de `phase` bandes (comptées depuis le coin haut
+    gauche de la carte). Les hachures d'un même sens sont d'un seul tenant sur toute la carte."""
+    xx, yy = _grille()
+    X, Y = xx - cx, yy - cy
+    r = np.maximum(np.hypot(X, Y), 1e-3)
+    phi = np.mod(np.degrees(np.arctan2(Y, X)) - np.degrees(np.arcsin(np.clip(base / r, -1, 1))), 360)
+    num = np.searchsorted(np.array([l[0] for l in lames], np.float32), phi, side='right') - 1
+    num = np.where(num < 0, len(lames) - 1, num)                  # (avant le premier début : la dernière lame)
+    # (`origine` : le centre pour lequel les lames ont été relevées ; le motif entier est glissé de là jusqu'à `c`)
+    bx, by = (xx - (cx - origine[0]), yy - (cy - origine[1])) if origine else (xx, yy)
+    n = np.zeros((H, W), np.float32)
+    for k, (_, normale, large, phase) in enumerate(lames):
+        t = np.radians(normale)
+        n = np.where(num == k, np.floor((bx * np.cos(t) + by * np.sin(t)) / large + phase), n)
+    q = np.mod(n, round(180 / pas))
+    h = np.radians(pas * q)
+    return (-xx * np.sin(h) + yy * np.cos(h)).astype(np.float32), q.astype(np.int64)
 
 
 def losanges(cx, cy, sens, lam, cote=118.0):
@@ -191,7 +267,7 @@ def hexa(cx, cy, sens, lam, cote=52.0):
     return u, ((rq * 3001 + rr) * 3 + tiers).astype(np.int64)
 
 
-def colonnes(cx, cy, lam, graine, genre):
+def colonnes(cx, cy, lam, graine, genre, un=False):
     """Des colonnes qui partent d'un point de fuite : en zigzag, rayées en chevrons (la foudre), ou en langues ondulées
     rayées en pointe (les flammes)."""
     xx, yy = _grille()
@@ -200,20 +276,44 @@ def colonnes(cx, cy, lam, graine, genre):
     phi = np.arctan2(Y, X)
     j = np.maximum(np.floor(np.log2(r / 420.0)), 0) if genre == 'zigzag' else np.maximum(np.floor(np.log2(r / 520.0)), 0)
     n = {'zigzag': 34, 'flammes': 44}[genre] * 2.0 ** j
+    if un:
+        # d'un seul tenant : pas de dédoublement, qui cassait les bandes en travers
+        j, n = np.zeros_like(r), np.full_like(r, 66)  # (66 : pair pour les chevrons, multiple de 3 pour `bandes`)
     if genre == 'zigzag':
         dev = 34.0 * (_TRI(r / 170.0) - .5)
     else:
-        dev = 15.0 * np.sin(2 * np.pi * r / 300.0 + phi * 5)
+        dev = 34.0 * (_TRI(r / 300.0) - .5)  # (des langues en dents droites, plus en vagues)
     a = (phi + dev / r) * n / (2 * np.pi)
     k = np.floor(a)
     t = (a - k - .5) * 2 * np.pi / n * r
     if genre == 'zigzag':
+        # des lignes droites d'un bord à l'autre de la colonne, dans le repère de son axe (Keqing R3, 2026-12-27 : « il
+        # fallait la rendre plus droite, mais la forme était globalement ok » : elles suivaient des cercles)
         th = np.radians(30.0)
-        u = r * np.cos(th) + np.where(np.mod(k, 2) == 0, 1, -1) * t * np.sin(th)
+        axe = (k + .5) * 2 * np.pi / n
+        R, t = X * np.cos(axe) + Y * np.sin(axe), -X * np.sin(axe) + Y * np.cos(axe)
+        u = R * np.cos(th) + np.where(np.mod(k, 2) == 0, 1, -1) * t * np.sin(th)
     else:
         th = np.radians(40.0)
         u = r * np.cos(th) + np.abs(t) * np.sin(th)
     return u, (j * 100000 + np.mod(k, n)).astype(np.int64)
+
+
+def eclairs(cx, cy, sens, large=92.0, haut=16, lam=5.3):
+    """Un pavage d'éclairs (Keqing R3, 2026-12-27 : « la texture du ciel est étrange et pas géométrique ») : des bandes en
+    zigzag régulières, toutes pareilles, rayées tour à tour le long du zigzag, en travers et tout droit ; que des lignes
+    droites, qui se rejoignent aux angles. `sens` : l'inclinaison des bandes, en degrés."""
+    xx, yy = _grille()
+    a = np.radians(sens)
+    X, Y = (xx - cx) * np.cos(a) + (yy - cy) * np.sin(a), -(xx - cx) * np.sin(a) + (yy - cy) * np.cos(a)
+    th = np.radians(38.0)
+    zig = large * np.tan(th) * _TRI(X / (2 * large))
+    v = (Y + zig) * np.cos(th)
+    r = np.floor(v / (haut * lam))
+    genre = np.mod(r, 4)
+    k = np.floor(X / large)
+    u = np.where(genre == 1, (Y - zig) * np.cos(th), np.where(genre == 3, X, v))
+    return u, (r * 1000 + k).astype(np.int64)
 
 
 def champ(sc, elem, centre):
@@ -244,31 +344,7 @@ def champ(sc, elem, centre):
     return .5 * np.arctan2(s2, c2)
 
 
-def flot(theta, lam, graine, tours=7):
-    """Des lignes qui suivent un champ de directions, au pas de la gravure (l'eau de Kokomi, le vent) : du bruit filtré
-    plusieurs fois dans le sens des lignes, jusqu'à ce qu'elles se rejoignent. Rend un cosinus, -1 à 1."""
-    rng = np.random.default_rng(graine)
-    x = rng.standard_normal((H, W)).astype(np.float32)
-    n = 20
-    k = np.mod(np.round(theta / np.pi * n), n).astype(np.int32)
-    noy = []
-    for i in range(n):
-        g = cv2.getGaborKernel((25, 25), lam * .62, i * np.pi / n + np.pi / 2, lam, .75, 0, cv2.CV_32F)
-        noy.append((g - g.mean()) / np.abs(g).sum())
-    for _ in range(tours):
-        y = np.zeros_like(x)
-        for i in range(n):
-            m = k == i
-            if m.any():
-                ys, xs = np.nonzero(m)
-                y0, y1, x0, x1 = max(ys.min() - 13, 0), ys.max() + 14, max(xs.min() - 13, 0), xs.max() + 14
-                z = cv2.filter2D(x[y0:y1, x0:x1], cv2.CV_32F, noy[i])
-                y[y0:y1, x0:x1][m[y0:y1, x0:x1]] = z[m[y0:y1, x0:x1]]
-        x = np.tanh(y / (cv2.GaussianBlur(np.abs(y), (0, 0), 8) + 1e-6) * .9)
-    return x / (np.sqrt(2 * cv2.GaussianBlur(x * x, (0, 0), 6)) + 1e-6)
-
-
-def encre(f, hors):
+def encre(f, hors, imprime=None):
     """Les traits imprimés de l'illustration du fond (contours d'arbres, de rochers, de murs) : ils restent sans
     gravure, comme sur les vraies cartes. Rend 0 à 1 (1 : un trait)."""
     L = cv2.cvtColor(f, cv2.COLOR_BGR2LAB).astype(np.float32)
@@ -289,11 +365,15 @@ def encre(f, hors):
     vu &= grand
     vu[0] = False
     m = vu[lbl].astype(np.uint8)
+    if imprime is not None:
+        # le bord du bandeau, de la goutte et des icônes n'est pas un trait de l'illustration : il laissait une bande vide
+        # tout autour (2026-12-27 : « il y a une bordure étrange autour de la nameplate »)
+        m[cv2.dilate((imprime > .3).astype(np.uint8), np.ones((17, 17), np.uint8)) > 0] = 0
     cv2.circle(m, (190, 1745), 215, 0, -1)          # le cachet « Shining Soul » : un filigrane, pas l'illustration
     return np.clip(cv2.GaussianBlur(cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))).astype(np.float32), (0, 0), 1.3) * 1.5, 0, 1)
 
 
-def texture(f, perso, decor, elem, lam, sc, graine):
+def texture(f, perso, decor, elem, lam, sc, graine, imprime=None):
     """La gravure du fond d'une carte d'après sa scène. `decor` : tout le décor dessiné, `elem` : ses effets d'élément.
     Rend (lignes 0 à 1, le foil : un niveau par sens des lignes)."""
     rng = np.random.default_rng(graine)
@@ -304,7 +384,6 @@ def texture(f, perso, decor, elem, lam, sc, graine):
     cx, cy = sc.get('c', centre)
     m = sc['m']
     th = champ(sc, elem, centre)
-    onde = None
     if m == 'rayons':
         u, s = rayons(cx, cy, lam, g)
     elif m in ('cercles', 'arcs'):
@@ -318,16 +397,19 @@ def texture(f, perso, decor, elem, lam, sc, graine):
     elif m == 'hexa':
         u, s = hexa(cx, cy, sc.get('sens', 0), lam)
     elif m in ('zigzag', 'flammes'):
-        u, s = colonnes(cx, cy, lam, g, m)
-    elif m == 'flot':
-        onde = flot(th, lam, g)
-        u, s = np.zeros((H, W), np.float32), np.zeros((H, W), np.int64)
+        u, s = colonnes(cx, cy, lam, g, m, bool(sc.get('un')))
+    elif m == 'diaphragme':
+        u, s = diaphragme(cx, cy, sc.get('base', 220), sc['lames'], sc.get('pas', 22.5), sc.get('origine'))
+    elif m == 'anneaux':
+        u, s = anneaux(cx, cy, sc.get('large', 37.8), sc.get('dec', 0.0), sc.get('pas', 22.5))
+    elif m == 'eclairs':
+        u, s = eclairs(cx, cy, sc.get('sens', 0), lam=lam)
     else:
         u, s = mosaique(th, lam, g, rng)
     u = np.asarray(u, np.float32)
-    co = np.cos(2 * np.pi * u / lam) if onde is None else onde
+    co = np.cos(2 * np.pi * u / lam)
     gy, gx = np.gradient(u)
-    sens = np.arctan2(gy, gx) + np.pi / 2 if onde is None else th
+    sens = np.arctan2(gy, gx) + np.pi / 2
     # les zones de lumière : une étoile qui rayonne, ou des anneaux
     for i, (x, y, r, ge) in enumerate(sc.get('f', [])):
         X, Y = xx - x, yy - y
@@ -341,23 +423,12 @@ def texture(f, perso, decor, elem, lam, sc, graine):
         gy, gx = np.gradient(ui)
         co = np.where(z, np.cos(2 * np.pi * ui / lam), co)
         sens = np.where(z, np.arctan2(gy, gx) + np.pi / 2, sens)
-    # le halo des attaques : quelques lignes qui longent les effets de l'élément, comme un écho de leur forme
-    halo = sc.get('halo', 34)
-    if halo and elem.any():
-        n, lbl, st, _ = cv2.connectedComponentsWithStats(elem.astype(np.uint8), 8)
-        gros = np.zeros(n, np.uint8)
-        gros[1:] = (st[1:, 4] > 2500) & (np.maximum(st[1:, 2], st[1:, 3]) > 90)
-        ge_ = gros[lbl]
-        if ge_.any():
-            lisse = (cv2.GaussianBlur(ge_.astype(np.float32), (0, 0), 4) > .5).astype(np.uint8) | ge_
-            d = cv2.GaussianBlur(cv2.distanceTransform(1 - lisse, cv2.DIST_L2, 5), (0, 0), 1.5)
-            z = d < round(halo / lam) * lam
-            gy, gx = np.gradient(d)
-            co = np.where(z, -np.cos(2 * np.pi * d / lam), co)
-            sens = np.where(z, np.arctan2(gy, gx) + np.pi / 2, sens)
     lignes = np.clip((co - .02) / .62, 0, 1).astype(np.float32)
     hors = ((perso == 0) & (decor == 0)).astype(np.uint8)
-    lignes *= 1 - encre(f, hors)
+    lignes *= 1 - encre(f, hors, imprime)
     niveau = ((np.round(np.degrees(sens) / 15) * 15 + 30) % 180) / 180
     niveau = cv2.medianBlur((niveau * 255).astype(np.uint8), 5).astype(np.float32) / 255
+    if 'bandes' in sc:
+        # un niveau de reflet par bande, à bord net : elles s'allument tour à tour, chacune bien délimitée
+        niveau = np.asarray(sc['bandes'], np.float32)[np.mod(s, len(sc['bandes'])).astype(int)]
     return lignes, niveau

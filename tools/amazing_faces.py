@@ -100,6 +100,9 @@ VISAGES = {
     # un seul grand cristal de neige derrière lui, à la place de la maille de flocons ; puis, le même jour, « essaye
     # texture stalactites peut etre ? » : stalactites, des pointes de glace qui pendent du haut de la carte ; de même
     # sur sa R4 ; `cristal_neige=dict(anneau=150)` remet le cristal)
+    # (2026-12-27, « il faut un effet de stalactite mais subtil, un peu comme des cristaux de glace, là c'est des
+    # grosses lignes brouillons » : les stalactites retirées, R3 et R4 ; le fond est la scène « cristaux » de
+    # tools/textures_scenes.json ; `stalactites=dict()` les remet, la clé passe avant la scène)
     'GCG01B-C002': dict(visage=(620, 420, 850, 600), sourcils=(640, 435, 845, 470), plis=700,
                         peau=[(645, 545, 760, 615), (548, 950, 645, 1090), (702, 1772, 848, 1872), (962, 410, 1002, 510), (920, 530, 962, 600)],
                         dorure_zones=[(430, 905, 548, 1070), (700, 1005, 905, 1495), (640, 1590, 960, 1800)],
@@ -112,7 +115,7 @@ VISAGES = {
                         # de neige) brillent seulement, celles de moins de `boules` px (boules de neige) à `force`
                         glace=('c1', 'c2'), fantome=dict(c1=[(64, 825), (266, 764), (346, 1056), (126, 1878)], c4=[(196, 428), (925, 1145)]),
                         fantome_livre=True, petits=dict(aire=7000, rond=.5, boules=900, force=.55),
-                        stalactites=dict(), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
+                        contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
     # Chongyun R4 (2026-12-11 : les mêmes effets que sa R3, sur une autre illustration ; calques : un premier jet relevé
     # sur l'image, mêmes noms et même ordre que ceux de la R3). peau : le cou, les doigts levés, le poing à la
     # ceinture, la jambe ; dorure_zones : tout l'or sous la ceinture (bande du milieu, ornements du tablier, galons,
@@ -130,7 +133,7 @@ VISAGES = {
                           cheveux=(440, 210, 815, 530), cheveux_pleins=True, passepoil=False, main=(795, 210, 860, 305),
                           glace=('c1', 'c2'), fantome=dict(c1=[(238, 530), (400, 830), (150, 1000), (1150, 850)], c4=[(322, 300), (1218, 515), (1012, 615)]),
                           petits=dict(aire=7000, rond=.4, boules=900, force=.55),
-                          stalactites=dict(), contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
+                          contour_decor={'c3': dict(force=.75, large=3.5)}, decor_force={'c3': .45}),
     # Ganyu R3 et R4 (2026-12-11 : calques relevés d'office, premier jet ; la logique de Chongyun) : « Nenuphars » (c3)
     # comme ses arbres (contour léger, brillance atténuée) ; « Decor back » (c2), les volutes de givre et le lotus de
     # glace, en glace ; « Décor front » (c1) : l'orbe (un rond : il brille en entier), les flocons, les lotus jaunes ;

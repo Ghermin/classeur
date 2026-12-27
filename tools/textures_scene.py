@@ -7,7 +7,10 @@ avec ce qu'il se passe sur la carte, la direction, les points de fuite, les zone
 Le vocabulaire est celui des gravures relevées sur les vraies cartes : des morceaux de 45 à 90 px rayés de lignes droites
 ou d'arcs, qui se touchent sans filet entre eux ; les traits imprimés de l'illustration (arbres, rochers, murs) restent
 sans gravure, on les lit donc à travers. Ce qui est propre à chaque carte est dans tools/textures_scenes.json :
-  m       le motif : rayons, cercles, spirale, eclats, mosaique, losanges, hexa, zigzag, flammes, eclairs, anneaux, diaphragme
+  m       le motif : rayons, cercles, spirale, eclats, mosaique, losanges, hexa, zigzag, flammes, eclairs, anneaux, diaphragme, cristaux
+  large, corps, pointe (cristaux, Chongyun) la largeur d'un cristal, la hauteur de son corps droit et de ses pointes, en px ;
+          sens : le pavage penché d'autant de degrés autour de `c` ; biais : les traits en arêtes de poisson, à tant de degrés de l'axe
+  joint   la largeur en px d'un filet sombre entre les pièces d'un pavage (là où `s` change) ; plus utilisé
   base, lames (diaphragme, Keqing R4 et R3) rayon du cercle de base ; une ligne par lame : [début, normale, large, phase]
   origine (diaphragme) le centre pour lequel les lames ont été relevées, quand `c` le met ailleurs (Keqing R3)
   elargi  (diaphragme) les bandes de chaque lame élargies d'autant (1.3 : 30 % plus larges, moins de rectangles par lame)
@@ -240,6 +243,57 @@ def diaphragme(cx, cy, base, lames, pas=22.5, origine=None, elargi=1.0):
     return (-xx * np.sin(h) + yy * np.cos(h)).astype(np.float32), q.astype(np.int64)
 
 
+def cristaux(cx, cy, lam, large=250.0, corps=320.0, pointe=250.0, sens=0.0, biais=0.0):
+    """Des cristaux de glace qui pendent (Chongyun R3 et R4, 2026-12-27 : « il faut un effet de stalactite mais subtil,
+    un peu comme des cristaux de glace, là c'est des grosses lignes brouillons ») : un pavage régulier de prismes
+    debout, des hexagones étirés, larges de `large` px, au corps droit de `corps` px, effilés en pointe (`pointe` px)
+    en haut et en bas ; d'un rang au suivant ils sont décalés d'un demi-cristal, et les pointes du bas pendent entre
+    les têtes du rang d'en dessous.
+
+    Gravés comme les hexagones de Noëlle (même jour : « varier comme avec Noëlle les effets sur les hexagones », puis
+    « les traits internes dans une autre direction, là ça fait étrange ») : dans chaque cristal, les traits suivent
+    ses bords, de plus en plus petits vers son cœur ; debout le long des flancs, en biais le long des pointes, ils se
+    rejoignent d'un secteur à l'autre. Six secteurs, un par bord (deux flancs, quatre biseaux), qui s'allument l'un
+    après l'autre : la lumière tourne dans le cristal. Trois familles de cristaux, tour à tour : deux voisins ne
+    s'allument jamais ensemble. Un creux sombre suit le bord de chaque cristal. La largeur est arrondie à un nombre
+    impair de traits, pour que ceux des deux flancs se rejoignent proprement sur l'axe. Que des droites.
+    `sens` (« pas vertical du coup, là c'est trop droit ») : tout le pavage penché d'autant de degrés autour de
+    son centre, la tête des cristaux vers la droite : plus aucun trait n'est debout.
+    `biais` (« la direction des lignes internes moins parallèle à la direction globale ») : au lieu de suivre les
+    bords, les traits sont en arêtes de poisson, à `biais` degrés de l'axe du cristal, de chaque côté de son arête
+    et pointe vers le bas, d'un seul tenant d'un bout à l'autre du cristal ; les six secteurs gardent chacun leur
+    niveau de reflet. À 0 : les traits qui suivent les bords.
+    Rend (u : la distance au bord du cristal, la pièce : le secteur, 0 à 5 (biseaux du haut, gauche et droite, flancs
+    gauche et droite, biseaux du bas), plus six fois la famille du cristal, 0 à 2)."""
+    xx, yy = _grille()
+    X, Y = xx - cx, yy - cy
+    a = np.radians(sens)
+    X, Y = X * np.cos(a) + Y * np.sin(a), -X * np.sin(a) + Y * np.cos(a)
+    large = lam * (2 * round((large / lam - 1) / 2) + 1)
+    pas, demi = corps + pointe, .5 * large
+    j0 = np.floor(Y / pas)
+    u = sect = fam = pris = cote = None
+    for dj in (0, 1):                                             # (le rang du dessus ou celui du dessous : un seul contient le point)
+        j = j0 + dj
+        dec = demi * np.mod(j, 2)
+        i = np.round((X - dec) / large)
+        dx, dy = X - dec - i * large, Y - j * pas
+        flanc = demi - np.abs(dx)                                 # (distance au flanc debout)
+        biseau = (.5 * corps + pointe * (1 - np.abs(dx) / demi) - np.abs(dy)) * demi / np.hypot(demi, pointe)
+        u_ = np.minimum(flanc, biseau)
+        s_ = np.where(flanc <= biseau, 2, np.where(dy < 0, 0, 4)) + (dx > 0)
+        m_ = np.mod(i - np.floor(j / 2) + 2 * np.mod(j, 2), 3)   # (trois familles : deux voisins n'ont jamais la même)
+        if u is None:
+            u, sect, fam, pris, cote = u_, s_, m_, biseau >= 0, np.abs(dx)
+        else:
+            u, sect, fam, cote = np.where(pris, u, u_), np.where(pris, sect, s_), np.where(pris, fam, m_), np.where(pris, cote, np.abs(dx))
+    if biais:
+        b = np.radians(biais)
+        # (un creux sombre de 1,6 px le long du bord de chaque cristal : un demi-trait, là où le cosinus vaut -1)
+        u = np.where(u < 1.6, 0, cote * np.cos(b) + Y * np.sin(b))
+    return (u + .5 * lam).astype(np.float32), (sect + 6 * fam).astype(np.int64)
+
+
 def losanges(cx, cy, sens, lam, cote=118.0):
     """Le pavage de Candace, Diona et Xiangling : des losanges concentriques, un sur deux rayé droit."""
     xx, yy = _grille()
@@ -400,6 +454,8 @@ def texture(f, perso, decor, elem, lam, sc, graine, imprime=None):
         u, s = cercles(cx, cy, lam, g, sc.get('e', 1.0), sc.get('t', 0.0), tourne=.42 * (1 if sc.get('dir', 1) > 0 else -1))
     elif m == 'eclats':
         u, s = eclats(cx, cy, lam, g, rng)
+    elif m == 'cristaux':
+        u, s = cristaux(cx, cy, lam, sc.get('large', 250.0), sc.get('corps', 320.0), sc.get('pointe', 250.0), sc.get('sens', 0.0), sc.get('biais', 0.0))
     elif m == 'losanges':
         u, s = losanges(cx, cy, sc.get('sens', 0), lam)
     elif m == 'hexa':
@@ -432,6 +488,10 @@ def texture(f, perso, decor, elem, lam, sc, graine, imprime=None):
         co = np.where(z, np.cos(2 * np.pi * ui / lam), co)
         sens = np.where(z, np.arctan2(gy, gx) + np.pi / 2, sens)
     lignes = np.clip((co - .02) / .62, 0, 1).astype(np.float32)
+    if sc.get('joint'):
+        # un filet sombre entre les pièces du pavage et sur leurs arêtes : chacune bien délimitée (cristaux de Chongyun)
+        k = int(sc['joint'])
+        lignes[cv2.morphologyEx(np.asarray(s, np.float32), cv2.MORPH_GRADIENT, np.ones((k, k), np.uint8)) > 0] = 0
     hors = ((perso == 0) & (decor == 0)).astype(np.uint8)
     lignes *= 1 - encre(f, hors, imprime)
     niveau = ((np.round(np.degrees(sens) / 15) * 15 + 30) % 180) / 180
